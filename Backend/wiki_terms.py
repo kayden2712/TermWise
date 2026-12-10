@@ -1,4 +1,4 @@
-"""Tra cứu thuật ngữ ứng viên từ Wikipedia tiếng Việt qua MediaWiki API (Task 13)."""
+"""Tra cứu thuật ngữ ứng viên từ Wikipedia tiếng Việt, duyệt/lưu gói và gợi ý biến thể (Task 13, 14)."""
 
 from __future__ import annotations
 
@@ -15,8 +15,10 @@ from urllib.parse import quote
 import requests
 
 from config import Config
-from glossary import strip_diacritics
-from schemas import Term
+from errors import UserError
+from glossary import load_glossary, merge_terms, strip_diacritics
+from llm_client import LLMClient
+from schemas import Candidate, Term, VariantEvidence
 
 WIKI_API_URL = "https://vi.wikipedia.org/w/api.php"
 DEFAULT_CACHE_DIR = Path(__file__).resolve().parent / "cache" / "wiki"
@@ -510,3 +512,368 @@ def fetch_candidates(
     finally:
         if owns_session:
             active_session.close()
+
+
+# ---------------------------------------------------------------------------
+# Task 14: Duyệt, lưu gói Wikipedia/lĩnh vực mới, gộp ứng viên và gợi ý biến thể
+# ---------------------------------------------------------------------------
+
+_SLUG_NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
+_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)\s*```", re.IGNORECASE)
+_VARIANT_SYSTEM_PROMPT = (
+    "Bạn là chuyên gia ngữ âm tiếng Việt hỗ trợ gợi ý các biến thể lỗi nhận dạng giọng nói (ASR) "
+    "cho thuật ngữ tiếng Anh trong bài giảng tiếng Việt. "
+    "Chỉ trả về duy nhất một đối tượng JSON hợp lệ ánh xạ từng thuật ngữ gốc sang danh sách chuỗi "
+    "biến thể phiên âm tiếng Việt. Không dịch thuật ngữ sang tiếng Việt, không thêm giải thích."
+)
+
+
+def _clean_optional_str(value: str | None) -> str | None:
+    if value is None or not isinstance(value, str):
+        return None
+    cleaned = _nfc(value).strip()
+    return cleaned if cleaned else None
+
+
+def _dedupe_strings(items: list[Any], *, case_insensitive: bool = False) -> list[str]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        if not isinstance(item, str):
+            continue
+        cleaned = _nfc(item).strip()
+        if not cleaned:
+            continue
+        key = cleaned.lower() if case_insensitive else cleaned
+        if key not in seen:
+            seen.add(key)
+            result.append(cleaned)
+    return result
+
+
+def _clone_term(item: Term, *, default_source: str = "builtin") -> Term:
+    return Term(
+        term=_nfc(item.term).strip(),
+        variants=_dedupe_strings(item.variants, case_insensitive=True),
+        keep_english=bool(item.keep_english),
+        vi_equivalent=_clean_optional_str(item.vi_equivalent),
+        source=_clean_optional_str(item.source) or default_source,
+        source_title=_clean_optional_str(item.source_title),
+        source_page=_clean_optional_str(item.source_page),
+        retrieved_at=_clean_optional_str(item.retrieved_at),
+        score=float(item.score) if item.score is not None else None,
+    )
+
+
+def _clone_evidence(ev: VariantEvidence) -> VariantEvidence:
+    return VariantEvidence(
+        variant=_nfc(ev.variant).strip(),
+        segment_id=int(ev.segment_id),
+        sentence=_nfc(ev.sentence),
+        replaced=_nfc(ev.replaced),
+        match_count=int(ev.match_count),
+    )
+
+
+def _sanitize_slug(raw_name: str, label: str) -> str:
+    """Kiểm tra an toàn đường dẫn và chuẩn hóa tên đề tài/lĩnh vực thành slug tệp hợp lệ."""
+    if not isinstance(raw_name, str):
+        raise UserError(
+            message_vi=f"Tên {label} không hợp lệ.",
+            hint_vi=f"Hãy nhập tên {label} dạng văn bản không rỗng.",
+        )
+
+    normalized = _nfc(raw_name).strip()
+    if not normalized:
+        raise UserError(
+            message_vi=f"Tên {label} không được để trống.",
+            hint_vi=f"Hãy nhập tên {label} hợp lệ bằng chữ hoặc số.",
+        )
+
+    if "/" in normalized or "\\" in normalized or ".." in normalized or "\x00" in normalized:
+        raise UserError(
+            message_vi=f"Tên {label} chứa ký tự đường dẫn không được phép.",
+            hint_vi=f"Không dùng '/', '\\\\', '..' hoặc ký tự điều khiển trong tên {label}.",
+        )
+
+    ascii_lower = strip_diacritics(normalized).lower()
+    slug = _SLUG_NON_ALNUM_RE.sub("_", ascii_lower).strip("_")
+    if not slug:
+        raise UserError(
+            message_vi=f"Tên {label} không chứa ký tự chữ hoặc số hợp lệ.",
+            hint_vi=f"Hãy đặt tên {label} có ít nhất một chữ cái hoặc chữ số.",
+        )
+    return slug
+
+
+def _resolve_safe_glossary_path(base_dir: Path, filename: str, label: str) -> Path:
+    target_dir = Path(base_dir)
+    resolved_dir = target_dir.resolve()
+    target = target_dir / filename
+    if target.resolve().parent != resolved_dir:
+        raise UserError(
+            message_vi=f"Đường dẫn lưu gói {label} vượt ra ngoài thư mục cho phép.",
+            hint_vi=f"Hãy chọn tên {label} hợp lệ không chứa thành phần đường dẫn.",
+        )
+    return target
+
+
+def _serialize_term(item: Term) -> dict[str, Any]:
+    """Chuyển Term sang dict sạch theo schema, tuyệt đối không ghi văn bản bài giảng (NFR-08)."""
+    return {
+        "term": _nfc(item.term).strip(),
+        "variants": _dedupe_strings(item.variants, case_insensitive=True),
+        "keep_english": bool(item.keep_english),
+        "vi_equivalent": _clean_optional_str(item.vi_equivalent),
+        "source": _clean_optional_str(item.source) or "builtin",
+        "source_title": _clean_optional_str(item.source_title),
+        "source_page": _clean_optional_str(item.source_page),
+        "retrieved_at": _clean_optional_str(item.retrieved_at),
+        "score": float(item.score) if item.score is not None else None,
+    }
+
+
+def _write_glossary_file(target: Path, domain_name: str, terms: list[Term]) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.resolve().parent != target.parent.resolve():
+        raise UserError(
+            message_vi="Đường dẫn lưu gói thuật ngữ không nằm trong thư mục đích.",
+            hint_vi="Hãy kiểm tra lại thư mục lưu trữ gói thuật ngữ.",
+        )
+
+    payload = {
+        "domain": _nfc(domain_name),
+        "terms": [
+            _serialize_term(item)
+            for item in terms
+            if isinstance(item.term, str) and _nfc(item.term).strip()
+        ],
+    }
+    target.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return target
+
+
+def save_wiki_glossary(topic: str, approved: list[Term], dir: Path) -> Path:
+    """Lưu gói thuật ngữ Wikipedia đã duyệt vào tệp `wiki_<slug>.json` an toàn (FR-59, NFR-08)."""
+    slug = _sanitize_slug(topic, "đề tài")
+    target = _resolve_safe_glossary_path(dir, f"wiki_{slug}.json", "đề tài")
+    deduped = merge_terms(approved, [], [])
+    return _write_glossary_file(target, f"wiki_{slug}", deduped)
+
+
+def save_domain_glossary(domain: str, approved: list[Term], dir: Path) -> Path:
+    """Lưu gói lĩnh vực `<slug>.json`; nếu đã tồn tại thì gộp theo luật ưu tiên `merge_terms`."""
+    slug = _sanitize_slug(domain, "lĩnh vực")
+    target = _resolve_safe_glossary_path(dir, f"{slug}.json", "lĩnh vực")
+    existing = load_glossary(target) if target.exists() else []
+    merged = merge_terms(approved, existing, [])
+    return _write_glossary_file(target, slug, merged)
+
+
+def merge_candidates(wiki: list[Term], doc_and_raw: list[Candidate]) -> list[Candidate]:
+    """Gộp ứng viên từ Wikipedia, tài liệu và bản ASR thô thành danh sách Candidate thống nhất."""
+    merged: list[Candidate] = []
+    by_key: dict[str, Candidate] = {}
+    variant_keys: dict[str, set[str]] = {}
+    evidence_keys: dict[str, set[tuple[str, int, str, str]]] = {}
+    flag_keys: dict[str, set[str]] = {}
+
+    def _append_variants(key: str, target_term: Term, variants: list[str]) -> None:
+        seen = variant_keys[key]
+        for raw_variant in variants:
+            if not isinstance(raw_variant, str):
+                continue
+            cleaned = _nfc(raw_variant).strip()
+            if cleaned and cleaned.lower() not in seen:
+                seen.add(cleaned.lower())
+                target_term.variants.append(cleaned)
+
+    def _append_evidence(key: str, target_cand: Candidate, items: list[VariantEvidence]) -> None:
+        seen = evidence_keys[key]
+        for ev in items:
+            cloned = _clone_evidence(ev)
+            ev_key = (cloned.variant.lower(), cloned.segment_id, cloned.sentence, cloned.replaced)
+            if ev_key not in seen:
+                seen.add(ev_key)
+                target_cand.evidence.append(cloned)
+
+    def _append_flags(key: str, target_cand: Candidate, flags: list[str]) -> None:
+        seen = flag_keys[key]
+        for raw_flag in flags:
+            if not isinstance(raw_flag, str):
+                continue
+            cleaned = _nfc(raw_flag).strip()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                target_cand.flags.append(cleaned)
+
+    for term in wiki:
+        canonical = _nfc(term.term).strip() if isinstance(term.term, str) else ""
+        if not canonical:
+            continue
+        key = canonical.lower()
+        if key not in by_key:
+            cloned_term = _clone_term(term, default_source="wiki")
+            cand = Candidate(term=cloned_term, evidence=[], status="unverified", flags=[])
+            by_key[key] = cand
+            merged.append(cand)
+            variant_keys[key] = {v.lower() for v in cloned_term.variants}
+            evidence_keys[key] = set()
+            flag_keys[key] = set()
+        else:
+            existing = by_key[key]
+            _append_variants(key, existing.term, term.variants)
+            if existing.term.vi_equivalent is None:
+                existing.term.vi_equivalent = _clean_optional_str(term.vi_equivalent)
+            if existing.term.source_title is None:
+                existing.term.source_title = _clean_optional_str(term.source_title)
+            if existing.term.source_page is None:
+                existing.term.source_page = _clean_optional_str(term.source_page)
+            if existing.term.retrieved_at is None:
+                existing.term.retrieved_at = _clean_optional_str(term.retrieved_at)
+            if existing.term.score is None and term.score is not None:
+                existing.term.score = float(term.score)
+
+    for candidate in doc_and_raw:
+        canonical = (
+            _nfc(candidate.term.term).strip() if isinstance(candidate.term.term, str) else ""
+        )
+        if not canonical:
+            continue
+        key = canonical.lower()
+        if key not in by_key:
+            cloned_term = _clone_term(candidate.term, default_source="asr_raw")
+            cand = Candidate(term=cloned_term, evidence=[], status="unverified", flags=[])
+            by_key[key] = cand
+            merged.append(cand)
+            variant_keys[key] = {v.lower() for v in cloned_term.variants}
+            evidence_keys[key] = set()
+            flag_keys[key] = set()
+            _append_evidence(key, cand, candidate.evidence)
+            _append_flags(key, cand, candidate.flags)
+        else:
+            existing = by_key[key]
+            _append_variants(key, existing.term, candidate.term.variants)
+            _append_evidence(key, existing, candidate.evidence)
+            _append_flags(key, existing, candidate.flags)
+            if existing.term.vi_equivalent is None:
+                existing.term.vi_equivalent = _clean_optional_str(candidate.term.vi_equivalent)
+
+    return merged
+
+
+def _missing_english_terms(terms: list[Term]) -> list[str]:
+    missing: list[str] = []
+    seen: set[str] = set()
+    for item in terms:
+        if not item.keep_english:
+            continue
+        has_variants = any(isinstance(v, str) and _nfc(v).strip() for v in item.variants)
+        if has_variants:
+            continue
+        canonical = _nfc(item.term).strip() if isinstance(item.term, str) else ""
+        if not canonical:
+            continue
+        key = canonical.lower()
+        if key not in seen:
+            seen.add(key)
+            missing.append(canonical)
+    return missing
+
+
+def build_variant_prompt(terms: list[Term]) -> str:
+    """Tạo prompt gợi ý biến thể phiên âm chỉ cho thuật ngữ tiếng Anh chưa có biến thể."""
+    missing = _missing_english_terms(terms)
+    if not missing:
+        return ""
+
+    term_lines = "\n".join(f"- {name}" for name in missing)
+    return (
+        "Hãy gợi ý các biến thể phiên âm tiếng Việt hoặc lỗi nhận dạng giọng nói (ASR) thường gặp "
+        "cho các thuật ngữ tiếng Anh sau (không dịch nghĩa tiếng Việt).\n"
+        "Trả về duy nhất một JSON object ánh xạ đúng tên thuật ngữ sang mảng chuỗi biến thể:\n"
+        f"{term_lines}"
+    )
+
+
+def _parse_json_object(raw_text: str) -> dict[str, Any] | None:
+    stripped = _nfc(raw_text).strip()
+    if not stripped:
+        return None
+
+    try:
+        parsed = json.loads(stripped)
+        if isinstance(parsed, dict):
+            return parsed
+    except ValueError:
+        pass
+
+    for match in _JSON_FENCE_RE.finditer(stripped):
+        inner = match.group(1).strip()
+        if not inner:
+            continue
+        try:
+            parsed = json.loads(inner)
+            if isinstance(parsed, dict):
+                return parsed
+        except ValueError:
+            continue
+
+    first_brace = stripped.find("{")
+    last_brace = stripped.rfind("}")
+    if first_brace != -1 and last_brace > first_brace:
+        try:
+            parsed = json.loads(stripped[first_brace : last_brace + 1])
+            if isinstance(parsed, dict):
+                return parsed
+        except ValueError:
+            pass
+
+    return None
+
+
+def suggest_variants(terms: list[Term], llm: LLMClient) -> dict[str, list[str]]:
+    """Gợi ý biến thể phiên âm bằng LLM cho thuật ngữ tiếng Anh còn thiếu (không tự sửa Term)."""
+    missing = _missing_english_terms(terms)
+    prompt = build_variant_prompt(terms)
+    if not missing or not prompt:
+        return {}
+
+    try:
+        raw_reply = llm.complete(_VARIANT_SYSTEM_PROMPT, prompt)
+    except Exception:
+        return {}
+
+    if not isinstance(raw_reply, str):
+        return {}
+
+    parsed = _parse_json_object(raw_reply)
+    if parsed is None:
+        return {}
+
+    requested_by_lower = {name.lower(): name for name in missing}
+    suggestions: dict[str, list[str]] = {}
+
+    for raw_key, raw_variants in parsed.items():
+        if not isinstance(raw_key, str) or not isinstance(raw_variants, list):
+            continue
+        canonical = requested_by_lower.get(_nfc(raw_key).strip().lower())
+        if canonical is None:
+            continue
+
+        cleaned_variants = _dedupe_strings(raw_variants, case_insensitive=True)
+        if not cleaned_variants:
+            continue
+
+        if canonical in suggestions:
+            suggestions[canonical] = _dedupe_strings(
+                suggestions[canonical] + cleaned_variants,
+                case_insensitive=True,
+            )
+        else:
+            suggestions[canonical] = cleaned_variants
+
+    return suggestions
