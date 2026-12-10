@@ -10,12 +10,12 @@ Bổ sung cho SRS v1.3, không thay thế SRS. Quy tắc làm việc nằm trong
 | 1. Luồng lõi | 2–6 | Âm thanh ra .srt, .vtt, .txt, .docx bằng CLI |
 | 2. Thuật ngữ | 7–9 | Gói CNTT, prompt ASR, khớp luật |
 | 3. LLM | 10–12 | Hai luồng hậu xử lý, tóm tắt, mục lục |
-| 4. Wikipedia | 13–14 | Ứng viên thuật ngữ có duyệt |
+| 4. Thuật ngữ mở rộng | 13, 13b, 14 | Ứng viên từ Wikipedia, tài liệu và bản thô; duyệt và lưu gói |
 | 5. Giao diện | 15a, 15b, 16 | FastAPI + web Vite React tiếng Việt |
-| 6. Đánh giá | 17–19 | Chỉ số, C0–C4, nghiệm thu |
+| 6. Đánh giá | 17–19 | Chỉ số, C0–C5, nghiệm thu |
 | Song song | D | Dữ liệu gán nhãn (người làm, bắt đầu ngay) |
 
-Task 4, 5 và 7 chỉ phụ thuộc Task 1 nên có thể làm song song. Task 13 cũng vậy, sau khi có Task 7.
+Task 4, 5 và 7 chỉ phụ thuộc Task 1 nên có thể làm song song. Task 13 cũng vậy, sau khi có Task 7. Task 13b phụ thuộc 3, 6, 7, 8, 10 và làm song song được với Task 13.
 
 ## Hợp đồng dữ liệu
 
@@ -23,11 +23,11 @@ Cấu trúc thư mục:
 
 ```text
 Backend/   config.py config.yaml errors.py schemas.py preprocess.py glossary.py
-           asr.py wiki_terms.py llm_client.py llm_postprocess.py subtitle.py
-           export.py summarize.py runner.py
+           asr.py wiki_terms.py transcript_terms.py llm_client.py llm_postprocess.py
+           subtitle.py export.py summarize.py runner.py
            main.py routes.py api_schemas.py jobs.py session.py
            eval/     wer.py term_accuracy.py timing.py rouge_vi.py run_experiments.py
-           configs/  c0.yaml … c4.yaml
+           configs/  c0.yaml … c5.yaml
            cache/  data/  glossaries/  results/  tests/  plan/
 Frontend/  (Vite) src/api/ src/pages/ src/components/
 ```
@@ -44,14 +44,39 @@ class Segment: id: int; start: float; end: float; text: str; words: list[Word] |
 @dataclass
 class Term:
     term: str; variants: list[str]; keep_english: bool = True
-    vi_equivalent: str | None = None; source: str = "builtin"  # builtin | user | wiki
+    vi_equivalent: str | None = None; source: str = "builtin"  # builtin | user | wiki | asr_raw | doc
     source_title: str | None = None; source_page: str | None = None
     retrieved_at: str | None = None; score: float | None = None
 @dataclass
 class Replacement: segment_id: int; original: str; replaced: str; score: float
+@dataclass
+class Paragraph:   start: float; end: float; text: str  # thêm ở Task 5
+@dataclass
+class VariantEvidence:                 # thêm ở Task 13b
+    variant: str; segment_id: int
+    sentence: str                      # câu gốc trong bản thô
+    replaced: str                      # câu sau khi thay thử
+    match_count: int                   # số đoạn trong toàn bài mà biến thể này khớp
+@dataclass
+class Candidate:                       # thêm ở Task 13b
+    term: Term
+    evidence: list[VariantEvidence]
+    status: str = "unverified"         # unverified | approved
+    flags: list[str] = field(default_factory=list)  # ví dụ "khớp nhiều đoạn"
 ```
 
+`sentence` và `replaced` chỉ tồn tại trong phiên và trong phản hồi API. **Không ghi vào file glossary** và không ghi vào log (NFR-08: log không chứa văn bản bài giảng).
+
 File glossary: `{"domain": "cntt", "terms": [<Term>, …]}`.
+
+### Nguyên tắc dựng gói thuật ngữ cho lĩnh vực mới
+
+Khi người dùng tải bản ghi thuộc lĩnh vực chưa có gói, hệ thống dựng gói thuật ngữ ngay trong bước chuẩn bị, người dùng duyệt, rồi lưu để dùng lại (ưu tiên độ chính xác hơn tốc độ):
+
+1. **Mọi biến thể phải có bằng chứng** trong bản ASR thô của chính bản ghi này. LLM không được bịa biến thể từ tên đề tài.
+2. **Không có gì tự vào gói.** Ứng viên do LLM đề xuất luôn ở trạng thái `unverified` cho đến khi người dùng tick. `auto_approve` chỉ dùng cho thực nghiệm.
+3. **Giữ ràng buộc cốt lõi:** không gọi mạng trong lúc chạy từng đoạn ASR/LLM. Wikipedia, trích ứng viên và duyệt đều thuộc bước chuẩn bị; lúc chạy chính chỉ đọc gói đã lưu.
+4. **Một hàm so khớp dùng chung:** bằng chứng được kiểm bằng đúng hàm mà `apply_rules` dùng (Task 8), nên biến thể đã duyệt chắc chắn khớp được khi chạy thật.
 
 ## Task 1 – Khung dự án, schema, config
 
@@ -69,7 +94,7 @@ class UserError(Exception): message_vi: str; hint_vi: str   # errors.py
 
 **Chốt:**
 
-- `config.yaml` chứa: `max_file_mb: 500`, `max_duration_min: 120`, `loudness_lufs: -16`, `asr.model`, `asr.backend`, `asr.prompt_max_chars: 400`, `glossary.use_asr/use_rule/use_llm/use_wiki`, `glossary.fuzzy_threshold`, `llm.max_terms: 60`, `llm.max_retries: 2`, `subtitle.max_chars: 42`, `subtitle.max_lines: 2`, `wiki.max_pages: 2`, `wiki.max_candidates: 150`, `wiki.timeout_s: 15`, `wiki.auto_approve: false`, `seed`, `mode: web|experiment`.
+- `config.yaml` chứa: `max_file_mb: 500`, `max_duration_min: 120`, `loudness_lufs: -16`, `asr.model`, `asr.backend`, `asr.prompt_max_chars: 400`, `glossary.use_asr/use_rule/use_llm/use_wiki`, `glossary.use_transcript: false` (thêm ở Task 13b; chỉ bật ở `c5.yaml` hoặc khi người dùng bật trong bước chuẩn bị), `glossary.fuzzy_threshold`, `llm.max_terms: 60`, `llm.max_retries: 2`, `subtitle.max_chars: 42`, `subtitle.max_lines: 2`, `wiki.max_pages: 2`, `wiki.max_candidates: 150`, `wiki.timeout_s: 15`, `wiki.auto_approve: false`, `transcript.max_candidates: 100`, `transcript.block_chars: 6000`, `transcript.max_examples: 3`, `transcript.max_doc_chars: 30000`, `transcript.max_doc_mb: 20` (thêm ở Task 13b), `seed`, `mode: web|experiment`.
 - `.gitignore` loại `.env`, `results/`, cache và tệp tạm.
 
 **Test phải pass:**
@@ -125,7 +150,7 @@ run_asr(wav: Path, cfg: Config, initial_prompt: str | None = None) -> list[Segme
 - Bật VAD sẵn có của faster-whisper (`vad_filter`), mốc trả về phải theo âm thanh gốc.
 - Chunk có chồng lấn, ghép lại không lặp câu, đánh `id` liên tục.
 - `words` được điền khi config bật.
-- Chỉ ở `mode: experiment`: lưu ASR thô vào `results/`, khóa cache gồm hash âm thanh, mô hình, prompt và tham số.
+- Chỉ ở `mode: experiment`: lưu ASR thô vào `results/`, khóa cache gồm hash âm thanh, mô hình, prompt và tham số. Với `mode: web` (khi dùng luồng chuẩn bị lĩnh vực mới ở Task 13b/15a): lượt ASR thô không prompt được lưu **trong thư mục phiên** (không vào `results/`), xóa cùng phiên khi `DELETE` hoặc quét quá hạn để sửa gói chạy lại không phải chạy lại lượt thô. Lượt chạy chính có prompt riêng nên dùng khóa cache khác; lượt thô không prompt trùng với ASR không prompt của C0 nên dùng chung được trong thực nghiệm.
 
 **Test phải pass:**
 
@@ -203,6 +228,7 @@ class RunResult:
 run_pipeline(input_path: Path, out_dir: Path, cfg: Config,
              terms: list[Term] | None = None,
              on_progress: Callable[[str, float], None] | None = None) -> RunResult
+run_raw_pass(input_path: Path, out_dir: Path, cfg: Config) -> list[Segment]  # thêm cho bước chuẩn bị lĩnh vực mới (Task 13b)
 ```
 
 CLI: `python runner.py bai.mp4 --config config.yaml --out results/demo`
@@ -210,10 +236,11 @@ CLI: `python runner.py bai.mp4 --config config.yaml --out results/demo`
 **Chốt:**
 
 - Chưa có LLM thì `processed = raw` và mỗi đoạn là một paragraph.
-- Giai đoạn tiến độ: tiền xử lý, ASR, khớp luật, LLM, xuất tệp (Wikipedia thuộc bước chuẩn bị).
-- Ghi `metadata.json`: config, tên và phiên bản mô hình, seed, thời điểm, glossary dùng. Ghi RTF từng giai đoạn.
+- Giai đoạn tiến độ: tiền xử lý, ASR, khớp luật, LLM, xuất tệp (Wikipedia và ASR thô/trích ứng viên thuộc bước chuẩn bị).
+- `run_raw_pass`: chạy tiền xử lý rồi ASR **không prompt** với khóa cache gồm hash âm thanh, mô hình và tham số (lưu vào `results/` khi `mode: experiment`, hoặc trong thư mục phiên khi `mode: web`). Khi chạy chính sau bước chuẩn bị: nếu không có thuật ngữ nào được duyệt hoặc `glossary.use_asr=false`, tái sử dụng trực tiếp kết quả lượt thô để tránh chạy ASR hai lần vô ích.
+- Ghi `metadata.json`: config, tên và phiên bản mô hình, seed, thời điểm, glossary dùng. Ghi RTF từng giai đoạn (tách riêng giai đoạn `"ASR thô"` khi có chạy lượt thô).
 
-**Test phải pass:** chạy với `FakeASR` sinh đủ .srt, .vtt, .txt, .docx và `metadata.json`; `on_progress` được gọi cho từng giai đoạn.
+**Test phải pass:** chạy với `FakeASR` sinh đủ .srt, .vtt, .txt, .docx và `metadata.json`; `on_progress` được gọi cho từng giai đoạn. Bổ sung ở Task 13b/15a: `test_raw_pass_cache` (lần hai không gọi backend) và `test_raw_pass_session_cleanup` (`DELETE` xóa luôn lượt thô).
 
 **Mốc 1:** chạy thật một bài 5 phút và mở phụ đề bằng VLC.
 
@@ -378,21 +405,72 @@ fetch_candidates(topic: str, cfg: Config, session=None) -> tuple[list[Term], lis
 
 **Test phải pass** (HTTP giả): lọc đúng; “Python (ngôn ngữ lập trình)” → “Python”; “Học máy” có biến thể “hoc may”; lần hai không gọi mạng; timeout trả `[]` kèm cảnh báo “chưa dùng được thuật ngữ từ Wikipedia”.
 
-## Task 14 – Duyệt, lưu gói Wikipedia, gợi ý biến thể
+## Task 13b – Trích ứng viên từ bản thô và tài liệu
 
-**Mã:** FR-54, FR-59, FR-60, FR-63, FR-64, FR-67 · **Phụ thuộc:** 10, 13
+**Mã:** cần bổ sung mã FR/NFR/AT vào SRS · **Phụ thuộc:** 3, 6, 7, 8, 10 (làm song song được với Task 13)
+
+**File:** `transcript_terms.py`, `tests/test_transcript_terms.py` (cập nhật thêm `VariantEvidence`, `Candidate` vào `schemas.py`, khóa `glossary.use_transcript` & `transcript.*` vào `config.yaml`/`config.py`, và `run_raw_pass` vào `runner.py`)
+
+**Giao diện:**
+
+```python
+extract_doc_text(path: Path, max_chars: int) -> str                  # .txt, .md, .pdf
+extract_candidates(raw: list[Segment], topic: str | None, doc_text: str | None,
+                   existing: list[Term], llm: LLMClient, cfg: Config)
+    -> tuple[list[Candidate], list[str]]                              # (ứng viên, cảnh báo)
+```
+
+**Chốt:**
+
+- `extract_doc_text` đọc `.txt`, `.md`, `.pdf` (dùng `pypdf`, ghim phiên bản trong `requirements.txt`), chuẩn hóa NFC và cắt tối đa `max_chars`. Với PDF quét ảnh không trích được chữ phải báo `UserError` tiếng Việt rõ ràng, không im lặng trả chuỗi rỗng.
+- Chia `raw` thành khối theo `transcript.block_chars` (6000), mỗi đoạn kèm `id`. LLM chỉ nhận và trả JSON: `[{term, keep_english, variants: [{text, segment_id}]}]`.
+- Prompt: chỉ đề xuất thuật ngữ **xuất hiện trong văn bản được đưa**; mỗi biến thể phải trích từ đúng đoạn có `segment_id`; cấm tự thêm biến thể không thấy trong bản thô; cấm dịch thuật ngữ `keep_english`.
+- **Kiểm bằng chứng:** với mỗi biến thể, dùng đúng hàm so khớp của Task 8 (`apply_rules` / lõi khớp luật trong `glossary.py`) trên đoạn `segment_id`; biến thể không khớp bị loại. Ứng viên được giữ nếu có **ít nhất 1 biến thể hợp lệ**, **hoặc** chính `term` chuẩn xuất hiện trực tiếp trong `raw` / `doc_text` (để không bỏ sót thuật ngữ ngoại ngữ đã nhận dạng đúng cần đưa vào prompt ASR/LLM); ngược lại loại hẳn.
+- Tính `match_count` trên toàn bản thô. Nếu biến thể khớp thêm từ 3 đoạn trở lên ngoài các `segment_id` bằng chứng thì gắn cờ `"khớp nhiều đoạn"` để người duyệt chú ý, **không tự loại** (thuật ngữ thật cũng lặp nhiều lần).
+- Giữ tối đa `transcript.max_examples` (3) bằng chứng mỗi biến thể và tổng số ứng viên ≤ `transcript.max_candidates` (100). Bỏ ứng viên trùng `term` (không phân biệt hoa thường) với `existing`; chỉ giữ biến thể mới nếu thuật ngữ đã có.
+- Chạy qua `CachedLLM`; `mode: web` không ghi cache LLM ra đĩa. Tài liệu chỉ cho LLM thấy như ngữ cảnh gợi ý thuật ngữ, không dùng làm bằng chứng biến thể.
+- Lỗi LLM hoặc JSON hỏng: trả `[]` kèm cảnh báo, luồng chính vẫn chạy.
+
+**Test phải pass** (`FakeLLM`):
+
+- Biến thể không có trong đoạn `segment_id` bị loại; biến thể có thật được giữ kèm `sentence`/`replaced` đúng.
+- Thuật ngữ chuẩn xuất hiện nguyên văn trong `raw`/`doc_text` (không có biến thể sai) vẫn được giữ; thuật ngữ bịa không có trong cả `raw` lẫn `doc_text` bị loại.
+- `status` của mọi ứng viên là `unverified`.
+- Term trùng `existing` bị bỏ; biến thể mới của term đã có được giữ.
+- Ứng viên có từ 3 đoạn khớp ngoài bằng chứng trở lên được gắn cờ `"khớp nhiều đoạn"`.
+- JSON hỏng, client ném lỗi: trả `[]` kèm cảnh báo, không crash.
+- Không khối nào vượt `block_chars`; số ứng viên ≤ `max_candidates`.
+- Chặn socket vẫn chạy được (chỉ `FakeLLM`, không mạng nào khác).
+- PDF quét ảnh / không có lớp văn bản báo `UserError` rõ ràng.
+- Log không chứa văn bản bài giảng.
+
+**Kiểm tay:** rà 20 ứng viên trên một bài ngoài CNTT, ghi tỷ lệ biến thể sai.
+
+## Task 14 – Duyệt, lưu gói Wikipedia/lĩnh vực mới, gợi ý biến thể
+
+**Mã:** FR-54, FR-59, FR-60, FR-63, FR-64, FR-67 · **Phụ thuộc:** 10, 13, 13b
+
+**File:** `wiki_terms.py`, `tests/test_wiki_save.py`
 
 **Giao diện:**
 
 ```python
 save_wiki_glossary(topic: str, approved: list[Term], dir: Path) -> Path
+merge_candidates(wiki: list[Term], doc_and_raw: list[Candidate]) -> list[Candidate]
+save_domain_glossary(domain: str, approved: list[Term], dir: Path) -> Path
 build_variant_prompt(terms: list[Term]) -> str
 suggest_variants(terms: list[Term], llm: LLMClient) -> dict[str, list[str]]  # chỉ là đề xuất
 ```
 
-**Chốt:** đề tài trống thì bỏ qua tra cứu; chỉ mục được chọn mới vào gói; `auto_approve` chỉ dùng cho thực nghiệm; prompt biến thể chỉ gửi thuật ngữ tiếng Anh còn thiếu. FR-67 (dự phòng Wikipedia tiếng Anh) là tùy chọn.
+**Chốt:**
 
-**Test phải pass:** file lưu ra nạp lại được bằng `load_glossary`; tên đề tài chứa `/` hoặc `..` không ghi ra ngoài thư mục; đề xuất chưa duyệt không đổi `Term`.
+- Đề tài trống thì bỏ qua tra cứu Wikipedia; chỉ mục được chọn mới vào gói; `auto_approve` chỉ dùng cho thực nghiệm; prompt biến thể chỉ gửi thuật ngữ tiếng Anh còn thiếu. FR-67 (dự phòng Wikipedia tiếng Anh) là tùy chọn.
+- `merge_candidates`: gộp ba nguồn (`wiki`, `doc`, `asr_raw`) vào một danh sách `Candidate` thống nhất (mọi mục ban đầu có `status="unverified"`, giữ rõ `term.source`). Khi trùng `term` (không phân biệt hoa thường): ưu tiên giữ `Term` chuẩn từ `wiki` (kèm siêu dữ liệu nguồn CC BY-SA) và **gắn thêm** các biến thể + `evidence` đã kiểm chứng từ `doc_and_raw`.
+- `save_domain_glossary`: nếu gói cùng tên đã có thì **gộp theo luật ưu tiên của `merge_terms`**, không ghi đè im lặng. File lưu ra tuyệt đối không chứa câu bằng chứng (`sentence`/`replaced`).
+- Tên đề tài / tên lĩnh vực chứa `/` hoặc `..` không ghi ra ngoài thư mục.
+- `suggest_variants` giữ nguyên, vẫn chỉ là đề xuất chưa duyệt.
+
+**Test phải pass:** file lưu ra nạp lại được bằng `load_glossary`; tên đề tài/lĩnh vực chứa `/` hoặc `..` không ghi ra ngoài thư mục; đề xuất chưa duyệt không đổi `Term`; gộp ba nguồn giữ siêu dữ liệu Wikipedia kèm biến thể/bằng chứng từ bản thô; gói trùng tên được gộp chứ không mất mục cũ; file lưu không chứa văn bản bài giảng.
 
 ## Task 15a – API backend FastAPI
 
@@ -407,7 +485,10 @@ GET    /domains
 POST   /sessions                     -> {session_id}
 POST   /sessions/{id}/file           (multipart) -> {duration}
 POST   /sessions/{id}/terms          (.csv/.txt)
-POST   /sessions/{id}/wiki           {topic} -> {candidates, warnings}
+POST   /sessions/{id}/doc            (multipart .txt/.md/.pdf) -> {chars}
+POST   /sessions/{id}/prepare        {topic, use_wiki, use_transcript}   # chạy nền thống nhất: Wikipedia và/hoặc ASR thô -> trích ứng viên
+GET    /sessions/{id}/candidates     -> {candidates, warnings}
+POST   /sessions/{id}/glossary       {domain, approved_terms}            # tùy chọn lưu gói để dùng lại
 POST   /sessions/{id}/run            {domain, skip, keep_original=true, approved_terms, read_mode}
 GET    /sessions/{id}/status         -> {stage, progress, error}
 GET    /sessions/{id}/result
@@ -419,15 +500,17 @@ DELETE /sessions/{id}
 
 **Chốt:**
 
-- `run` bị từ chối nếu chưa chọn chủ đề và cũng không `skip`: server tự kiểm tra, không chỉ dựa vào giao diện.
-- Chuyển đổi chạy nền, mỗi lúc một việc.
-- Tải lên ghi dần ra đĩa, dừng khi vượt 500 MB.
+- Thống nhất bước chuẩn bị qua một endpoint `POST /sessions/{id}/prepare` (chỉ bật Wikipedia, chỉ bật trích bản thô, hoặc cả hai) dùng chung hàng đợi chạy nền "mỗi lúc một việc" với `run`; thêm các giai đoạn vào `status`: `"tra cứu Wikipedia"`, `"ASR thô"`, `"trích thuật ngữ"`.
+- `run` bị từ chối nếu người dùng chưa chọn `domain`, không gửi `approved_terms` và cũng không đặt `skip=true`: server tự kiểm tra, không chỉ dựa vào giao diện.
+- `POST /sessions/{id}/glossary` chỉ gọi khi người dùng muốn lưu gói vào `glossaries/` để dùng lại; người dùng vẫn chạy `run` với `approved_terms` ngay cả khi không lưu gói.
+- `candidates` trả bằng chứng (`sentence`, `replaced`) chỉ cho phiên đang mở; gọi trước khi `prepare` xong trả lỗi rõ ràng; không ghi văn bản bài giảng vào log.
+- Tải lên tệp âm thanh (dừng khi vượt `max_file_mb`, mặc định 500 MB) và tệp tài liệu (dừng khi vượt `transcript.max_doc_mb`, mặc định 20 MB) ghi dần ra đĩa; xóa cùng phiên.
 - Lỗi trả `{message_vi, hint_vi}`, không có stack trace.
 - Endpoint audio hỗ trợ HTTP Range để tua được.
 - Chỉ lắng nghe ở `127.0.0.1`. `session_id` là UUID.
-- Giữ tệp phiên khi đang xem lại; xóa khi `DELETE` hoặc tải tệp mới; quét phiên quá hạn lúc khởi động và định kỳ.
+- Giữ tệp phiên (gồm âm thanh, tài liệu và lượt ASR thô) khi đang xem lại; xóa khi `DELETE` hoặc tải tệp mới; quét phiên quá hạn lúc khởi động và định kỳ.
 
-**Test phải pass** (`TestClient`, `FakeASR`, `FakeLLM`): đi trọn luồng đến khi tải được .srt; `run` thiếu chủ đề bị từ chối; audio trả 206 khi gửi Range; `DELETE` xóa sạch thư mục; phiên đang dùng không bị quét; log không chứa văn bản bài giảng.
+**Test phải pass** (`TestClient`, `FakeASR`, `FakeLLM`): đi trọn luồng đến khi tải được .srt; đi trọn luồng `file → prepare → candidates → glossary → run`; chạy `run` với `approved_terms` mà không lưu gói vẫn hợp lệ; `candidates` gọi trước khi `prepare` xong trả lỗi rõ ràng; `run` thiếu cả `domain`/`approved_terms`/`skip` bị từ chối; audio trả 206 khi gửi Range; `DELETE` xóa sạch thư mục (gồm cả tài liệu và lượt ASR thô); phiên đang dùng không bị quét; log không chứa văn bản bài giảng.
 
 ## Task 15b – Web React: tải tệp đến chạy chuyển đổi
 
@@ -439,17 +522,18 @@ DELETE /sessions/{id}
 
 **Giao diện dễ dùng:**
 
-- 4 bước có thanh chỉ bước: Tải tệp → Chủ đề → Duyệt thuật ngữ (bỏ qua nếu không nhập đề tài) → Chuyển đổi.
+- Luồng 5 bước có thanh chỉ bước: Tải tệp → Chủ đề (kèm tài liệu tùy chọn) → **Chuẩn bị** (tiến độ `prepare`) → **Duyệt thuật ngữ** (bỏ qua bước Chuẩn bị và Duyệt nếu bỏ qua cả đề tài Wikipedia lẫn phát hiện thuật ngữ) → Chuyển đổi.
 - Mỗi màn hình một nút chính. Kéo thả tệp hoặc bấm chọn; hiện tiến độ tải.
-- Thông báo quyền riêng tư đặt trước ô tải tệp.
-- Chủ đề chọn bằng thẻ lớn, có “Bỏ qua”; “Giữ nguyên thuật ngữ gốc” bật sẵn.
-- Thuật ngữ riêng nằm trong mục “Tùy chọn thêm” thu gọn. Bảng ứng viên có “Chọn tất cả”.
+- Thông báo quyền riêng tư đặt trước ô tải tệp, nói rõ nội dung bản ghi và tài liệu sẽ được gửi tới dịch vụ LLM ở bước chuẩn bị (khi bật phát hiện thuật ngữ).
+- Chủ đề chọn bằng thẻ lớn: chọn lĩnh vực có sẵn, nhập đề tài mới, hoặc “Bỏ qua”; “Giữ nguyên thuật ngữ gốc” bật sẵn. Ô “Phát hiện thuật ngữ từ chính bản ghi” tự động bật sẵn khi lĩnh vực chưa có gói.
+- Thuật ngữ riêng và ô tải tài liệu nằm trong mục “Tùy chọn thêm” thu gọn.
+- Bảng duyệt có cột: thuật ngữ, nguồn, biến thể, trạng thái. Mục `unverified` hiện câu gốc (`sentence`), câu sau khi thay (`replaced`), số đoạn khớp (`match_count`) và cờ cảnh báo. **Mục từ bản thô (`asr_raw`) không tick sẵn.** “Chọn tất cả” có lọc theo nguồn để tick nhanh nhóm đã tin cậy (ví dụ Wikipedia) mà không kéo theo nhóm chưa kiểm chứng. Có ô “Lưu thành gói để dùng lại” kèm tên gói.
 - Tiến độ ghi tên giai đoạn bằng tiếng Việt; lỗi nói rõ cách xử lý và có nút thử lại.
 - Dùng được bằng bàn phím và trên màn hình hẹp.
 
 **Chốt:** khi phát triển, Vite proxy `/api` sang FastAPI. Khi dùng thật, FastAPI phục vụ `../Frontend/dist`, người dùng chỉ chạy một lệnh. Ghim phiên bản bằng `package-lock.json`.
 
-**Test phải pass:** nút bắt đầu bị khóa khi chưa chọn chủ đề hay bỏ qua; tùy chọn giữ thuật ngữ gốc mặc định bật; đề tài trống không gọi API wiki; lỗi từ API hiện `message_vi` và `hint_vi`.
+**Test phải pass:** nút bắt đầu bị khóa khi chưa chọn chủ đề hay bỏ qua; tùy chọn giữ thuật ngữ gốc mặc định bật; bỏ qua đề tài và phát hiện thuật ngữ thì không gọi `/prepare`; mục `asr_raw` không được tick sẵn; “Chọn tất cả” theo nguồn không chọn nhóm khác; câu gốc và câu sau thay hiển thị đúng; lỗi từ API hiện `message_vi` và `hint_vi`.
 
 ## Task 16 – Web React: xem lại, sửa, tải xuống
 
@@ -489,23 +573,40 @@ rouge_vi(ref: str, hyp: str) -> dict                            # rouge1, rougeL
 
 **Test phải pass:** mỗi hàm có ví dụ tính tay; hai chuỗi giống nhau cho WER 0 và ROUGE 1.
 
-## Task 18 – Thực nghiệm C0–C4
+## Task 18 – Thực nghiệm C0–C5
 
-**Mã:** FR-11, FR-45–47, FR-66, NFR-09, NFR-16, AT-06, AT-12, AT-19 · **Phụ thuộc:** 8, 10, 14, 17, D
+**Mã:** FR-11, FR-45–47, FR-66, NFR-09, NFR-16, AT-06, AT-12, AT-19 · **Phụ thuộc:** 8, 10, 13b, 14, 17, D
 
-**File:** `eval/run_experiments.py`, `configs/c0.yaml` đến `c4.yaml`
+**File:** `eval/run_experiments.py`, `configs/c0.yaml` đến `c5.yaml`
 
 **Lệnh:** `python -m eval.run_experiments --split test`
 
-**Chốt:** C4 = C3 + gói Wikipedia đã lưu, không gọi mạng. Cấu hình dùng chung prompt ASR thì dùng chung ASR thô. Xuất `.csv` và `.json` (WER, số thuật ngữ sai, P/R/F1, lệch mốc, RTF, ROUGE-1, ROUGE-L), kèm metadata và chi phí API ước tính.
+**Bảng ma trận cấu hình C0–C5:**
 
-**Test phải pass:** chạy giả sinh đủ 5 dòng; chạy hai lần cho kết quả giống nhau; C4 chạy được khi chặn socket.
+| Cấu hình | `use_asr` | `use_rule` | `use_llm` | `use_wiki` | `use_transcript` | Nguồn thuật ngữ |
+| --- | --- | --- | --- | --- | --- | --- |
+| **C0** | false | false | false | false | false | Không glossary (LLM vẫn chạy không nhận danh sách thuật ngữ) |
+| **C1** | true | false | false | false | false | Gói dựng sẵn (nếu lĩnh vực có gói) |
+| **C2** | true | true | false | false | false | Gói dựng sẵn |
+| **C3** | true | true | true | false | false | Gói dựng sẵn |
+| **C4** | true | true | true | true | false | C3 + gói `glossaries/wiki_<đề tài>.json` lưu cố định (không gọi mạng) |
+| **C5** | true | true | true | false | true | C3 + ứng viên từ bản ASR thô tự duyệt (tách riêng với C4; với bài ngoài CNTT chưa có gói thì C3 trống nên C5 đo trực tiếp khả năng tự dựng gói) |
+
+**Chốt:**
+
+- **C5** chỉ tự duyệt các ứng viên đã qua kiểm bằng chứng (`auto_approve` chỉ ở thực nghiệm). Không kèm gói Wikipedia để tách riêng đóng góp của nguồn bản thô khỏi C4.
+- **Không rò rỉ dữ liệu:** đầu vào của `extract_candidates` ở C5 chỉ gồm bản ASR thô, tuyệt đối không gồm bản chép tay chuẩn hay danh sách thuật ngữ gán nhãn. Báo cáo ghi rõ C5 là "tự duyệt" (ước lượng); nếu có thời gian thêm một lượt duyệt tay trên tập dev để đối chiếu.
+- Cấu hình dùng chung prompt ASR thì dùng chung ASR thô; C5 dùng chung lượt ASR thô không prompt với C0.
+- Xuất `.csv` và `.json` (WER, số thuật ngữ sai, P/R/F1, lệch mốc, RTF gồm cả `"ASR thô"` ở C5, ROUGE-1, ROUGE-L), kèm metadata và chi phí API ước tính.
+
+**Test phải pass:** chạy giả sinh đủ 6 dòng (C0–C5); chạy hai lần cho kết quả giống nhau; C4 chạy được khi chặn socket; C5 chạy được khi chặn socket trừ `FakeLLM`; `extract_candidates` không nhận tham chiếu chuẩn (kiểm bằng chữ ký hàm và dữ liệu truyền vào).
 
 ## Task 19 – Nghiệm thu và đóng gói
 
 **Mã:** AT-01–20, NFR-10–12 · **Phụ thuộc:** tất cả
 
 - Lập bảng `docs/acceptance.md`: mỗi AT ghi cách kiểm, kết quả, bằng chứng.
+- Thêm AT cho luồng lĩnh vực mới: tải bản ghi ngoài CNTT chưa có gói sẵn → dựng và lưu gói → chạy lại bản ghi khác cùng lĩnh vực bằng gói đã lưu → kiểm tra không phát sinh gọi mạng ở bước chạy chính.
 - Chạy trên Windows và Linux; mở phụ đề bằng VLC, YouTube và trình phát HTML5.
 - Quét mã tìm khóa API; kiểm tra thư mục tạm và log.
 - README: cài đặt, chạy web, chạy thực nghiệm, chạy trên Colab.
@@ -514,11 +615,18 @@ rouge_vi(ref: str, hyp: str) -> dict                            # rouge1, rougeL
 
 **Mã:** DR-01–07
 
-- [ ] Chọn 3–5 bài giảng có nguồn và quyền sử dụng rõ ràng, ít nhất 3 bài CNTT.
+- [ ] Chọn 3–5 bài giảng có nguồn và quyền sử dụng rõ ràng, ít nhất 3 bài CNTT và **ít nhất 1 bài ngoài CNTT** (ví dụ kinh tế, đưa vào tập test) để đo khả năng tổng quát hóa.
 - [ ] Mỗi bài chép tay một đoạn 10–15 phút, câu 3–10 giây, giữ từ đệm và thuật ngữ gốc.
 - [ ] Gán danh sách thuật ngữ cho từng đoạn, độc lập với glossary.
 - [ ] Viết tóm tắt chuẩn cho từng bài.
 - [ ] Chốt `data/splits.json` (dev và test) và bảng thống kê bộ dữ liệu.
+
+## Rủi ro mở rộng (lĩnh vực mới)
+
+- **RTF tăng** vì ASR hai lượt: cần đo và ghi riêng giai đoạn `"ASR thô"` trong `metadata.json`.
+- **Quyền riêng tư (NFR-08):** văn bản bản ghi và tài liệu đi qua dịch vụ LLM ở bước chuẩn bị; giao diện phải thông báo rõ trước khi tải tệp và kiểm tra lại phạm vi NFR-08 trong SRS.
+- **PDF quét ảnh** không trích được chữ: `extract_doc_text` phải báo `UserError` rõ ràng, không im lặng trả chuỗi rỗng.
+- **Chất lượng biến thể do LLM đề xuất:** số liệu kiểm tay ở Task 13b và kết quả C5 sẽ làm căn cứ xem có cần siết thêm ngưỡng khớp tuyệt đối (ví dụ nâng từ dưới 5 ký tự) hay không.
 
 ## Làm sau nếu còn thời gian
 
