@@ -5,6 +5,9 @@ pytest==9.2.0
 # Phụ thuộc đã ghim cho Task 5
 python-docx==1.2.0
 
+# Phụ thuộc đã ghim cho Task 8
+rapidfuzz==3.14.7
+
 # Các thư viện theo rule.md sẽ được ghim bổ sung theo từng task tương ứng:
-# faster-whisper, rapidfuzz, jiwer, underthesea,
+# faster-whisper, jiwer, underthesea,
 # fastapi, uvicorn, python-multipart, requests

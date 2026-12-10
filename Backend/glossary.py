@@ -1,3 +1,4 @@
+
 """Quản lý gói thuật ngữ, danh sách người dùng, trộn ưu tiên và tạo prompt ASR (FR-06..FR-08, FR-11)."""
 
 from __future__ import annotations
@@ -7,15 +8,20 @@ import io
 import json
 import re
 import unicodedata
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from rapidfuzz import fuzz
+
 from errors import UserError
-from schemas import Term
+from schemas import Replacement, Segment, Term
 
 _REQUIRED_CSV_COLUMNS = ("term", "variants", "keep_english", "vi_equivalent")
 _TRUE_VALUES = {"true", "1", "yes"}
 _FALSE_VALUES = {"false", "0", "no"}
+_SHORT_VARIANT_EXACT_LEN = 5
+_TOKEN_RE = re.compile(r"[\w]+(?:[./+&'-][\w]+)*", re.UNICODE)
 _VIETNAMESE_DIACRITICS_RE = re.compile(
     r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]",
     re.IGNORECASE,
@@ -361,3 +367,203 @@ def build_asr_prompt(terms: list[Term], max_chars: int = 400) -> str:
             current_len += sep_len + len(canonical)
 
     return ", ".join(selected)
+
+
+def strip_diacritics(text: str) -> str:
+    """Loại bỏ dấu tiếng Việt (xử lý riêng đ/Đ -> d/D) và nhất quán cho cả NFC/NFD."""
+    nfc_text = _nfc(text).replace("đ", "d").replace("Đ", "D")
+    decomposed = unicodedata.normalize("NFD", nfc_text)
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+
+
+def _normalize_match_text(text: str) -> str:
+    return " ".join(strip_diacritics(text).lower().split())
+
+
+@dataclass(frozen=True)
+class _RuleCandidate:
+    term: Term
+    variant_norm: str
+    word_count: int
+    exact_only: bool
+    is_ascii_variant: bool
+
+
+def _build_rule_candidates(terms: list[Term]) -> dict[int, list[_RuleCandidate]]:
+    by_word_count: dict[int, list[_RuleCandidate]] = {}
+    seen: set[tuple[str, str]] = set()
+
+    for item in terms:
+        canonical = _nfc(item.term).strip()
+        if not canonical:
+            continue
+        raw_patterns = [*item.variants, canonical]
+        for raw_pattern in raw_patterns:
+            cleaned = _nfc(raw_pattern).strip()
+            norm = _normalize_match_text(cleaned)
+            if not norm:
+                continue
+            dedup_key = (canonical.lower(), norm)
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+
+            word_count = len(norm.split())
+            by_word_count.setdefault(word_count, []).append(
+                _RuleCandidate(
+                    term=item,
+                    variant_norm=norm,
+                    word_count=word_count,
+                    exact_only=len(norm) < _SHORT_VARIANT_EXACT_LEN,
+                    is_ascii_variant=not bool(_VIETNAMESE_DIACRITICS_RE.search(cleaned)),
+                )
+            )
+    return by_word_count
+
+
+def _apply_rules_to_text(
+    text: str,
+    segment_id: int,
+    by_word_count: dict[int, list[_RuleCandidate]],
+    word_counts_desc: list[int],
+    threshold: float,
+) -> tuple[str, list[Replacement]]:
+    nfc_text = _nfc(text)
+    tokens = [
+        (m.group(0), _normalize_match_text(m.group(0)), m.start(), m.end())
+        for m in _TOKEN_RE.finditer(nfc_text)
+    ]
+    if not tokens:
+        return nfc_text, []
+
+    used = [False] * len(tokens)
+    planned: list[tuple[int, int, str, Replacement]] = []
+
+    for wc in word_counts_desc:
+        if wc > len(tokens):
+            continue
+        candidates = by_word_count[wc]
+        for idx in range(0, len(tokens) - wc + 1):
+            if any(used[idx : idx + wc]):
+                continue
+
+            span_start = tokens[idx][2]
+            span_end = tokens[idx + wc - 1][3]
+            original_slice = nfc_text[span_start:span_end]
+            has_viet_diacritics = bool(_VIETNAMESE_DIACRITICS_RE.search(original_slice))
+            window_norm = " ".join(tokens[k][1] for k in range(idx, idx + wc))
+
+            best_cand: _RuleCandidate | None = None
+            best_score = -1.0
+
+            for cand in candidates:
+                # Tránh sửa nhầm từ tiếng Việt có dấu (vd: "cách") vào mẫu thuần ASCII (vd: "cache")
+                if cand.is_ascii_variant and has_viet_diacritics and cand.term.keep_english:
+                    continue
+
+                if window_norm == cand.variant_norm:
+                    best_cand = cand
+                    best_score = 100.0
+                    break
+
+                if cand.exact_only or len(window_norm) < _SHORT_VARIANT_EXACT_LEN:
+                    continue
+
+                max_len_diff = max(2, len(cand.variant_norm) // 4)
+                if abs(len(window_norm) - len(cand.variant_norm)) > max_len_diff:
+                    continue
+
+                score = float(fuzz.ratio(window_norm, cand.variant_norm))
+                if score >= threshold and score > best_score:
+                    best_cand = cand
+                    best_score = score
+
+            if best_cand is None:
+                continue
+
+            for k in range(idx, idx + wc):
+                used[k] = True
+
+            replacement_text = _nfc(best_cand.term.term).strip()
+            if original_slice == replacement_text:
+                continue
+
+            planned.append(
+                (
+                    span_start,
+                    span_end,
+                    replacement_text,
+                    Replacement(
+                        segment_id=segment_id,
+                        original=original_slice,
+                        replaced=replacement_text,
+                        score=round(best_score, 2),
+                    ),
+                )
+            )
+
+    if not planned:
+        return nfc_text, []
+
+    planned.sort(key=lambda item: item[0])
+    pieces: list[str] = []
+    cursor = 0
+    replacements: list[Replacement] = []
+    for start_c, end_c, replacement_text, rep in planned:
+        pieces.append(nfc_text[cursor:start_c])
+        pieces.append(replacement_text)
+        cursor = end_c
+        replacements.append(rep)
+    pieces.append(nfc_text[cursor:])
+
+    return "".join(pieces), replacements
+
+
+def apply_rules(
+    segments: list[Segment],
+    terms: list[Term],
+    threshold: float,
+) -> tuple[list[Segment], list[Replacement]]:
+    """Khớp luật fuzzy chuẩn hóa thuật ngữ theo ranh giới từ, bảo toàn dấu câu, mốc thời gian và thuật ngữ gốc."""
+    if not segments:
+        return [], []
+    if not terms:
+        return [
+            Segment(id=s.id, start=s.start, end=s.end, text=_nfc(s.text), words=s.words)
+            for s in segments
+        ], []
+
+    by_word_count = _build_rule_candidates(terms)
+    word_counts_desc = sorted(by_word_count.keys(), reverse=True)
+
+    updated: list[Segment] = []
+    all_replacements: list[Replacement] = []
+
+    for seg in segments:
+        new_text, seg_reps = _apply_rules_to_text(
+            text=seg.text,
+            segment_id=seg.id,
+            by_word_count=by_word_count,
+            word_counts_desc=word_counts_desc,
+            threshold=threshold,
+        )
+        updated.append(
+            Segment(
+                id=seg.id,
+                start=seg.start,
+                end=seg.end,
+                text=new_text,
+                words=seg.words,
+            )
+        )
+        all_replacements.extend(seg_reps)
+
+    return updated, all_replacements
+
+
+def save_replacements(replacements: list[Replacement], path: Path) -> None:
+    """Lưu nhật ký các vị trí đã thay thế ra tệp JSON UTF-8 (FR-12)."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = [asdict(item) for item in replacements]
+    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")

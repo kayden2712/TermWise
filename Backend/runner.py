@@ -18,7 +18,14 @@ from asr import ASRBackend, run_asr
 from config import Config, load_config
 from errors import UserError
 from export import export_docx, export_txt
-from glossary import build_asr_prompt, load_domain_terms, load_user_terms, merge_terms
+from glossary import (
+    apply_rules,
+    build_asr_prompt,
+    load_domain_terms,
+    load_user_terms,
+    merge_terms,
+    save_replacements,
+)
 from preprocess import prepare_audio, validate_input
 from schemas import Paragraph, Replacement, Segment, Term
 from subtitle import build_cues, to_srt, to_vtt
@@ -107,11 +114,18 @@ def run_pipeline(
         )
         rtf["asr"] = _calc_rtf(time.perf_counter() - t1, duration_s)
 
-    # 3. Khớp luật (Task 8 sẽ gắn apply_rules vào bước này)
+    # 3. Khớp luật (Task 8)
     _notify(on_progress, "khớp luật", 0.6)
     t2 = time.perf_counter()
-    processed: list[Segment] = list(raw)
-    replacements: list[Replacement] = []
+    if cfg.glossary.use_rule and active_terms:
+        processed, replacements = apply_rules(
+            raw,
+            active_terms,
+            threshold=cfg.glossary.fuzzy_threshold,
+        )
+    else:
+        processed = list(raw)
+        replacements = []
     rtf["rule_matching"] = _calc_rtf(time.perf_counter() - t2, duration_s)
 
     # 4. Hậu xử lý LLM (Task 10–11 sẽ gắn Luồng 1 & Luồng 2; chưa có LLM thì processed = raw)
@@ -134,18 +148,21 @@ def run_pipeline(
     vtt_path = target_dir / f"{stem}.vtt"
     txt_path = target_dir / f"{stem}.txt"
     docx_path = target_dir / f"{stem}.docx"
+    replacements_path = target_dir / "replacements.json"
     metadata_path = target_dir / "metadata.json"
 
     srt_path.write_text(to_srt(cues), encoding="utf-8")
     vtt_path.write_text(to_vtt(cues), encoding="utf-8")
     export_txt(paragraphs, txt_path)
     export_docx(paragraphs, title=doc_title, path=docx_path)
+    save_replacements(replacements, replacements_path)
 
     files: dict[str, Path] = {
         "srt": srt_path,
         "vtt": vtt_path,
         "txt": txt_path,
         "docx": docx_path,
+        "replacements": replacements_path,
         "metadata": metadata_path,
     }
     rtf["export"] = _calc_rtf(time.perf_counter() - t4, duration_s)
