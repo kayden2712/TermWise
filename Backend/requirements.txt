@@ -16,5 +16,11 @@ pypdf==7.3.1
 jiwer==4.0.0
 underthesea==9.5.0
 
-# Các thư viện theo rule.md sẽ được ghim bổ sung theo từng task tương ứng:
-# faster-whisper, fastapi, uvicorn, python-multipart
+# Phụ thuộc đã ghim cho Task 15a (FastAPI backend & TestClient)
+fastapi==0.166.0
+uvicorn==0.56.0
+python-multipart==0.0.34
+httpx==0.29.0
+
+# Các thư viện tùy chọn chạy ASR thật (không bắt buộc trong test offline):
+# faster-whisper
