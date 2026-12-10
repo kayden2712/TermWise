@@ -6,14 +6,15 @@ import json
 import math
 import re
 import unicodedata
-from typing import Any
+from typing import Any, Literal
 
 from rapidfuzz import fuzz
 
 from config import Config
+from errors import UserError
 from glossary import strip_diacritics
 from llm_client import LLMClient
-from schemas import Segment, Term
+from schemas import Paragraph, Segment, Term
 
 _BATCH_MAX_SEGMENTS = 20
 _BATCH_MAX_CHARS = 3500
@@ -746,3 +747,374 @@ def run_flow1(
         prev_tail = batch_output[-2:]
 
     return (result_segments, warnings)
+
+
+_FLOW2_DEFAULT_MAX_CHARS = 3000
+_FLOW2_DEFAULT_OVERLAP = 2
+_FLOW2_MAX_TERMS = 60
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+")
+
+
+def _split_flow2_chunks(
+    segments: list[Segment],
+    max_chunk_chars: int,
+    overlap_segments: int,
+) -> list[tuple[list[Segment], list[Segment]]]:
+    """Chia danh sách đoạn thành các khối kèm phần gối đầu ở đầu khối tiếp theo."""
+    n = len(segments)
+    max_chars = max(1, max_chunk_chars)
+    overlap_n = max(0, overlap_segments)
+    chunks: list[tuple[list[Segment], list[Segment]]] = []
+    cursor = 0
+
+    while cursor < n:
+        overlap_prefix = (
+            segments[max(0, cursor - overlap_n) : cursor]
+            if cursor > 0 and overlap_n > 0
+            else []
+        )
+        core_end = cursor
+        core_chars = 0
+        while core_end < n:
+            seg_len = len(_nfc(segments[core_end].text))
+            if core_end > cursor and core_chars + seg_len > max_chars:
+                break
+            core_chars += seg_len
+            core_end += 1
+
+        core = segments[cursor:core_end]
+        chunks.append(([*overlap_prefix, *core], core))
+        cursor = core_end
+
+    return chunks
+
+
+def _build_flow2_system_prompt(mode: Literal["verbatim", "smooth"]) -> str:
+    if mode == "smooth":
+        return (
+            "Bạn là chuyên gia biên tập bản chép lời bài giảng tiếng Việt thành bản đọc hoàn chỉnh (Luồng 2 - chế độ mượt mà).\n"
+            "Nhiệm vụ:\n"
+            "- Biên tập câu chữ trôi chảy, mạch lạc, sửa chính tả, thêm dấu câu, viết hoa chuẩn và gộp các ý liên quan thành các đoạn văn hoàn chỉnh.\n"
+            "- Loại bỏ các từ đệm vô nghĩa (như: ờ, à, ừm, ờm, kiểu như) và các từ lặp, nói vấp.\n"
+            "- KHÔNG xóa máy móc các từ \"là\", \"thì\", \"mà\" khi chúng mang nghĩa ngữ pháp hoặc liên kết câu tự nhiên.\n"
+            "- KHÔNG bịa đặt hoặc thêm thông tin mới không có trong bản gốc.\n"
+            "- KHÔNG dịch các thuật ngữ tiếng Anh có keep_english=true sang tiếng Việt.\n"
+            "- CHỈ trả về một mảng JSON hợp lệ theo định dạng "
+            "[{\"start_id\": <int>, \"end_id\": <int>, \"text\": \"<str>\"}], "
+            "với start_id và end_id là id đoạn đầu và đoạn cuối thuộc đoạn văn đó, không thêm giải thích ngoài JSON."
+        )
+
+    return (
+        "Bạn là chuyên gia hiệu đính bản chép lời bài giảng tiếng Việt thành bản đọc nguyên văn (Luồng 2 - chế độ nguyên văn).\n"
+        "Nhiệm vụ:\n"
+        "- CHỈ sửa dấu câu, viết hoa, lỗi chính tả và chuẩn hóa thuật ngữ theo danh sách tham khảo.\n"
+        "- Giữ nguyên toàn bộ từ ngữ gốc, giữ nguyên các từ đệm tự nhiên (như: ờ, à, ừm) và giữ nguyên cấu trúc câu nói như bản gốc.\n"
+        "- KHÔNG diễn đạt lại, KHÔNG bịa đặt hoặc thêm thông tin mới không có trong bản gốc.\n"
+        "- KHÔNG dịch các thuật ngữ tiếng Anh có keep_english=true sang tiếng Việt.\n"
+        "- CHỈ trả về một mảng JSON hợp lệ theo định dạng "
+        "[{\"start_id\": <int>, \"end_id\": <int>, \"text\": \"<str>\"}], "
+        "với start_id và end_id là id đoạn đầu và đoạn cuối thuộc đoạn văn đó, không thêm giải thích ngoài JSON."
+    )
+
+
+def _build_flow2_user_prompt(
+    chunk: list[Segment],
+    overlap_count: int,
+    selected_terms: list[Term],
+    prev_summary: str,
+) -> str:
+    parts: list[str] = []
+
+    if prev_summary:
+        parts.append(
+            "Tóm tắt nội dung khối trước (chỉ để giữ mạch liên kết, KHÔNG lặp lại vào đầu ra): "
+            + prev_summary
+        )
+
+    if overlap_count > 0:
+        overlap_ids = [seg.id for seg in chunk[:overlap_count]]
+        parts.append(
+            f"Lưu ý gối đầu: Các đoạn id={overlap_ids} là phần đuôi của khối trước để giữ ngữ cảnh; "
+            "chỉ dùng làm cầu nối và tránh lặp lại các câu đã hoàn chỉnh ở khối trước."
+        )
+
+    if selected_terms:
+        term_lines: list[str] = []
+        for t in selected_terms:
+            rule_note = "giữ nguyên tiếng Anh (KHÔNG dịch)" if t.keep_english else "tiếng Việt chuẩn"
+            variants_note = f"; biến thể lỗi có thể gặp: {', '.join(t.variants)}" if t.variants else ""
+            term_lines.append(f"- {t.term} [{rule_note}]{variants_note}")
+        parts.append("Danh sách thuật ngữ tham khảo:\n" + "\n".join(term_lines))
+
+    input_items = [{"id": seg.id, "text": _nfc(seg.text)} for seg in chunk]
+    parts.append(
+        "Các đoạn cần biên tập (trả về đúng mảng JSON [{\"start_id\": int, \"end_id\": int, \"text\": str}]):\n"
+        + json.dumps(input_items, ensure_ascii=False)
+    )
+    return "\n\n".join(parts)
+
+
+def _parse_flow2_paragraphs(raw_reply: str, chunk: list[Segment]) -> list[Paragraph]:
+    parsed = _parse_json_list(raw_reply)
+    if not parsed:
+        raise ValueError("Danh sách đoạn văn JSON rỗng.")
+
+    seg_by_id = {seg.id: seg for seg in chunk}
+    id_order = {seg.id: idx for idx, seg in enumerate(chunk)}
+    chunk_min_start = chunk[0].start
+    chunk_max_end = chunk[-1].end
+
+    paragraphs: list[Paragraph] = []
+    for item in parsed:
+        if not isinstance(item, dict):
+            raise ValueError("Phần tử trong JSON Luồng 2 không phải đối tượng.")
+
+        raw_text = item.get("text")
+        if not isinstance(raw_text, str):
+            raise ValueError("Thiếu trường 'text' hợp lệ trong đoạn văn JSON.")
+        clean_text = _nfc(raw_text).strip()
+        if not clean_text:
+            raise ValueError("Đoạn văn JSON có 'text' rỗng.")
+
+        start_id = item.get("start_id")
+        end_id = item.get("end_id")
+        raw_start = item.get("start")
+        raw_end = item.get("end")
+        seg_ids = item.get("segment_ids")
+
+        if (
+            isinstance(start_id, int)
+            and not isinstance(start_id, bool)
+            and isinstance(end_id, int)
+            and not isinstance(end_id, bool)
+        ):
+            if start_id not in seg_by_id and end_id not in seg_by_id:
+                raise ValueError("start_id và end_id không thuộc khối hiện tại.")
+            s_seg = seg_by_id.get(start_id, chunk[0])
+            e_seg = seg_by_id.get(end_id, chunk[-1])
+            if s_seg.id in id_order and e_seg.id in id_order and id_order[s_seg.id] > id_order[e_seg.id]:
+                s_seg, e_seg = e_seg, s_seg
+            p_start = min(s_seg.start, e_seg.start)
+            p_end = max(s_seg.end, e_seg.end)
+        elif (
+            isinstance(raw_start, (int, float))
+            and not isinstance(raw_start, bool)
+            and isinstance(raw_end, (int, float))
+            and not isinstance(raw_end, bool)
+            and math.isfinite(float(raw_start))
+            and math.isfinite(float(raw_end))
+        ):
+            s_val = float(raw_start)
+            e_val = float(raw_end)
+            if e_val < s_val:
+                s_val, e_val = e_val, s_val
+            p_start = max(chunk_min_start, min(s_val, chunk_max_end))
+            p_end = max(chunk_min_start, min(e_val, chunk_max_end))
+            if p_end <= p_start:
+                p_end = min(chunk_max_end, p_start + 0.1)
+                if p_end <= p_start:
+                    p_start = max(chunk_min_start, p_end - 0.1)
+        elif isinstance(seg_ids, list) and seg_ids:
+            matched = [
+                seg_by_id[sid]
+                for sid in seg_ids
+                if isinstance(sid, int) and not isinstance(sid, bool) and sid in seg_by_id
+            ]
+            if not matched:
+                raise ValueError("segment_ids không khớp đoạn nào trong khối.")
+            p_start = min(s.start for s in matched)
+            p_end = max(s.end for s in matched)
+        else:
+            raise ValueError("Thiếu mốc start_id/end_id hoặc start/end hợp lệ.")
+
+        paragraphs.append(Paragraph(start=p_start, end=p_end, text=clean_text))
+
+    return paragraphs
+
+
+def _split_sentences(text: str) -> list[str]:
+    stripped = _nfc(text).strip()
+    if not stripped:
+        return []
+    return [s.strip() for s in _SENTENCE_SPLIT_RE.split(stripped) if s.strip()]
+
+
+def _sentences_match(sent_a: str, sent_b: str) -> bool:
+    words_a = _tokenize_norm_words(sent_a)
+    words_b = _tokenize_norm_words(sent_b)
+    if not words_a or not words_b:
+        return _nfc(sent_a).strip().lower() == _nfc(sent_b).strip().lower()
+    if words_a == words_b:
+        return True
+    joined_a = " ".join(words_a)
+    joined_b = " ".join(words_b)
+    if len(joined_a) >= 12 and len(joined_b) >= 12:
+        return float(fuzz.ratio(joined_a, joined_b)) >= 90.0
+    return False
+
+
+def _merge_flow2_chunk_paragraphs(
+    result_paragraphs: list[Paragraph],
+    chunk_paragraphs: list[Paragraph],
+    core_start: float,
+    overlap_count: int,
+) -> None:
+    """Ghép các đoạn của khối mới vào danh sách kết quả và khử trùng lặp câu ở ranh giới."""
+    candidates = (
+        [p for p in chunk_paragraphs if p.end > core_start]
+        if overlap_count > 0
+        else list(chunk_paragraphs)
+    )
+    if not candidates:
+        return
+
+    if result_paragraphs:
+        prev_sents: list[str] = []
+        for prev_p in result_paragraphs[-3:]:
+            prev_sents.extend(_split_sentences(prev_p.text))
+
+        flat_new: list[tuple[int, str]] = []
+        for idx, para in enumerate(candidates):
+            for sent in _split_sentences(para.text):
+                flat_new.append((idx, sent))
+
+        max_overlap = min(len(prev_sents), len(flat_new))
+        matched_k = 0
+        for k in range(max_overlap, 0, -1):
+            if all(_sentences_match(prev_sents[-k + j], flat_new[j][1]) for j in range(k)):
+                matched_k = k
+                break
+
+        if matched_k > 0:
+            flat_new = flat_new[matched_k:]
+        elif overlap_count > 0 and candidates[0].start < core_start:
+            window = prev_sents[-max(4, overlap_count * 3) :]
+            drop_count = 0
+            while drop_count < len(flat_new):
+                para_idx = flat_new[drop_count][0]
+                if candidates[para_idx].start >= core_start and drop_count == 0:
+                    break
+                if any(_sentences_match(w, flat_new[drop_count][1]) for w in window):
+                    drop_count += 1
+                else:
+                    break
+            if drop_count > 0:
+                flat_new = flat_new[drop_count:]
+
+        grouped: dict[int, list[str]] = {}
+        for para_idx, sent in flat_new:
+            grouped.setdefault(para_idx, []).append(sent)
+
+        rebuilt: list[Paragraph] = []
+        for para_idx, sents in grouped.items():
+            orig = candidates[para_idx]
+            merged_text = _nfc(" ".join(sents)).strip()
+            if not merged_text:
+                continue
+            p_start = max(orig.start, core_start) if overlap_count > 0 and orig.start < core_start else orig.start
+            rebuilt.append(Paragraph(start=p_start, end=orig.end, text=merged_text))
+        candidates = rebuilt
+
+    for para in candidates:
+        prev_start = result_paragraphs[-1].start if result_paragraphs else 0.0
+        p_start = max(para.start, prev_start)
+        p_end = para.end if para.end > p_start else p_start + 0.01
+        result_paragraphs.append(Paragraph(start=p_start, end=p_end, text=_nfc(para.text).strip()))
+
+
+def _fallback_paragraph(core_segments: list[Segment], min_start: float) -> Paragraph:
+    joined = " ".join(_nfc(seg.text).strip() for seg in core_segments if _nfc(seg.text).strip())
+    if not joined:
+        joined = " ".join(_nfc(seg.text) for seg in core_segments).strip()
+    p_start = max(core_segments[0].start, min_start)
+    p_end = core_segments[-1].end
+    if p_end <= p_start:
+        p_end = p_start + 0.01
+    return Paragraph(start=p_start, end=p_end, text=_nfc(joined))
+
+
+def _summarize_paragraphs(paragraphs: list[Paragraph], max_chars: int = 300) -> str:
+    joined = " ".join(_nfc(p.text).strip() for p in paragraphs if p.text.strip())
+    if len(joined) <= max_chars:
+        return joined
+    return joined[:max_chars].rstrip() + "…"
+
+
+def run_flow2(
+    segments: list[Segment],
+    terms: list[Term],
+    llm: LLMClient,
+    mode: Literal["verbatim", "smooth"],
+    *,
+    max_chunk_chars: int = _FLOW2_DEFAULT_MAX_CHARS,
+    overlap_segments: int = _FLOW2_DEFAULT_OVERLAP,
+) -> tuple[list[Paragraph], list[str]]:
+    """Chạy hậu xử lý Luồng 2 (bản đọc hoàn chỉnh) theo chế độ verbatim hoặc smooth."""
+    if mode not in ("verbatim", "smooth"):
+        raise UserError(
+            message_vi=f"Chế độ Luồng 2 không hợp lệ: {mode!r}.",
+            hint_vi="Chỉ hỗ trợ hai chế độ 'verbatim' hoặc 'smooth'.",
+        )
+
+    if not segments:
+        return ([], [])
+
+    system_prompt = _build_flow2_system_prompt(mode)
+    chunks = _split_flow2_chunks(
+        segments,
+        max_chunk_chars=max_chunk_chars,
+        overlap_segments=overlap_segments,
+    )
+
+    result_paragraphs: list[Paragraph] = []
+    warnings: list[str] = []
+    prev_summary = ""
+
+    for chunk_idx, (full_chunk, core_segments) in enumerate(chunks):
+        overlap_count = len(full_chunk) - len(core_segments)
+        chunk_text = " ".join(_nfc(seg.text) for seg in full_chunk)
+        selected_terms = select_terms(chunk_text, terms, limit=_FLOW2_MAX_TERMS)
+        user_prompt = _build_flow2_user_prompt(
+            chunk=full_chunk,
+            overlap_count=overlap_count,
+            selected_terms=selected_terms,
+            prev_summary=prev_summary,
+        )
+
+        chunk_paragraphs: list[Paragraph] | None = None
+        try:
+            raw_reply = llm.complete(system_prompt, user_prompt)
+        except Exception as exc:
+            warnings.append(
+                f"Không thể gọi dịch vụ LLM cho Luồng 2 ở khối {chunk_idx + 1} ({exc}); "
+                "đã dùng văn bản Luồng 1 làm bản đọc dự phòng."
+            )
+        else:
+            try:
+                chunk_paragraphs = _parse_flow2_paragraphs(raw_reply, full_chunk)
+            except (ValueError, TypeError):
+                warnings.append(
+                    f"Khối {chunk_idx + 1} của Luồng 2 trả về JSON không hợp lệ; "
+                    "đã dùng văn bản Luồng 1 làm bản đọc dự phòng."
+                )
+
+        if chunk_paragraphs is None:
+            min_start = result_paragraphs[-1].start if result_paragraphs else 0.0
+            fb_para = _fallback_paragraph(core_segments, min_start=min_start)
+            result_paragraphs.append(fb_para)
+            prev_summary = _summarize_paragraphs([fb_para])
+        else:
+            before_len = len(result_paragraphs)
+            _merge_flow2_chunk_paragraphs(
+                result_paragraphs=result_paragraphs,
+                chunk_paragraphs=chunk_paragraphs,
+                core_start=core_segments[0].start,
+                overlap_count=overlap_count,
+            )
+            emitted = result_paragraphs[before_len:]
+            if emitted:
+                prev_summary = _summarize_paragraphs(emitted)
+            else:
+                prev_summary = _summarize_paragraphs(chunk_paragraphs)
+
+    return (result_paragraphs, warnings)
