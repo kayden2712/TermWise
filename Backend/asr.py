@@ -1,0 +1,460 @@
+"""Nhận dạng giọng nói (ASR), chia chunk chồng lấn không lặp câu và cache kết quả thô.
+
+Đáp ứng Task 3 (FR-16–21, AT-07):
+- Hỗ trợ faster-whisper và PhoWhisper (dùng chung CTranslate2) đổi qua config.
+- Bật vad_filter của faster-whisper để giữ mốc thời gian theo âm thanh gốc.
+- Chia chunk chồng lấn cho tệp dài và ghép lại không lặp câu, đánh id liên tục.
+- Lưu cache ASR thô vào results/ chỉ khi mode == "experiment" (tắt hoàn toàn ở mode == "web").
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import tempfile
+import unicodedata
+import wave
+from difflib import SequenceMatcher
+from pathlib import Path
+from typing import Any, Protocol
+
+from config import Config
+from errors import UserError
+from schemas import Segment, Word, validate_segments
+
+DEFAULT_RESULTS_CACHE_DIR = Path(__file__).resolve().parent / "results" / "asr_cache"
+_NON_WORD_RE = re.compile(r"[^\w\s]+", re.UNICODE)
+_OVERLAP_TIME_TOLERANCE_S = 2.0
+_OVERLAP_TEXT_SIMILARITY = 0.78
+
+
+class ASRBackend(Protocol):
+    def transcribe(self, wav: Path, initial_prompt: str | None) -> list[Segment]: ...
+
+
+def _nfc(text: str) -> str:
+    return unicodedata.normalize("NFC", text)
+
+
+def _norm_for_dedup(text: str) -> str:
+    cleaned = _NON_WORD_RE.sub(" ", _nfc(text).lower())
+    return " ".join(cleaned.split())
+
+
+class FasterWhisperBackend:
+    """Backend ASR dùng faster-whisper (CTranslate2) với vad_filter bật sẵn (FR-16, FR-19)."""
+
+    def __init__(
+        self,
+        model_name: str,
+        word_timestamps: bool = True,
+        vad_filter: bool = True,
+        language: str = "vi",
+    ) -> None:
+        self.model_name = model_name
+        self.word_timestamps = word_timestamps
+        self.vad_filter = vad_filter
+        self.language = language
+        self._model: Any = None
+
+    def _load_model(self) -> Any:
+        if self._model is not None:
+            return self._model
+        try:
+            from faster_whisper import WhisperModel  # type: ignore[import-not-found]
+        except ImportError:
+            raise UserError(
+                message_vi="Chưa cài đặt thư viện 'faster-whisper' để chạy nhận dạng giọng nói.",
+                hint_vi="Cài đặt faster-whisper trong môi trường ảo (pip install faster-whisper) rồi thử lại.",
+            ) from None
+
+        try:
+            self._model = WhisperModel(self.model_name, device="auto", compute_type="default")
+        except Exception:
+            raise UserError(
+                message_vi=f"Không thể nạp mô hình ASR '{self.model_name}'.",
+                hint_vi="Kiểm tra lại tên/đường dẫn mô hình trong config.yaml hoặc định dạng CTranslate2.",
+            ) from None
+        return self._model
+
+    def transcribe(self, wav: Path, initial_prompt: str | None) -> list[Segment]:
+        model = self._load_model()
+        prompt = _nfc(initial_prompt) if initial_prompt else None
+        raw_segments, _ = model.transcribe(
+            str(Path(wav)),
+            language=self.language,
+            initial_prompt=prompt,
+            vad_filter=self.vad_filter,
+            word_timestamps=self.word_timestamps,
+        )
+
+        segments: list[Segment] = []
+        for item in raw_segments:
+            text = _nfc(str(getattr(item, "text", ""))).strip()
+            if not text:
+                continue
+            start = max(0.0, float(getattr(item, "start", 0.0)))
+            end = float(getattr(item, "end", start))
+            if end <= start:
+                end = round(start + 0.01, 4)
+
+            words: list[Word] | None = None
+            raw_words = getattr(item, "words", None)
+            if self.word_timestamps and raw_words:
+                parsed_words: list[Word] = []
+                for rw in raw_words:
+                    w_text = _nfc(str(getattr(rw, "word", ""))).strip()
+                    if not w_text:
+                        continue
+                    w_start = max(0.0, float(getattr(rw, "start", start)))
+                    w_end = max(w_start, float(getattr(rw, "end", w_start)))
+                    parsed_words.append(Word(start=w_start, end=w_end, text=w_text))
+                words = parsed_words or None
+
+            segments.append(
+                Segment(
+                    id=len(segments),
+                    start=start,
+                    end=end,
+                    text=text,
+                    words=words,
+                )
+            )
+        return segments
+
+
+class PhoWhisperBackend(FasterWhisperBackend):
+    """Backend PhoWhisper chạy trên CTranslate2 dùng chung lõi với faster-whisper (FR-19)."""
+
+    def __init__(
+        self,
+        model_name: str,
+        word_timestamps: bool = True,
+        vad_filter: bool = True,
+        language: str = "vi",
+    ) -> None:
+        resolved = model_name if model_name else "vinai/PhoWhisper-small"
+        super().__init__(
+            model_name=resolved,
+            word_timestamps=word_timestamps,
+            vad_filter=vad_filter,
+            language=language,
+        )
+
+
+def get_backend(cfg: Config) -> ASRBackend:
+    """Khởi tạo backend ASR dựa trên cfg.asr.backend (faster-whisper hoặc PhoWhisper)."""
+    name = _nfc(cfg.asr.backend).strip().lower()
+    if name == "faster-whisper":
+        return FasterWhisperBackend(
+            model_name=cfg.asr.model,
+            word_timestamps=cfg.asr.word_timestamps,
+            vad_filter=True,
+        )
+    if name in {"phowhisper", "pho-whisper"}:
+        return PhoWhisperBackend(
+            model_name=cfg.asr.model,
+            word_timestamps=cfg.asr.word_timestamps,
+            vad_filter=True,
+        )
+    raise UserError(
+        message_vi=f"Mô hình/backend ASR '{cfg.asr.backend}' không được hỗ trợ.",
+        hint_vi="Chọn 'faster-whisper' hoặc 'PhoWhisper' ở mục asr.backend trong config.yaml.",
+    )
+
+
+def _shift_segment(seg: Segment, offset_s: float) -> Segment:
+    shifted_words: list[Word] | None = None
+    if seg.words is not None:
+        shifted_words = [
+            Word(
+                start=round(max(0.0, w.start + offset_s), 4),
+                end=round(max(w.start + offset_s, w.end + offset_s), 4),
+                text=_nfc(w.text).strip(),
+            )
+            for w in seg.words
+            if w.text.strip()
+        ] or None
+
+    start = round(max(0.0, seg.start + offset_s), 4)
+    end = round(seg.end + offset_s, 4)
+    if end <= start:
+        end = round(start + 0.001, 4)
+
+    return Segment(
+        id=seg.id,
+        start=start,
+        end=end,
+        text=_nfc(seg.text).strip(),
+        words=shifted_words,
+    )
+
+
+def _is_overlap_duplicate(existing: Segment, candidate: Segment) -> bool:
+    if (
+        existing.end < candidate.start - _OVERLAP_TIME_TOLERANCE_S
+        or existing.start > candidate.end + _OVERLAP_TIME_TOLERANCE_S
+    ):
+        return False
+
+    norm_a = _norm_for_dedup(existing.text)
+    norm_b = _norm_for_dedup(candidate.text)
+    if not norm_a or not norm_b:
+        return False
+    if norm_a == norm_b:
+        return True
+    if min(len(norm_a), len(norm_b)) >= 6 and (norm_a in norm_b or norm_b in norm_a):
+        return True
+    return SequenceMatcher(None, norm_a, norm_b).ratio() >= _OVERLAP_TEXT_SIMILARITY
+
+
+def merge_chunks(chunks: list[tuple[float, list[Segment]]]) -> list[Segment]:
+    """Ghép danh sách (offset, segments) từ các chunk chồng lấn: cộng offset, khử lặp câu, đánh id liên tục."""
+    if not chunks:
+        return []
+
+    ordered_chunks = sorted(chunks, key=lambda item: item[0])
+    merged: list[Segment] = []
+
+    for offset_s, raw_segs in ordered_chunks:
+        prior_count = len(merged)
+        for seg in raw_segs:
+            if not seg.text or not seg.text.strip():
+                continue
+            cand = _shift_segment(seg, offset_s)
+
+            # Kiểm tra trùng lặp với các đoạn đã chấp nhận từ chunk trước trong vùng chồng lấn
+            dup_index: int | None = None
+            for idx in range(prior_count - 1, -1, -1):
+                existing = merged[idx]
+                if existing.end < cand.start - _OVERLAP_TIME_TOLERANCE_S:
+                    break
+                if _is_overlap_duplicate(existing, cand):
+                    dup_index = idx
+                    break
+
+            if dup_index is not None:
+                # Nếu câu ở chunk sau đầy đủ hơn (câu ở cuối chunk trước bị cắt dở), thay bằng bản đầy đủ
+                existing = merged[dup_index]
+                if len(_norm_for_dedup(cand.text)) > len(_norm_for_dedup(existing.text)) and cand.end > existing.end:
+                    merged[dup_index] = cand
+                continue
+
+            merged.append(cand)
+
+    # Bảo đảm start tăng dần đơn điệu, end > start và id liên tục 0..N-1
+    final: list[Segment] = []
+    for idx, seg in enumerate(merged):
+        start = seg.start
+        end = seg.end
+        if final and start < final[-1].start:
+            start = final[-1].end
+        if end <= start:
+            end = round(start + 0.001, 4)
+
+        words = seg.words
+        if words is not None:
+            fixed_words: list[Word] = []
+            for w in words:
+                w_start = max(start, w.start)
+                w_end = max(w_start, w.end)
+                fixed_words.append(Word(start=w_start, end=w_end, text=w.text))
+            words = fixed_words
+
+        final.append(Segment(id=idx, start=start, end=end, text=seg.text, words=words))
+
+    validate_segments(final)
+    return final
+
+
+def _hash_file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            block = fh.read(1024 * 1024)
+            if not block:
+                break
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _build_cache_key(wav: Path, cfg: Config, initial_prompt: str | None) -> str:
+    payload = {
+        "audio_sha256": _hash_file_sha256(wav),
+        "backend": cfg.asr.backend,
+        "model": cfg.asr.model,
+        "initial_prompt": _nfc(initial_prompt) if initial_prompt else "",
+        "word_timestamps": cfg.asr.word_timestamps,
+        "chunk_duration_s": cfg.asr.chunk_duration_s,
+        "chunk_overlap_s": cfg.asr.chunk_overlap_s,
+        "seed": cfg.seed,
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _serialize_segments(segments: list[Segment]) -> list[dict[str, Any]]:
+    data: list[dict[str, Any]] = []
+    for seg in segments:
+        entry: dict[str, Any] = {
+            "id": seg.id,
+            "start": seg.start,
+            "end": seg.end,
+            "text": seg.text,
+            "words": None,
+        }
+        if seg.words is not None:
+            entry["words"] = [
+                {"start": w.start, "end": w.end, "text": w.text} for w in seg.words
+            ]
+        data.append(entry)
+    return data
+
+
+def _deserialize_segments(items: Any) -> list[Segment] | None:
+    if not isinstance(items, list):
+        return None
+    segments: list[Segment] = []
+    try:
+        for item in items:
+            raw_words = item.get("words")
+            words = (
+                [Word(start=float(w["start"]), end=float(w["end"]), text=_nfc(str(w["text"]))) for w in raw_words]
+                if isinstance(raw_words, list)
+                else None
+            )
+            segments.append(
+                Segment(
+                    id=int(item["id"]),
+                    start=float(item["start"]),
+                    end=float(item["end"]),
+                    text=_nfc(str(item["text"])),
+                    words=words,
+                )
+            )
+        validate_segments(segments)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return segments
+
+
+def _read_wav_duration(wav: Path) -> float | None:
+    try:
+        with wave.open(str(wav), "rb") as wf:
+            rate = wf.getframerate()
+            frames = wf.getnframes()
+            return frames / rate if rate > 0 else 0.0
+    except (wave.Error, OSError):
+        return None
+
+
+def _transcribe_with_chunking(
+    wav: Path,
+    cfg: Config,
+    backend: ASRBackend,
+    initial_prompt: str | None,
+) -> list[Segment]:
+    duration_s = _read_wav_duration(wav)
+    chunk_dur = cfg.asr.chunk_duration_s
+    overlap = min(cfg.asr.chunk_overlap_s, max(0, chunk_dur - 1))
+
+    if duration_s is None or chunk_dur <= 0 or duration_s <= chunk_dur:
+        raw = backend.transcribe(wav, initial_prompt)
+        return merge_chunks([(0.0, raw)])
+
+    step_s = max(1.0, float(chunk_dur - overlap))
+    chunks_out: list[tuple[float, list[Segment]]] = []
+
+    with wave.open(str(wav), "rb") as wf:
+        params = wf.getparams()
+        rate = wf.getframerate()
+        total_frames = wf.getnframes()
+
+        with tempfile.TemporaryDirectory(prefix="termwise_asr_chunks_") as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            chunk_idx = 0
+            offset_s = 0.0
+
+            while True:
+                start_frame = int(round(offset_s * rate))
+                if start_frame >= total_frames:
+                    break
+                end_frame = min(total_frames, int(round((offset_s + chunk_dur) * rate)))
+                if end_frame <= start_frame:
+                    break
+
+                wf.setpos(start_frame)
+                frames_bytes = wf.readframes(end_frame - start_frame)
+                chunk_wav = tmp_path / f"chunk_{chunk_idx:04d}.wav"
+                with wave.open(str(chunk_wav), "wb") as out_wf:
+                    out_wf.setparams(params)
+                    out_wf.setnframes(end_frame - start_frame)
+                    out_wf.writeframes(frames_bytes)
+
+                segs = backend.transcribe(chunk_wav, initial_prompt)
+                chunks_out.append((offset_s, segs))
+
+                if end_frame >= total_frames:
+                    break
+                offset_s += step_s
+                chunk_idx += 1
+
+    return merge_chunks(chunks_out)
+
+
+def run_asr(
+    wav: Path,
+    cfg: Config,
+    initial_prompt: str | None = None,
+    *,
+    backend: ASRBackend | None = None,
+    cache_dir: Path | None = None,
+) -> list[Segment]:
+    """Chạy ASR trên tệp WAV (có chunk chồng lấn và cache thô ở mode='experiment')."""
+    wav_path = Path(wav)
+    if not wav_path.exists() or not wav_path.is_file():
+        raise UserError(
+            message_vi=f"Không tìm thấy tệp âm thanh '{wav_path.name}' để chạy ASR.",
+            hint_vi="Chạy bước tiền xử lý (prepare_audio) trước khi gọi run_asr.",
+        )
+
+    prompt = _nfc(initial_prompt) if initial_prompt else None
+    use_cache = cfg.mode == "experiment"
+    cache_file: Path | None = None
+
+    if use_cache:
+        cache_root = Path(cache_dir) if cache_dir is not None else DEFAULT_RESULTS_CACHE_DIR
+        cache_key = _build_cache_key(wav_path, cfg, prompt)
+        cache_file = cache_root / f"asr_{cache_key[:24]}.json"
+        if cache_file.exists():
+            try:
+                cached_json = json.loads(cache_file.read_text(encoding="utf-8"))
+                cached_segments = _deserialize_segments(cached_json.get("segments"))
+                if cached_segments is not None:
+                    return cached_segments
+            except (OSError, json.JSONDecodeError, AttributeError):
+                pass
+
+    asr_backend = backend if backend is not None else get_backend(cfg)
+    segments = _transcribe_with_chunking(wav_path, cfg, asr_backend, prompt)
+
+    if not cfg.asr.word_timestamps:
+        segments = [
+            Segment(id=s.id, start=s.start, end=s.end, text=s.text, words=None)
+            for s in segments
+        ]
+
+    if use_cache and cache_file is not None:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "backend": cfg.asr.backend,
+            "model": cfg.asr.model,
+            "word_timestamps": cfg.asr.word_timestamps,
+            "segments": _serialize_segments(segments),
+        }
+        tmp_cache = cache_file.with_suffix(".json.tmp")
+        tmp_cache.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp_cache.replace(cache_file)
+
+    return segments
