@@ -27,3 +27,4 @@ Sao chép `.env.example` thành `.env` ở thư mục gốc và điền khóa AP
 cd Backend
 .venv/bin/pytest -v
 ```
+# TermWise
