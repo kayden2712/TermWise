@@ -42,6 +42,13 @@ class Replacement:
     score: float
 
 
+@dataclass
+class Paragraph:
+    start: float
+    end: float
+    text: str
+
+
 def validate_segments(segments: list[Segment]) -> None:
     """Kiểm tra tính hợp lệ của danh sách đoạn: start >= 0, end > start và start tăng dần."""
     prev_start: float | None = None
