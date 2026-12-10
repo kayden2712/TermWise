@@ -1,0 +1,35 @@
+# Secrets & environment variables (NFR-08)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime outputs, caches & temporary files (NFR-08, FR-44)
+results/
+Backend/results/
+cache/
+Backend/cache/
+temp/
+Backend/temp/
+*.tmp
+*.log
+
+# Frontend build & dependencies
+node_modules/
+Frontend/node_modules/
+Frontend/dist/
+
+# OS files
+.DS_Store
+Thumbs.db

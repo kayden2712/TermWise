@@ -1,0 +1,39 @@
+# Cấu hình mặc định Backend – Đề tài 6 (theo spec.md Task 1)
+max_file_mb: 500
+max_duration_min: 120
+loudness_lufs: -16
+
+asr:
+  model: small
+  backend: faster-whisper
+  prompt_max_chars: 400
+  word_timestamps: true
+  chunk_duration_s: 600
+  chunk_overlap_s: 15
+
+glossary:
+  use_asr: true
+  use_rule: true
+  use_llm: true
+  use_wiki: false
+  fuzzy_threshold: 88
+
+llm:
+  model: gpt-4o-mini
+  max_terms: 60
+  max_retries: 2
+
+subtitle:
+  max_chars: 42
+  max_lines: 2
+
+wiki:
+  max_pages: 2
+  max_candidates: 150
+  timeout_s: 15
+  auto_approve: false
+  use_cache: true
+  user_agent: "TermwiseBot/1.0 (https://github.com/termwise; contact@termwise.local)"
+
+seed: 42
+mode: experiment

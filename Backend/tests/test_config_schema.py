@@ -1,0 +1,138 @@
+"""Kiểm thử Task 1: Khung dự án, schema dữ liệu, UserError và cấu hình YAML.
+
+Bao phủ: FR-11, NFR-08, NFR-09, NFR-12 và các test bắt buộc trong spec.md Task 1.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from config import Config, load_config
+from errors import UserError
+from schemas import Replacement, Segment, Term, Word, validate_segments
+
+
+def test_config_default_values() -> None:
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    assert isinstance(cfg, Config)
+    assert cfg.max_file_mb == 500
+    assert cfg.max_duration_min == 120
+    assert cfg.loudness_lufs == -16
+    assert cfg.asr.prompt_max_chars == 400
+    assert cfg.llm.max_terms == 60
+    assert cfg.llm.max_retries == 2
+    assert cfg.subtitle.max_chars == 42
+    assert cfg.subtitle.max_lines == 2
+    assert cfg.wiki.max_pages == 2
+    assert cfg.wiki.max_candidates == 150
+    assert cfg.wiki.timeout_s == 15
+    assert cfg.wiki.auto_approve is False
+    assert cfg.mode in {"web", "experiment"}
+
+
+def test_config_override(tmp_path: Path) -> None:
+    """File con chỉ đổi glossary.use_rule thì các khóa khác giữ mặc định."""
+    base_cfg = load_config(BACKEND_DIR / "config.yaml")
+    override_file = tmp_path / "override.yaml"
+    override_file.write_text("glossary:\n  use_rule: false\n", encoding="utf-8")
+
+    cfg = load_config(override_file)
+
+    assert cfg.glossary.use_rule is False
+    # Các khóa khác trong cùng nhóm glossary và các nhóm khác giữ nguyên mặc định
+    assert cfg.glossary.use_asr == base_cfg.glossary.use_asr
+    assert cfg.glossary.use_llm == base_cfg.glossary.use_llm
+    assert cfg.glossary.use_wiki == base_cfg.glossary.use_wiki
+    assert cfg.glossary.fuzzy_threshold == base_cfg.glossary.fuzzy_threshold
+    assert cfg.max_file_mb == base_cfg.max_file_mb
+    assert cfg.max_duration_min == base_cfg.max_duration_min
+    assert cfg.loudness_lufs == base_cfg.loudness_lufs
+    assert cfg.asr == base_cfg.asr
+    assert cfg.llm == base_cfg.llm
+    assert cfg.subtitle == base_cfg.subtitle
+    assert cfg.wiki == base_cfg.wiki
+    assert cfg.seed == base_cfg.seed
+    assert cfg.mode == base_cfg.mode
+
+
+def test_config_unknown_key(tmp_path: Path) -> None:
+    """Khóa gõ sai ở cấp gốc hoặc cấp con đều gây lỗi rõ ràng bằng tiếng Việt."""
+    bad_root = tmp_path / "bad_root.yaml"
+    bad_root.write_text("max_file_mbb: 100\n", encoding="utf-8")
+    with pytest.raises(UserError) as exc_root:
+        load_config(bad_root)
+    assert exc_root.value.message_vi
+    assert exc_root.value.hint_vi
+
+    bad_nested = tmp_path / "bad_nested.yaml"
+    bad_nested.write_text("glossary:\n  use_rulle: false\n", encoding="utf-8")
+    with pytest.raises(UserError) as exc_nested:
+        load_config(bad_nested)
+    assert "use_rulle" in exc_nested.value.message_vi
+    assert exc_nested.value.hint_vi
+
+
+def test_config_invalid_mode_raises_user_error(tmp_path: Path) -> None:
+    bad_mode = tmp_path / "bad_mode.yaml"
+    bad_mode.write_text("mode: realtime\n", encoding="utf-8")
+    with pytest.raises(UserError) as exc_info:
+        load_config(bad_mode)
+    assert exc_info.value.message_vi
+
+
+def test_validate_segments() -> None:
+    """end <= start hoặc start không tăng thì raise; danh sách hợp lệ thì pass."""
+    valid = [
+        Segment(
+            id=0,
+            start=0.0,
+            end=2.5,
+            text="Giới thiệu Python",
+            words=[Word(start=0.0, end=1.0, text="Giới"), Word(start=1.1, end=2.5, text="Python")],
+        ),
+        Segment(id=1, start=2.5, end=5.0, text="Gọi API qua HTTP"),
+    ]
+    validate_segments(valid)
+
+    # end == start
+    with pytest.raises(ValueError):
+        validate_segments([Segment(id=0, start=1.0, end=1.0, text="lỗi bằng")])
+
+    # end < start
+    with pytest.raises(ValueError):
+        validate_segments([Segment(id=0, start=3.0, end=2.0, text="lỗi ngược")])
+
+    # start không tăng (giảm so với đoạn trước)
+    with pytest.raises(ValueError):
+        validate_segments(
+            [
+                Segment(id=0, start=2.0, end=4.0, text="đoạn 1"),
+                Segment(id=1, start=1.5, end=5.0, text="đoạn 2"),
+            ]
+        )
+
+
+def test_schemas_and_user_error_contract() -> None:
+    term = Term(term="API", variants=["ây pi ai"])
+    assert term.keep_english is True
+    assert term.source == "builtin"
+    assert term.vi_equivalent is None
+    assert term.source_title is None
+    assert term.source_page is None
+    assert term.retrieved_at is None
+    assert term.score is None
+
+    rep = Replacement(segment_id=0, original="ây pi ai", replaced="API", score=100.0)
+    assert rep.replaced == "API"
+
+    err = UserError(message_vi="Tệp không hợp lệ.", hint_vi="Chọn tệp .mp3, .wav, .m4a hoặc .mp4.")
+    assert err.message_vi == "Tệp không hợp lệ."
+    assert err.hint_vi == "Chọn tệp .mp3, .wav, .m4a hoặc .mp4."
+    assert "Tệp không hợp lệ." in str(err)

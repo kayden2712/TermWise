@@ -1,0 +1,68 @@
+"""Các kiểu dữ liệu dùng chung cho toàn bộ pipeline Backend (spec.md – Hợp đồng dữ liệu)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass
+class Word:
+    start: float
+    end: float
+    text: str
+
+
+@dataclass
+class Segment:
+    id: int
+    start: float
+    end: float
+    text: str
+    words: list[Word] | None = None
+
+
+@dataclass
+class Term:
+    term: str
+    variants: list[str]
+    keep_english: bool = True
+    vi_equivalent: str | None = None
+    source: str = "builtin"  # builtin | user | wiki
+    source_title: str | None = None
+    source_page: str | None = None
+    retrieved_at: str | None = None
+    score: float | None = None
+
+
+@dataclass
+class Replacement:
+    segment_id: int
+    original: str
+    replaced: str
+    score: float
+
+
+def validate_segments(segments: list[Segment]) -> None:
+    """Kiểm tra tính hợp lệ của danh sách đoạn: start >= 0, end > start và start tăng dần."""
+    prev_start: float | None = None
+    for seg in segments:
+        if seg.start < 0:
+            raise ValueError(f"Mốc start của đoạn id={seg.id} không được âm ({seg.start}).")
+        if seg.end <= seg.start:
+            raise ValueError(
+                f"Mốc kết thúc phải lớn hơn mốc bắt đầu ở đoạn id={seg.id} "
+                f"(start={seg.start}, end={seg.end})."
+            )
+        if prev_start is not None and seg.start < prev_start:
+            raise ValueError(
+                f"Mốc start không tăng dần tại đoạn id={seg.id} "
+                f"({seg.start} < {prev_start})."
+            )
+        if seg.words is not None:
+            for word in seg.words:
+                if word.start < 0 or word.end < word.start:
+                    raise ValueError(
+                        f"Mốc thời gian mức từ không hợp lệ ở đoạn id={seg.id}: "
+                        f"{word.text!r} ({word.start}..{word.end})."
+                    )
+        prev_start = seg.start

@@ -1,0 +1,253 @@
+"""Nạp cấu hình YAML và trộn đè lên config.yaml mặc định (FR-11, NFR-09)."""
+
+from __future__ import annotations
+
+import unicodedata
+from dataclasses import dataclass, fields
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from errors import UserError
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config.yaml"
+_VALID_MODES = {"web", "experiment"}
+
+
+@dataclass
+class ASRConfig:
+    model: str = "small"
+    backend: str = "faster-whisper"
+    prompt_max_chars: int = 400
+    word_timestamps: bool = True
+    chunk_duration_s: int = 600
+    chunk_overlap_s: int = 15
+
+
+@dataclass
+class GlossaryConfig:
+    use_asr: bool = True
+    use_rule: bool = True
+    use_llm: bool = True
+    use_wiki: bool = False
+    fuzzy_threshold: float = 88.0
+
+
+@dataclass
+class LLMConfig:
+    model: str = "gpt-4o-mini"
+    max_terms: int = 60
+    max_retries: int = 2
+
+
+@dataclass
+class SubtitleConfig:
+    max_chars: int = 42
+    max_lines: int = 2
+
+
+@dataclass
+class WikiConfig:
+    max_pages: int = 2
+    max_candidates: int = 150
+    timeout_s: int = 15
+    auto_approve: bool = False
+    use_cache: bool = True
+    user_agent: str = "TermwiseBot/1.0 (https://github.com/termwise; contact@termwise.local)"
+
+
+@dataclass
+class Config:
+    max_file_mb: float = 500
+    max_duration_min: float = 120
+    loudness_lufs: float = -16
+    asr: ASRConfig = None  # type: ignore[assignment]
+    glossary: GlossaryConfig = None  # type: ignore[assignment]
+    llm: LLMConfig = None  # type: ignore[assignment]
+    subtitle: SubtitleConfig = None  # type: ignore[assignment]
+    wiki: WikiConfig = None  # type: ignore[assignment]
+    seed: int = 42
+    mode: str = "experiment"
+
+    def __post_init__(self) -> None:
+        if self.asr is None:
+            self.asr = ASRConfig()
+        if self.glossary is None:
+            self.glossary = GlossaryConfig()
+        if self.llm is None:
+            self.llm = LLMConfig()
+        if self.subtitle is None:
+            self.subtitle = SubtitleConfig()
+        if self.wiki is None:
+            self.wiki = WikiConfig()
+
+
+_SECTION_CLASSES: dict[str, type[Any]] = {
+    "asr": ASRConfig,
+    "glossary": GlossaryConfig,
+    "llm": LLMConfig,
+    "subtitle": SubtitleConfig,
+    "wiki": WikiConfig,
+}
+_ROOT_KEYS = {f.name for f in fields(Config)}
+_SECTION_KEYS = {name: {f.name for f in fields(cls)} for name, cls in _SECTION_CLASSES.items()}
+
+
+def _normalize_nfc(value: Any) -> Any:
+    if isinstance(value, str):
+        return unicodedata.normalize("NFC", value)
+    if isinstance(value, dict):
+        return {_normalize_nfc(k): _normalize_nfc(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_normalize_nfc(item) for item in value]
+    return value
+
+
+def _read_yaml_mapping(path: Path) -> dict[str, Any]:
+    if not path.exists() or not path.is_file():
+        raise UserError(
+            message_vi=f"Không tìm thấy tệp cấu hình '{path}'.",
+            hint_vi="Kiểm tra lại đường dẫn tệp cấu hình YAML và thử lại.",
+        )
+
+    try:
+        raw_text = unicodedata.normalize("NFC", path.read_text(encoding="utf-8"))
+        data = yaml.safe_load(raw_text)
+    except OSError:
+        raise UserError(
+            message_vi=f"Không thể đọc tệp cấu hình '{path.name}'.",
+            hint_vi="Kiểm tra quyền đọc tệp và thử lại.",
+        ) from None
+    except yaml.YAMLError:
+        raise UserError(
+            message_vi=f"Tệp cấu hình '{path.name}' sai cú pháp YAML.",
+            hint_vi="Kiểm tra lại thụt lề và định dạng YAML của tệp cấu hình.",
+        ) from None
+
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise UserError(
+            message_vi=f"Nội dung tệp cấu hình '{path.name}' phải là dạng khóa-giá trị (mapping).",
+            hint_vi="Kiểm tra lại cấu trúc gốc của tệp YAML.",
+        )
+    return _normalize_nfc(data)
+
+
+def _validate_keys(data: dict[str, Any], source_name: str) -> None:
+    unknown_root = sorted(set(data.keys()) - _ROOT_KEYS)
+    if unknown_root:
+        raise UserError(
+            message_vi=(
+                f"Tệp cấu hình '{source_name}' chứa khóa không hợp lệ: "
+                f"{', '.join(unknown_root)}."
+            ),
+            hint_vi="Kiểm tra lại tên khóa so với config.yaml mặc định.",
+        )
+
+    for section_name, allowed_keys in _SECTION_KEYS.items():
+        if section_name not in data:
+            continue
+        section_val = data[section_name]
+        if not isinstance(section_val, dict):
+            raise UserError(
+                message_vi=f"Nhóm cấu hình '{section_name}' trong '{source_name}' phải là đối tượng khóa-giá trị.",
+                hint_vi=f"Kiểm tra lại cấu trúc mục '{section_name}' trong tệp YAML.",
+            )
+        unknown_sub = sorted(set(section_val.keys()) - allowed_keys)
+        if unknown_sub:
+            full_names = [f"{section_name}.{k}" for k in unknown_sub]
+            raise UserError(
+                message_vi=(
+                    f"Tệp cấu hình '{source_name}' chứa khóa không hợp lệ: "
+                    f"{', '.join(full_names)}."
+                ),
+                hint_vi=f"Kiểm tra lại các khóa thuộc nhóm '{section_name}' trong config.yaml.",
+            )
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged: dict[str, Any] = {}
+    for key, val in base.items():
+        merged[key] = dict(val) if isinstance(val, dict) else val
+    for key, val in override.items():
+        if isinstance(val, dict) and isinstance(merged.get(key), dict):
+            merged[key] = {**merged[key], **val}
+        else:
+            merged[key] = val
+    return merged
+
+
+def _validate_config_values(cfg: Config) -> None:
+    if cfg.mode not in _VALID_MODES:
+        raise UserError(
+            message_vi=f"Chế độ vận hành mode='{cfg.mode}' không hợp lệ.",
+            hint_vi="Chỉ chấp nhận 'web' hoặc 'experiment'.",
+        )
+    if cfg.max_file_mb <= 0 or cfg.max_duration_min <= 0:
+        raise UserError(
+            message_vi="Giới hạn dung lượng và độ dài tệp phải lớn hơn 0.",
+            hint_vi="Đặt max_file_mb > 0 và max_duration_min > 0 trong config.yaml.",
+        )
+    if cfg.asr.prompt_max_chars <= 0:
+        raise UserError(
+            message_vi="Giá trị asr.prompt_max_chars phải lớn hơn 0.",
+            hint_vi="Đặt asr.prompt_max_chars là số nguyên dương (mặc định 400).",
+        )
+    if not (0 <= cfg.glossary.fuzzy_threshold <= 100):
+        raise UserError(
+            message_vi="Ngưỡng glossary.fuzzy_threshold phải nằm trong khoảng 0 đến 100.",
+            hint_vi="Đặt glossary.fuzzy_threshold trong đoạn [0, 100] (vd: 88).",
+        )
+    if cfg.llm.max_terms <= 0 or cfg.llm.max_retries < 0:
+        raise UserError(
+            message_vi="Tham số llm.max_terms phải > 0 và llm.max_retries phải >= 0.",
+            hint_vi="Kiểm tra lại nhóm cấu hình llm trong config.yaml.",
+        )
+    if cfg.subtitle.max_chars <= 0 or cfg.subtitle.max_lines <= 0:
+        raise UserError(
+            message_vi="Tham số phụ đề subtitle.max_chars và subtitle.max_lines phải lớn hơn 0.",
+            hint_vi="Đặt mặc định subtitle.max_chars=42 và subtitle.max_lines=2.",
+        )
+    if cfg.wiki.max_pages <= 0 or cfg.wiki.max_candidates <= 0 or cfg.wiki.timeout_s <= 0:
+        raise UserError(
+            message_vi="Các tham số wiki.max_pages, wiki.max_candidates và wiki.timeout_s phải lớn hơn 0.",
+            hint_vi="Kiểm tra lại nhóm cấu hình wiki trong config.yaml.",
+        )
+
+
+def load_config(path: Path | None = None) -> Config:
+    """Nạp tệp cấu hình và trộn đè lên config.yaml mặc định."""
+    base_data = _read_yaml_mapping(DEFAULT_CONFIG_PATH)
+    _validate_keys(base_data, DEFAULT_CONFIG_PATH.name)
+
+    merged = base_data
+    if path is not None:
+        override_path = Path(path)
+        if override_path.resolve() != DEFAULT_CONFIG_PATH.resolve():
+            override_data = _read_yaml_mapping(override_path)
+            _validate_keys(override_data, override_path.name)
+            merged = _deep_merge(base_data, override_data)
+
+    try:
+        cfg = Config(
+            max_file_mb=merged["max_file_mb"],
+            max_duration_min=merged["max_duration_min"],
+            loudness_lufs=merged["loudness_lufs"],
+            asr=ASRConfig(**merged.get("asr", {})),
+            glossary=GlossaryConfig(**merged.get("glossary", {})),
+            llm=LLMConfig(**merged.get("llm", {})),
+            subtitle=SubtitleConfig(**merged.get("subtitle", {})),
+            wiki=WikiConfig(**merged.get("wiki", {})),
+            seed=merged["seed"],
+            mode=merged["mode"],
+        )
+    except (KeyError, TypeError) as exc:
+        raise UserError(
+            message_vi=f"Cấu hình thiếu khóa bắt buộc hoặc sai kiểu dữ liệu ({exc}).",
+            hint_vi="Kiểm tra lại các mục trong config.yaml mặc định và tệp ghi đè.",
+        ) from None
+
+    _validate_config_values(cfg)
+    return cfg
