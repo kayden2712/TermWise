@@ -137,7 +137,7 @@ def test_summarize_30min_lecture_requires_at_least_5_questions() -> None:
     assert len(summary.questions) >= 5
     sys_prompt, user_prompt = llm.calls[0]
     combined = sys_prompt + "\n" + user_prompt
-    assert "5" in combined
+    assert "ít nhất 5 câu hỏi ôn tập" in combined.lower()
 
     # Nếu LLM trả ít hơn 5 câu cho bài >= 30 phút thì phải có cảnh báo
     short_payload = dict(payload, questions=["Câu 1?", "Câu 2?"])
@@ -148,11 +148,18 @@ def test_summarize_30min_lecture_requires_at_least_5_questions() -> None:
 
 
 def test_summarize_normalizes_nfd_to_nfc_and_handles_empty_input() -> None:
-    """Chuẩn hóa NFC cho đầu ra và trả Summary rỗng an toàn khi paragraphs rỗng."""
+    """Chuẩn hóa NFC cho đầu ra và trả Summary rỗng an toàn khi paragraphs rỗng hoặc toàn khoảng trắng."""
     llm = FakeLLM("{}")
     empty_res = summarize([], duration=100.0, terms=[], llm=llm)
     assert empty_res.overall == ""
     assert empty_res.sections == []
+    assert empty_res.keywords == []
+    assert empty_res.questions == []
+    assert llm.calls == []
+
+    blank_res = summarize([Paragraph(start=0.0, end=5.0, text="   \n\t  ")], duration=100.0, terms=[], llm=llm)
+    assert blank_res.overall == ""
+    assert blank_res.sections == []
     assert llm.calls == []
 
     nfd_title = unicodedata.normalize("NFD", "Học máy cơ bản")
@@ -167,3 +174,43 @@ def test_summarize_normalizes_nfd_to_nfc_and_handles_empty_input() -> None:
     assert res.overall == unicodedata.normalize("NFC", res.overall)
     assert res.sections[0].title == unicodedata.normalize("NFC", nfd_title)
     assert res.keywords[0] == unicodedata.normalize("NFC", nfd_title)
+    assert res.questions[0] == unicodedata.normalize("NFC", res.questions[0])
+
+
+def test_summarize_non_dict_json_and_invalid_field_types(caplog) -> None:
+    """JSON không phải dict trả Summary rỗng kèm cảnh báo; kiểu sai trong sections/keywords/questions bị lọc sạch."""
+    secret_lecture = "Nội dung nhạy cảm tuyệt mật ABC999."
+    paragraphs = [Paragraph(start=0.0, end=40.0, text=secret_lecture)]
+
+    # Non-dict JSON (list)
+    llm_list = FakeLLM('["không phải object"]')
+    with caplog.at_level(logging.DEBUG):
+        res_list = summarize(paragraphs, duration=40.0, terms=[], llm=llm_list)
+    assert res_list.overall == ""
+    assert res_list.sections == []
+    assert len(res_list.warnings) >= 1
+    assert "Traceback" not in " ".join(res_list.warnings)
+    assert secret_lecture not in caplog.text
+
+    # Invalid field types inside valid dict JSON
+    payload = {
+        "overall": "Tóm tắt ngắn.",
+        "sections": [
+            {"start": True, "title": "Bool không hợp lệ", "note": "", "detail": "Loại."},
+            {"start": 10.0, "title": ["không phải chuỗi"], "note": 123, "detail": None},
+            {"start": 15.0, "title": "Mục hợp lệ", "note": ["bỏ qua"], "detail": "Nội dung hợp lệ."},
+        ],
+        "keywords": ["Python", 123, None, "  python  ", ""],
+        "questions": ["Câu 1?", 42, "Câu 1?", "Câu 2?"],
+    }
+    llm_mixed = FakeLLM(json.dumps(payload, ensure_ascii=False))
+    res_mixed = summarize(paragraphs, duration=40.0, terms=[], llm=llm_mixed)
+    assert len(res_mixed.sections) == 1
+    assert res_mixed.sections[0] == Section(
+        start=15.0,
+        title="Mục hợp lệ",
+        note="",
+        detail="Nội dung hợp lệ.",
+    )
+    assert res_mixed.keywords == ["Python"]
+    assert res_mixed.questions == ["Câu 1?", "Câu 2?"]

@@ -166,9 +166,12 @@ def _parse_sections(raw_sections: Any, duration: float) -> list[Section]:
         if not math.isfinite(start_val) or start_val < 0.0 or start_val > valid_duration:
             continue
 
-        title = _nfc(str(item.get("title") or "")).strip()
-        note = _nfc(str(item.get("note") or "")).strip()
-        detail = _nfc(str(item.get("detail") or "")).strip()
+        raw_title = item.get("title")
+        raw_note = item.get("note")
+        raw_detail = item.get("detail")
+        title = _nfc(raw_title).strip() if isinstance(raw_title, str) else ""
+        note = _nfc(raw_note).strip() if isinstance(raw_note, str) else ""
+        detail = _nfc(raw_detail).strip() if isinstance(raw_detail, str) else ""
         if not title and not detail:
             continue
         sections.append(Section(start=start_val, title=title, note=note, detail=detail))
@@ -184,7 +187,7 @@ def summarize(
     llm: LLMClient,
 ) -> Summary:
     """Tạo tóm tắt tổng quan, mục lục theo mốc thời gian, từ khóa và câu hỏi ôn tập."""
-    if not paragraphs:
+    if not paragraphs or not any(_nfc(p.text).strip() for p in paragraphs):
         return Summary(overall="", sections=[], keywords=[], questions=[], warnings=[])
 
     safe_duration = max(0.0, float(duration))
@@ -207,7 +210,7 @@ def summarize(
 
     try:
         data = _parse_json_object(raw_reply)
-    except (ValueError, json.JSONDecodeError) as exc:
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
         _LOGGER.warning("Summarize JSON parse failed (%s)", type(exc).__name__)
         return Summary(
             overall="",
