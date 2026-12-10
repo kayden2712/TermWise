@@ -1,0 +1,9 @@
+# Cấu hình thực nghiệm C0: Không glossary (LLM vẫn chạy không nhận danh sách thuật ngữ)
+mode: experiment
+
+glossary:
+  use_asr: false
+  use_rule: false
+  use_llm: false
+  use_wiki: false
+  use_transcript: false

@@ -1,0 +1,12 @@
+# Cấu hình thực nghiệm C5: C3 + ứng viên trích từ bản ASR thô tự duyệt (tách riêng với C4)
+mode: experiment
+
+glossary:
+  use_asr: true
+  use_rule: true
+  use_llm: true
+  use_wiki: false
+  use_transcript: true
+
+wiki:
+  auto_approve: true

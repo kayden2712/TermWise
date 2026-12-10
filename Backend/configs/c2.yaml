@@ -1,0 +1,9 @@
+# Cấu hình thực nghiệm C2: C1 + khớp luật fuzzy với gói thuật ngữ dựng sẵn
+mode: experiment
+
+glossary:
+  use_asr: true
+  use_rule: true
+  use_llm: false
+  use_wiki: false
+  use_transcript: false

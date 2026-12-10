@@ -1,0 +1,9 @@
+# Cấu hình thực nghiệm C3: C2 + truyền gói thuật ngữ dựng sẵn vào prompt LLM
+mode: experiment
+
+glossary:
+  use_asr: true
+  use_rule: true
+  use_llm: true
+  use_wiki: false
+  use_transcript: false

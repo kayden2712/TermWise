@@ -1,0 +1,9 @@
+# Cấu hình thực nghiệm C4: C3 + gói Wikipedia đã duyệt lưu cố định trên đĩa (không gọi mạng)
+mode: experiment
+
+glossary:
+  use_asr: true
+  use_rule: true
+  use_llm: true
+  use_wiki: true
+  use_transcript: false
