@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.metadata
 import json
 import sys
@@ -14,7 +15,13 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from asr import ASRBackend, run_asr
+from asr import (
+    ASRBackend,
+    _deserialize_segments,
+    _hash_file_sha256,
+    _serialize_segments,
+    run_asr,
+)
 from config import Config, load_config
 from errors import UserError
 from export import export_docx, export_txt
@@ -66,6 +73,71 @@ def _calc_rtf(elapsed_s: float, duration_s: float) -> float:
     return round(elapsed_s / duration_s, 6)
 
 
+def _build_raw_pass_cache_key(src: Path, cfg: Config) -> str:
+    payload = {
+        "audio_sha256": _hash_file_sha256(src),
+        "backend": cfg.asr.backend,
+        "model": cfg.asr.model,
+        "word_timestamps": cfg.asr.word_timestamps,
+        "chunk_duration_s": cfg.asr.chunk_duration_s,
+        "chunk_overlap_s": cfg.asr.chunk_overlap_s,
+        "seed": cfg.seed,
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def run_raw_pass(
+    input_path: Path,
+    out_dir: Path,
+    cfg: Config,
+    *,
+    asr_backend: ASRBackend | None = None,
+    cache_dir: Path | None = None,
+) -> list[Segment]:
+    """Chạy tiền xử lý và ASR không prompt cho bước chuẩn bị lĩnh vực mới (cache theo mode)."""
+    src = Path(input_path)
+    target_dir = Path(out_dir)
+    validate_input(src, cfg)
+
+    session_cache_file: Path | None = None
+    if cfg.mode == "web":
+        target_dir.mkdir(parents=True, exist_ok=True)
+        cache_key = _build_raw_pass_cache_key(src, cfg)
+        session_cache_file = target_dir / f"raw_pass_{cache_key[:24]}.json"
+        if session_cache_file.exists():
+            try:
+                cached_json = json.loads(session_cache_file.read_text(encoding="utf-8"))
+                cached_segments = _deserialize_segments(cached_json.get("segments"))
+                if cached_segments is not None:
+                    return cached_segments
+            except (OSError, json.JSONDecodeError, AttributeError):
+                pass
+
+    with tempfile.TemporaryDirectory(prefix="termwise_raw_") as prep_tmp:
+        wav_path = prepare_audio(src, Path(prep_tmp), cfg)
+        segments = run_asr(
+            wav_path,
+            cfg,
+            initial_prompt=None,
+            backend=asr_backend,
+            cache_dir=cache_dir,
+        )
+
+    if session_cache_file is not None:
+        payload = {
+            "backend": cfg.asr.backend,
+            "model": cfg.asr.model,
+            "word_timestamps": cfg.asr.word_timestamps,
+            "segments": _serialize_segments(segments),
+        }
+        tmp_cache = session_cache_file.with_suffix(".json.tmp")
+        tmp_cache.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp_cache.replace(session_cache_file)
+
+    return segments
+
+
 def run_pipeline(
     input_path: Path,
     out_dir: Path,
@@ -77,6 +149,7 @@ def run_pipeline(
     title: str | None = None,
     glossary_sources: list[str] | None = None,
     cache_dir: Path | None = None,
+    precomputed_raw: list[Segment] | None = None,
 ) -> RunResult:
     """Chạy trọn luồng xử lý theo lô từ tệp âm thanh/video tới .srt, .vtt, .txt, .docx và metadata.json."""
     src = Path(input_path)
@@ -93,26 +166,37 @@ def run_pipeline(
     t0 = time.perf_counter()
     duration_s = validate_input(src, cfg)
 
-    with tempfile.TemporaryDirectory(prefix="termwise_prep_") as prep_tmp:
-        wav_path = prepare_audio(src, Path(prep_tmp), cfg)
+    use_precomputed = precomputed_raw is not None and (
+        not cfg.glossary.use_asr or not active_terms
+    )
+
+    if use_precomputed:
+        assert precomputed_raw is not None
         rtf["preprocess"] = _calc_rtf(time.perf_counter() - t0, duration_s)
-
-        # 2. Nhận dạng giọng nói (ASR) – nối prompt từ Task 7 khi glossary.use_asr bật
         _notify(on_progress, "ASR", 0.4)
-        t1 = time.perf_counter()
-        initial_prompt: str | None = None
-        if cfg.glossary.use_asr and active_terms:
-            built_prompt = build_asr_prompt(active_terms, max_chars=cfg.asr.prompt_max_chars)
-            initial_prompt = built_prompt or None
+        raw = list(precomputed_raw)
+        rtf["asr"] = 0.0
+    else:
+        with tempfile.TemporaryDirectory(prefix="termwise_prep_") as prep_tmp:
+            wav_path = prepare_audio(src, Path(prep_tmp), cfg)
+            rtf["preprocess"] = _calc_rtf(time.perf_counter() - t0, duration_s)
 
-        raw = run_asr(
-            wav_path,
-            cfg,
-            initial_prompt=initial_prompt,
-            backend=asr_backend,
-            cache_dir=cache_dir,
-        )
-        rtf["asr"] = _calc_rtf(time.perf_counter() - t1, duration_s)
+            # 2. Nhận dạng giọng nói (ASR) – nối prompt từ Task 7 khi glossary.use_asr bật
+            _notify(on_progress, "ASR", 0.4)
+            t1 = time.perf_counter()
+            initial_prompt: str | None = None
+            if cfg.glossary.use_asr and active_terms:
+                built_prompt = build_asr_prompt(active_terms, max_chars=cfg.asr.prompt_max_chars)
+                initial_prompt = built_prompt or None
+
+            raw = run_asr(
+                wav_path,
+                cfg,
+                initial_prompt=initial_prompt,
+                backend=asr_backend,
+                cache_dir=cache_dir,
+            )
+            rtf["asr"] = _calc_rtf(time.perf_counter() - t1, duration_s)
 
     # 3. Khớp luật (Task 8)
     _notify(on_progress, "khớp luật", 0.6)
@@ -195,6 +279,7 @@ def run_pipeline(
             "use_rule": cfg.glossary.use_rule,
             "use_llm": cfg.glossary.use_llm,
             "use_wiki": cfg.glossary.use_wiki,
+            "use_transcript": cfg.glossary.use_transcript,
         },
         "rtf": rtf,
         "warnings": warnings,

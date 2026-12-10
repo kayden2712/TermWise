@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -27,7 +27,7 @@ class Term:
     variants: list[str]
     keep_english: bool = True
     vi_equivalent: str | None = None
-    source: str = "builtin"  # builtin | user | wiki
+    source: str = "builtin"  # builtin | user | wiki | asr_raw | doc
     source_title: str | None = None
     source_page: str | None = None
     retrieved_at: str | None = None
@@ -47,6 +47,23 @@ class Paragraph:
     start: float
     end: float
     text: str
+
+
+@dataclass
+class VariantEvidence:
+    variant: str
+    segment_id: int
+    sentence: str
+    replaced: str
+    match_count: int
+
+
+@dataclass
+class Candidate:
+    term: Term
+    evidence: list[VariantEvidence]
+    status: str = "unverified"  # unverified | approved
+    flags: list[str] = field(default_factory=list)
 
 
 def validate_segments(segments: list[Segment]) -> None:

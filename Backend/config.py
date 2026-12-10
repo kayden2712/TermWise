@@ -31,6 +31,7 @@ class GlossaryConfig:
     use_rule: bool = True
     use_llm: bool = True
     use_wiki: bool = False
+    use_transcript: bool = False
     fuzzy_threshold: float = 88.0
 
 
@@ -58,6 +59,15 @@ class WikiConfig:
 
 
 @dataclass
+class TranscriptConfig:
+    max_candidates: int = 100
+    block_chars: int = 6000
+    max_examples: int = 3
+    max_doc_chars: int = 30000
+    max_doc_mb: float = 20
+
+
+@dataclass
 class Config:
     max_file_mb: float = 500
     max_duration_min: float = 120
@@ -67,6 +77,7 @@ class Config:
     llm: LLMConfig = None  # type: ignore[assignment]
     subtitle: SubtitleConfig = None  # type: ignore[assignment]
     wiki: WikiConfig = None  # type: ignore[assignment]
+    transcript: TranscriptConfig = None  # type: ignore[assignment]
     seed: int = 42
     mode: str = "experiment"
 
@@ -81,6 +92,8 @@ class Config:
             self.subtitle = SubtitleConfig()
         if self.wiki is None:
             self.wiki = WikiConfig()
+        if self.transcript is None:
+            self.transcript = TranscriptConfig()
 
 
 _SECTION_CLASSES: dict[str, type[Any]] = {
@@ -89,6 +102,7 @@ _SECTION_CLASSES: dict[str, type[Any]] = {
     "llm": LLMConfig,
     "subtitle": SubtitleConfig,
     "wiki": WikiConfig,
+    "transcript": TranscriptConfig,
 }
 _ROOT_KEYS = {f.name for f in fields(Config)}
 _SECTION_KEYS = {name: {f.name for f in fields(cls)} for name, cls in _SECTION_CLASSES.items()}
@@ -215,6 +229,17 @@ def _validate_config_values(cfg: Config) -> None:
             message_vi="Các tham số wiki.max_pages, wiki.max_candidates và wiki.timeout_s phải lớn hơn 0.",
             hint_vi="Kiểm tra lại nhóm cấu hình wiki trong config.yaml.",
         )
+    if (
+        cfg.transcript.max_candidates <= 0
+        or cfg.transcript.block_chars <= 0
+        or cfg.transcript.max_examples <= 0
+        or cfg.transcript.max_doc_chars <= 0
+        or cfg.transcript.max_doc_mb <= 0
+    ):
+        raise UserError(
+            message_vi="Các tham số trong nhóm transcript phải lớn hơn 0.",
+            hint_vi="Kiểm tra lại nhóm cấu hình transcript trong config.yaml.",
+        )
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -240,6 +265,7 @@ def load_config(path: Path | None = None) -> Config:
             llm=LLMConfig(**merged.get("llm", {})),
             subtitle=SubtitleConfig(**merged.get("subtitle", {})),
             wiki=WikiConfig(**merged.get("wiki", {})),
+            transcript=TranscriptConfig(**merged.get("transcript", {})),
             seed=merged["seed"],
             mode=merged["mode"],
         )

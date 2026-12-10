@@ -16,10 +16,11 @@ glossary:
   use_rule: true
   use_llm: true
   use_wiki: false
+  use_transcript: false
   fuzzy_threshold: 88
 
 llm:
-  model: gpt-4o-mini
+  model: openai/gpt-oss-120b
   max_terms: 60
   max_retries: 2
 
@@ -34,6 +35,13 @@ wiki:
   auto_approve: false
   use_cache: true
   user_agent: "TermwiseBot/1.0 (https://github.com/termwise; contact@termwise.local)"
+
+transcript:
+  max_candidates: 100
+  block_chars: 6000
+  max_examples: 3
+  max_doc_chars: 30000
+  max_doc_mb: 20
 
 seed: 42
 mode: experiment

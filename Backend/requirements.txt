@@ -11,6 +11,10 @@ rapidfuzz==3.14.7
 # Phụ thuộc đã ghim cho Task 10 & 13
 requests==2.34.2
 
+# Phụ thuộc đã ghim cho Task 13b & 17
+pypdf==7.3.1
+jiwer==4.0.0
+underthesea==9.5.0
+
 # Các thư viện theo rule.md sẽ được ghim bổ sung theo từng task tương ứng:
-# faster-whisper, jiwer, underthesea, pypdf,
-# fastapi, uvicorn, python-multipart
+# faster-whisper, fastapi, uvicorn, python-multipart
