@@ -5,6 +5,7 @@ Bao phủ: FR-11, NFR-08, NFR-09, NFR-12 và các test bắt buộc trong spec.m
 
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
@@ -14,7 +15,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from config import Config, load_config
+from config import ASRConfig, Config, LLMConfig, load_config
 from errors import UserError
 from schemas import Replacement, Segment, Term, Word, validate_segments
 
@@ -187,3 +188,117 @@ def test_word_probability_default_and_validation() -> None:
         validate_segments([Segment(id=0, start=0.0, end=1.0, text="Python", words=[Word(0.0, 0.5, "Python", 1.2)])])
     with pytest.raises(ValueError):
         validate_segments([Segment(id=0, start=0.0, end=1.0, text="Python", words=[Word(0.0, 0.5, "Python", -0.05)])])
+
+
+def test_asr_and_llm_reduction_defaults_and_both_bias(tmp_path: Path) -> None:
+    asr_default = ASRConfig()
+    llm_default = LLMConfig()
+    assert asr_default.low_logprob_threshold == -0.7
+    assert asr_default.high_no_speech_threshold == 0.6
+    assert llm_default.enable_flow1 is True
+    assert llm_default.filter_low_confidence is True
+    assert llm_default.enable_flow2 is False
+    assert llm_default.fast_model == ""
+    assert llm_default.request_interval_s == 1.0
+
+    cfg = load_config()
+    assert cfg.asr.bias == "hotwords"
+    assert cfg.asr.low_logprob_threshold == -0.7
+    assert cfg.asr.high_no_speech_threshold == 0.6
+    assert cfg.llm.enable_flow1 is True
+    assert cfg.llm.filter_low_confidence is True
+    assert cfg.llm.enable_flow2 is False
+    assert cfg.llm.fast_model == ""
+    assert cfg.llm.request_interval_s == 1.0
+
+    override = tmp_path / "override_both.yaml"
+    override.write_text(
+        "asr:\n"
+        "  bias: both\n"
+        "  low_logprob_threshold: 0.0\n"
+        "  high_no_speech_threshold: 1.0\n"
+        "llm:\n"
+        "  enable_flow1: false\n"
+        "  filter_low_confidence: false\n"
+        "  enable_flow2: true\n"
+        "  fast_model: openai/gpt-oss-20b\n"
+        "  request_interval_s: 0.0\n",
+        encoding="utf-8",
+    )
+    merged = load_config(override)
+    assert merged.asr.bias == "both"
+    assert merged.asr.low_logprob_threshold == 0.0
+    assert merged.asr.high_no_speech_threshold == 1.0
+    assert merged.llm.enable_flow1 is False
+    assert merged.llm.filter_low_confidence is False
+    assert merged.llm.enable_flow2 is True
+    assert merged.llm.fast_model == "openai/gpt-oss-20b"
+    assert merged.llm.request_interval_s == 0.0
+
+
+@pytest.mark.parametrize(
+    ("yaml_body", "expected_key"),
+    [
+        ("asr:\n  low_logprob_threshold: 0.1\n", "low_logprob_threshold"),
+        ("asr:\n  low_logprob_threshold: .nan\n", "low_logprob_threshold"),
+        ("asr:\n  low_logprob_threshold: -.inf\n", "low_logprob_threshold"),
+        ("asr:\n  high_no_speech_threshold: -0.1\n", "high_no_speech_threshold"),
+        ("asr:\n  high_no_speech_threshold: 1.1\n", "high_no_speech_threshold"),
+        ("asr:\n  high_no_speech_threshold: .nan\n", "high_no_speech_threshold"),
+        ("llm:\n  request_interval_s: -0.1\n", "request_interval_s"),
+        ("llm:\n  request_interval_s: .nan\n", "request_interval_s"),
+        ("llm:\n  request_interval_s: .inf\n", "request_interval_s"),
+    ],
+)
+def test_asr_and_llm_invalid_thresholds_raise_user_error(
+    tmp_path: Path, yaml_body: str, expected_key: str
+) -> None:
+    bad = tmp_path / "bad_thresholds.yaml"
+    bad.write_text(yaml_body, encoding="utf-8")
+    with pytest.raises(UserError) as exc_info:
+        load_config(bad)
+    assert expected_key in exc_info.value.message_vi
+    assert exc_info.value.hint_vi
+
+
+def test_asr_invalid_bias_hint_mentions_both(tmp_path: Path) -> None:
+    bad = tmp_path / "bad_bias.yaml"
+    bad.write_text("asr:\n  bias: invalid\n", encoding="utf-8")
+    with pytest.raises(UserError) as exc_info:
+        load_config(bad)
+    assert "both" in exc_info.value.hint_vi
+
+
+def test_segment_confidence_fields_default_and_validation() -> None:
+    seg_default = Segment(id=0, start=0.0, end=1.0, text="Python")
+    assert seg_default.avg_logprob is None
+    assert seg_default.no_speech_prob is None
+    validate_segments([seg_default])
+
+    seg_valid = Segment(
+        id=0,
+        start=0.0,
+        end=1.0,
+        text="Python",
+        avg_logprob=-0.45,
+        no_speech_prob=0.15,
+    )
+    validate_segments([seg_valid])
+    validate_segments(
+        [Segment(id=0, start=0.0, end=1.0, text="Edge", avg_logprob=0.0, no_speech_prob=0.0)]
+    )
+    validate_segments(
+        [Segment(id=0, start=0.0, end=1.0, text="Edge", avg_logprob=-2.5, no_speech_prob=1.0)]
+    )
+
+    for bad_no_speech in (-0.01, 1.01, math.nan):
+        with pytest.raises(ValueError):
+            validate_segments(
+                [Segment(id=0, start=0.0, end=1.0, text="Bad", no_speech_prob=bad_no_speech)]
+            )
+
+    for bad_logprob in (math.nan, math.inf, -math.inf):
+        with pytest.raises(ValueError):
+            validate_segments(
+                [Segment(id=0, start=0.0, end=1.0, text="Bad", avg_logprob=bad_logprob)]
+            )

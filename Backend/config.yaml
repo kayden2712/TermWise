@@ -11,6 +11,8 @@ asr:
   hotwords_max_chars: 200
   hotwords_max_terms: 30
   low_prob_threshold: 0.5
+  low_logprob_threshold: -0.7
+  high_no_speech_threshold: 0.6
   raw_pipeline: batched
   main_pipeline: standard
   batch_size: 8
@@ -30,6 +32,11 @@ llm:
   model: openai/gpt-oss-120b
   max_terms: 60
   max_retries: 2
+  enable_flow1: true
+  filter_low_confidence: true
+  enable_flow2: false
+  fast_model: ""
+  request_interval_s: 1.0
 
 subtitle:
   max_chars: 42

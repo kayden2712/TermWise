@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 
@@ -20,6 +21,8 @@ class Segment:
     end: float
     text: str
     words: list[Word] | None = None
+    avg_logprob: float | None = None
+    no_speech_prob: float | None = None
 
 
 @dataclass
@@ -95,4 +98,14 @@ def validate_segments(segments: list[Segment]) -> None:
                         f"Xác suất mức từ không hợp lệ ở đoạn id={seg.id}: "
                         f"{word.text!r} (probability={word.probability})."
                     )
+        if seg.no_speech_prob is not None and not (0.0 <= seg.no_speech_prob <= 1.0):
+            raise ValueError(
+                f"Xác suất không có tiếng nói không hợp lệ ở đoạn id={seg.id}: "
+                f"no_speech_prob={seg.no_speech_prob}."
+            )
+        if seg.avg_logprob is not None and not math.isfinite(seg.avg_logprob):
+            raise ValueError(
+                f"Giá trị avg_logprob phải hữu hạn ở đoạn id={seg.id}: "
+                f"avg_logprob={seg.avg_logprob}."
+            )
         prev_start = seg.start

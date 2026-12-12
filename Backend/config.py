@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import unicodedata
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -13,7 +14,7 @@ from errors import UserError
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config.yaml"
 _VALID_MODES = {"web", "experiment"}
-_VALID_ASR_BIAS = {"hotwords", "initial_prompt"}
+_VALID_ASR_BIAS = {"hotwords", "initial_prompt", "both"}
 _VALID_ASR_PIPELINES = {"batched", "standard"}
 
 
@@ -26,6 +27,8 @@ class ASRConfig:
     hotwords_max_chars: int = 200
     hotwords_max_terms: int = 30
     low_prob_threshold: float = 0.5
+    low_logprob_threshold: float = -0.7
+    high_no_speech_threshold: float = 0.6
     raw_pipeline: str = "batched"
     main_pipeline: str = "standard"
     batch_size: int = 8
@@ -49,6 +52,11 @@ class LLMConfig:
     model: str = "gpt-4o-mini"
     max_terms: int = 60
     max_retries: int = 2
+    enable_flow1: bool = True
+    filter_low_confidence: bool = True
+    enable_flow2: bool = False
+    fast_model: str = ""
+    request_interval_s: float = 1.0
 
 
 @dataclass
@@ -216,7 +224,7 @@ def _validate_config_values(cfg: Config) -> None:
     if cfg.asr.bias not in _VALID_ASR_BIAS:
         raise UserError(
             message_vi=f"Chế độ gợi ý thuật ngữ asr.bias='{cfg.asr.bias}' không hợp lệ.",
-            hint_vi="Chỉ chấp nhận 'hotwords' hoặc 'initial_prompt'.",
+            hint_vi="Chỉ chấp nhận 'hotwords', 'initial_prompt' hoặc 'both'.",
         )
     if cfg.asr.raw_pipeline not in _VALID_ASR_PIPELINES or cfg.asr.main_pipeline not in _VALID_ASR_PIPELINES:
         raise UserError(
@@ -241,6 +249,28 @@ def _validate_config_values(cfg: Config) -> None:
             message_vi=f"Ngưỡng asr.low_prob_threshold={cfg.asr.low_prob_threshold} phải nằm trong đoạn [0.0, 1.0].",
             hint_vi="Đặt asr.low_prob_threshold trong khoảng 0.0 đến 1.0 (mặc định 0.5).",
         )
+    if (
+        isinstance(cfg.asr.low_logprob_threshold, bool)
+        or not isinstance(cfg.asr.low_logprob_threshold, (int, float))
+        or not math.isfinite(cfg.asr.low_logprob_threshold)
+        or cfg.asr.low_logprob_threshold > 0.0
+    ):
+        raise UserError(
+            message_vi=f"Ngưỡng asr.low_logprob_threshold={cfg.asr.low_logprob_threshold} phải là số hữu hạn <= 0.0.",
+            hint_vi="Đặt asr.low_logprob_threshold <= 0.0 (mặc định -0.7).",
+        )
+    if (
+        isinstance(cfg.asr.high_no_speech_threshold, bool)
+        or not isinstance(cfg.asr.high_no_speech_threshold, (int, float))
+        or not (0.0 <= cfg.asr.high_no_speech_threshold <= 1.0)
+    ):
+        raise UserError(
+            message_vi=(
+                f"Ngưỡng asr.high_no_speech_threshold={cfg.asr.high_no_speech_threshold} "
+                "phải nằm trong đoạn [0.0, 1.0]."
+            ),
+            hint_vi="Đặt asr.high_no_speech_threshold trong khoảng 0.0 đến 1.0 (mặc định 0.6).",
+        )
     if not (0 <= cfg.glossary.fuzzy_threshold <= 100):
         raise UserError(
             message_vi="Ngưỡng glossary.fuzzy_threshold phải nằm trong khoảng 0 đến 100.",
@@ -250,6 +280,16 @@ def _validate_config_values(cfg: Config) -> None:
         raise UserError(
             message_vi="Tham số llm.max_terms phải > 0 và llm.max_retries phải >= 0.",
             hint_vi="Kiểm tra lại nhóm cấu hình llm trong config.yaml.",
+        )
+    if (
+        isinstance(cfg.llm.request_interval_s, bool)
+        or not isinstance(cfg.llm.request_interval_s, (int, float))
+        or not math.isfinite(cfg.llm.request_interval_s)
+        or cfg.llm.request_interval_s < 0.0
+    ):
+        raise UserError(
+            message_vi=f"Tham số llm.request_interval_s={cfg.llm.request_interval_s} phải là số hữu hạn >= 0.0.",
+            hint_vi="Đặt llm.request_interval_s >= 0.0 (mặc định 1.0).",
         )
     if cfg.subtitle.max_chars <= 0 or cfg.subtitle.max_lines <= 0:
         raise UserError(
