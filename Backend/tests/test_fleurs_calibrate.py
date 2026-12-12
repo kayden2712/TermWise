@@ -164,7 +164,7 @@ def test_load_fleurs_split_parses_tsv_and_maps_audio(tmp_path: Path) -> None:
         assert repo_type == "dataset"
         if filename == "data/vi_vn/dev.tsv":
             return str(tsv_path)
-        if filename == "data/vi_vn/dev.tar.gz":
+        if filename == "data/vi_vn/audio/dev.tar.gz":
             return str(tar_path)
         raise AssertionError(f"Unexpected filename: {filename}")
 

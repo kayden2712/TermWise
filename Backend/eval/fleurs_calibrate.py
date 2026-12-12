@@ -44,8 +44,8 @@ MAX_ACCEPTABLE_FLAGGED_RATIO = 0.25
 _VALID_PIPELINES = {"standard", "batched"}
 
 _SPLIT_FILES: dict[str, tuple[str, str, str]] = {
-    "validation": ("dev", "dev.tsv", "dev.tar.gz"),
-    "test": ("test", "test.tsv", "test.tar.gz"),
+    "validation": ("dev", "dev.tsv", "audio/dev.tar.gz"),
+    "test": ("test", "test.tsv", "audio/test.tar.gz"),
 }
 
 # 80 thuật ngữ chuyên ngành (CNTT, tài chính, y học, marketing) dùng để đo chèn nhầm hotwords.
