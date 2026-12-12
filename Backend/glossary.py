@@ -14,6 +14,7 @@ from typing import Any
 
 from rapidfuzz import fuzz
 
+from config import Config
 from errors import UserError
 from schemas import Replacement, Segment, Term
 
@@ -343,9 +344,26 @@ def merge_terms(user: list[Term], builtin: list[Term], wiki: list[Term]) -> list
     return merged
 
 
-def build_asr_prompt(terms: list[Term], max_chars: int = 400) -> str:
-    """Tạo initial_prompt cho ASR từ danh sách thuật ngữ, không cắt ngang thuật ngữ."""
-    if max_chars <= 0 or not terms:
+_SOURCE_PRIORITY: dict[str, int] = {
+    "user": 0,
+    "asr_raw": 1,
+    "doc": 1,
+    "builtin": 2,
+}
+
+
+def _source_priority(source: str) -> int:
+    """Trả về thứ tự ưu tiên nguồn thuật ngữ cho hotwords (nhỏ hơn = ưu tiên cao hơn)."""
+    return _SOURCE_PRIORITY.get((source or "").strip().lower(), 3)
+
+
+def _join_terms_within_limits(
+    terms: list[Term],
+    max_chars: int,
+    max_terms: int | None = None,
+) -> str:
+    """Nối các thuật ngữ NFC duy nhất theo giới hạn ký tự và số lượng, không cắt ngang thuật ngữ."""
+    if max_chars <= 0 or not terms or (max_terms is not None and max_terms <= 0):
         return ""
 
     selected: list[str] = []
@@ -353,6 +371,8 @@ def build_asr_prompt(terms: list[Term], max_chars: int = 400) -> str:
     current_len = 0
 
     for item in terms:
+        if max_terms is not None and len(selected) >= max_terms:
+            break
         canonical = _nfc(item.term).strip()
         if not canonical:
             continue
@@ -367,6 +387,39 @@ def build_asr_prompt(terms: list[Term], max_chars: int = 400) -> str:
             current_len += sep_len + len(canonical)
 
     return ", ".join(selected)
+
+
+def build_asr_prompt(terms: list[Term], max_chars: int = 400) -> str:
+    """Tạo initial_prompt cho ASR từ danh sách thuật ngữ, không cắt ngang thuật ngữ."""
+    return _join_terms_within_limits(terms, max_chars=max_chars)
+
+
+def build_hotwords(terms: list[Term], cfg: Config) -> str:
+    """Tạo chuỗi hotwords ưu tiên nguồn (user > asr_raw/doc > builtin > wiki), theo giới hạn ký tự và số lượng."""
+    prioritized = sorted(terms, key=lambda item: _source_priority(item.source))
+    return _join_terms_within_limits(
+        prioritized,
+        max_chars=cfg.asr.hotwords_max_chars,
+        max_terms=cfg.asr.hotwords_max_terms,
+    )
+
+
+def build_asr_bias_inputs(terms: list[Term], cfg: Config) -> tuple[str | None, str | None]:
+    """Định tuyến thuật ngữ thành (initial_prompt, hotwords) theo cấu hình asr.bias."""
+    if not cfg.glossary.use_asr or not terms:
+        return None, None
+    if cfg.asr.bias == "hotwords":
+        return None, build_hotwords(terms, cfg) or None
+    if cfg.asr.bias == "initial_prompt":
+        return build_asr_prompt(terms, max_chars=cfg.asr.prompt_max_chars) or None, None
+    raise ValueError(f"Unsupported asr.bias mode: {cfg.asr.bias!r}")
+
+
+def can_reuse_raw_pass(cfg: Config, active_terms: list[Term]) -> bool:
+    """Chỉ cho phép dùng lại kết quả raw-pass khi cùng pipeline ASR và không có bias thuật ngữ hoạt động."""
+    if cfg.asr.raw_pipeline != cfg.asr.main_pipeline:
+        return False
+    return (not cfg.glossary.use_asr) or (not active_terms)
 
 
 def strip_diacritics(text: str) -> str:

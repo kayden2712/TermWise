@@ -11,9 +11,13 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from config import load_config
 from errors import UserError
 from glossary import (
+    build_asr_bias_inputs,
     build_asr_prompt,
+    build_hotwords,
+    can_reuse_raw_pass,
     load_domain_terms,
     load_glossary,
     load_user_terms,
@@ -238,3 +242,65 @@ def test_merge_immutability_and_prompt_edge_cases() -> None:
     assert dedup_prompt == "Python, FastAPI"
     assert build_asr_prompt([], max_chars=400) == ""
     assert build_asr_prompt([Term(term="SQL", variants=[])], max_chars=0) == ""
+
+
+def test_hotwords_limits() -> None:
+    cfg = load_config()
+    cfg.asr.hotwords_max_terms = 3
+    cfg.asr.hotwords_max_chars = 25
+    terms = [
+        Term(term="WikiTerm", variants=[], source="wiki"),
+        Term(term="BuiltinTerm", variants=[], source="builtin"),
+        Term(term="RawTerm", variants=[], source="asr_raw"),
+        Term(term="UserTerm", variants=[], source="user"),
+    ]
+    # Priority order: user > asr_raw/doc > builtin > wiki; respects char cap without cutting mid-term
+    result = build_hotwords(terms, cfg)
+    assert result == "UserTerm, RawTerm"
+    assert len(result) <= cfg.asr.hotwords_max_chars
+
+    cfg.asr.hotwords_max_chars = 200
+    cfg.asr.hotwords_max_terms = 2
+    result_term_cap = build_hotwords(terms, cfg)
+    assert result_term_cap == "UserTerm, RawTerm"
+
+
+def test_hotwords_skips_oversized_and_dedupes_nfc() -> None:
+    cfg = load_config()
+    cfg.asr.hotwords_max_chars = 20
+    cfg.asr.hotwords_max_terms = 10
+    terms = [
+        Term(term="Thuật ngữ cực kỳ dài vượt quá hai mươi ký tự", variants=[], source="user"),
+        Term(term=unicodedata.normalize("NFD", "Học máy"), variants=[], source="wiki"),
+        Term(term=unicodedata.normalize("NFC", "học máy"), variants=[], source="user"),
+        Term(term="API", variants=[], source="doc"),
+    ]
+    result = build_hotwords(terms, cfg)
+    assert result == "học máy, API"
+
+
+def test_build_asr_bias_inputs_and_can_reuse_raw_pass() -> None:
+    cfg = load_config()
+    terms = [Term(term="Python", variants=[], source="builtin")]
+
+    cfg.asr.bias = "hotwords"
+    assert build_asr_bias_inputs(terms, cfg) == (None, "Python")
+
+    cfg.asr.bias = "initial_prompt"
+    assert build_asr_bias_inputs(terms, cfg) == ("Python", None)
+
+    cfg.glossary.use_asr = False
+    assert build_asr_bias_inputs(terms, cfg) == (None, None)
+
+    # Cross-pipeline never reuses raw pass even if use_asr=False or terms empty
+    cfg.asr.raw_pipeline = "batched"
+    cfg.asr.main_pipeline = "standard"
+    assert can_reuse_raw_pass(cfg, []) is False
+    assert can_reuse_raw_pass(cfg, terms) is False
+
+    # Same pipeline allows reuse when use_asr=False or no active terms
+    cfg.asr.raw_pipeline = "standard"
+    assert can_reuse_raw_pass(cfg, terms) is True
+    cfg.glossary.use_asr = True
+    assert can_reuse_raw_pass(cfg, []) is True
+    assert can_reuse_raw_pass(cfg, terms) is False
