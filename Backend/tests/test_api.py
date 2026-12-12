@@ -1061,3 +1061,59 @@ def test_run_reuses_precomputed_raw_pass_when_no_terms_and_reruns_with_prompt_wh
         assert _poll_until_done(client, session_id)["error"] is None
         assert len(fake_asr_same.calls) == 1
 
+
+def test_worker_lazy_caches_single_asr_backend_across_prepare_and_run(
+    tmp_path: Path,
+    monkeypatch: Any,
+) -> None:
+    """Khi asr_backend=None, JobWorker gọi get_backend đúng 1 lần và dùng chung cho /prepare (batched) và /run (standard)."""
+    import jobs
+
+    wav_path = _create_sample_wav(tmp_path / "shared_backend.wav", duration_s=1.8)
+    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Giới thiệu cơ bản.")])
+    get_backend_calls: list[str] = []
+
+    def _fake_get_backend(cfg: Any) -> FakeASR:
+        get_backend_calls.append(cfg.asr.backend)
+        return fake_asr
+
+    monkeypatch.setattr(jobs, "get_backend", _fake_get_backend)
+
+    app = create_app(
+        sessions_dir=tmp_path / "sessions_lazy",
+        glossaries_dir=tmp_path / "glossaries_lazy",
+        asr_backend=None,
+        llm_client=FakeLLM(),
+    )
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+        with wav_path.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/file",
+                    files={"file": ("shared_backend.wav", fh, "audio/wav")},
+                ).status_code
+                == 200
+            )
+
+        assert (
+            client.post(
+                f"/api/sessions/{session_id}/prepare",
+                json={"topic": "", "use_wiki": False, "use_transcript": True},
+            ).status_code
+            == 202
+        )
+        assert _poll_until_done(client, session_id)["error"] is None
+
+        assert (
+            client.post(
+                f"/api/sessions/{session_id}/run",
+                json={"skip": True},
+            ).status_code
+            == 202
+        )
+        assert _poll_until_done(client, session_id)["error"] is None
+
+    assert len(get_backend_calls) == 1
+    assert fake_asr.calls == [(None, None, "batched"), (None, None, "standard")]
+

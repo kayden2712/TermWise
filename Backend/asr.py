@@ -45,6 +45,7 @@ class ASRBackend(Protocol):
         hotwords: str | None = None,
         *,
         pipeline: str | None = None,
+        word_timestamps: bool | None = None,
     ) -> list[Segment]: ...
 
 
@@ -54,8 +55,9 @@ def _invoke_backend_transcribe(
     initial_prompt: str | None,
     hotwords: str | None,
     pipeline: str | None,
+    word_timestamps: bool | None = None,
 ) -> list[Segment]:
-    """Gọi backend.transcribe tương thích cả stub 2 tham số cũ lẫn chữ ký có hotwords/pipeline."""
+    """Gọi backend.transcribe tương thích cả stub 2 tham số cũ lẫn chữ ký có hotwords/pipeline/word_timestamps."""
     try:
         params = inspect.signature(backend.transcribe).parameters
         accepts_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
@@ -67,6 +69,8 @@ def _invoke_backend_transcribe(
         kwargs["hotwords"] = hotwords
     if accepts_var_kw or "pipeline" in params:
         kwargs["pipeline"] = pipeline
+    if accepts_var_kw or "word_timestamps" in params:
+        kwargs["word_timestamps"] = word_timestamps
     return backend.transcribe(wav, initial_prompt, **kwargs)
 
 
@@ -225,6 +229,7 @@ class FasterWhisperBackend:
         hotwords: str | None = None,
         *,
         pipeline: str | None = None,
+        word_timestamps: bool | None = None,
     ) -> list[Segment]:
         active_pipeline = pipeline if pipeline is not None else self.default_pipeline
         if active_pipeline not in _VALID_PIPELINES:
@@ -232,6 +237,7 @@ class FasterWhisperBackend:
                 message_vi=f"Pipeline ASR '{active_pipeline}' không hợp lệ.",
                 hint_vi="Chỉ chấp nhận 'standard' hoặc 'batched'.",
             )
+        active_wt = self.word_timestamps if word_timestamps is None else word_timestamps
 
         model = self._load_model()
         prompt = _nfc(initial_prompt) if initial_prompt else None
@@ -252,7 +258,7 @@ class FasterWhisperBackend:
                 hotwords=hw,
                 vad_filter=True,
                 without_timestamps=False,
-                word_timestamps=self.word_timestamps,
+                word_timestamps=active_wt,
                 batch_size=self.batch_size,
             )
         else:
@@ -262,7 +268,7 @@ class FasterWhisperBackend:
                 initial_prompt=prompt,
                 hotwords=hw,
                 vad_filter=self.vad_filter,
-                word_timestamps=self.word_timestamps,
+                word_timestamps=active_wt,
             )
 
         segments: list[Segment] = []
@@ -277,7 +283,7 @@ class FasterWhisperBackend:
 
             words: list[Word] | None = None
             raw_words = getattr(item, "words", None)
-            if self.word_timestamps and raw_words:
+            if active_wt and raw_words:
                 parsed_words: list[Word] = []
                 for rw in raw_words:
                     w_text = _nfc(str(getattr(rw, "word", ""))).strip()
@@ -576,13 +582,17 @@ def _transcribe_with_chunking(
     initial_prompt: str | None,
     hotwords: str | None = None,
     pipeline: str | None = None,
+    word_timestamps: bool | None = None,
 ) -> list[Segment]:
     duration_s = _read_wav_duration(wav)
     chunk_dur = cfg.asr.chunk_duration_s
     overlap = min(cfg.asr.chunk_overlap_s, max(0, chunk_dur - 1))
+    active_wt = cfg.asr.word_timestamps if word_timestamps is None else word_timestamps
 
     if duration_s is None or chunk_dur <= 0 or duration_s <= chunk_dur:
-        raw = _invoke_backend_transcribe(backend, wav, initial_prompt, hotwords, pipeline)
+        raw = _invoke_backend_transcribe(
+            backend, wav, initial_prompt, hotwords, pipeline, word_timestamps=active_wt
+        )
         return merge_chunks([(0.0, raw)])
 
     step_s = max(1.0, float(chunk_dur - overlap))
@@ -615,7 +625,7 @@ def _transcribe_with_chunking(
                     out_wf.writeframes(frames_bytes)
 
                 segs = _invoke_backend_transcribe(
-                    backend, chunk_wav, initial_prompt, hotwords, pipeline
+                    backend, chunk_wav, initial_prompt, hotwords, pipeline, word_timestamps=active_wt
                 )
                 chunks_out.append((offset_s, segs))
 
@@ -671,7 +681,15 @@ def run_asr(
                 pass
 
     asr_backend = backend if backend is not None else get_backend(cfg)
-    segments = _transcribe_with_chunking(wav_path, cfg, asr_backend, prompt, hw, active_pipeline)
+    segments = _transcribe_with_chunking(
+        wav_path,
+        cfg,
+        asr_backend,
+        prompt,
+        hw,
+        active_pipeline,
+        word_timestamps=cfg.asr.word_timestamps,
+    )
 
     if not cfg.asr.word_timestamps:
         segments = [

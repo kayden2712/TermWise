@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import importlib.metadata
 import json
 import logging
@@ -25,16 +26,17 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from asr import ASRBackend, get_backend
+from asr import ASRBackend, _invoke_backend_transcribe, get_backend
 from config import Config, load_config
 from errors import UserError
+from eval.term_accuracy import _compile_terms, _count_terms
 from eval.wer import _normalize_text
 from schemas import Segment
 
 _LOGGER = logging.getLogger(__name__)
 
 FLEURS_REPO_ID = "google/fleurs"
-DEFAULT_CACHE_DIR = BACKEND_DIR / "results" / "fleurs_cache"
+DEFAULT_CACHE_DIR = BACKEND_DIR / "cache" / "fleurs"
 DEFAULT_OUT_DIR = BACKEND_DIR / "results" / "fleurs_calibration"
 DEFAULT_THRESHOLDS: tuple[float, ...] = (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8)
 DEFAULT_DISTRACTOR_COUNTS: tuple[int, ...] = (0, 10, 30, 60)
@@ -151,14 +153,6 @@ def _pkg_version(name: str) -> str:
         return importlib.metadata.version(name)
     except importlib.metadata.PackageNotFoundError:
         return "not-installed"
-
-
-def _is_case_sensitive_acronym(term: str) -> bool:
-    return term.isascii() and term.isupper() and any(ch.isalpha() for ch in term)
-
-
-def _term_key(term: str) -> str:
-    return term if _is_case_sensitive_acronym(term) else term.lower()
 
 
 def _segments_to_text(segments: list[Segment]) -> str:
@@ -347,7 +341,7 @@ def load_fleurs_split(
             )
 
         sample_id = cols[0].strip()
-        file_name = Path(cols[1].strip()).name
+        file_name = PurePosixPath(cols[1].strip().replace("\\", "/")).name
         raw_trans = cols[2].strip()
         norm_trans = cols[3].strip() if len(cols) >= 4 else ""
         ref_text = _nfc(raw_trans or norm_trans)
@@ -511,33 +505,27 @@ def count_distractor_insertions(hyp_text: str, distractors: list[str]) -> int:
     norm_hyp = _nfc(hyp_text)
     if not norm_hyp or not distractors:
         return 0
+    compiled = _compile_terms(distractors, [])
+    return sum(_count_terms(norm_hyp, compiled).values())
 
-    rep_by_key: dict[str, str] = {}
-    for raw in distractors:
-        cleaned = _nfc(raw).strip()
-        if not cleaned:
-            continue
-        key = _term_key(cleaned)
-        if key not in rep_by_key:
-            rep_by_key[key] = cleaned
 
-    ordered = sorted(rep_by_key.items(), key=lambda item: (-len(item[1]), item[1]))
-    compiled: list[re.Pattern[str]] = []
-    for _, rep in ordered:
-        flags = 0 if _is_case_sensitive_acronym(rep) else re.IGNORECASE
-        compiled.append(re.compile(rf"(?<!\w){re.escape(rep)}(?!\w)", flags=flags))
-
-    occupied = [False] * len(norm_hyp)
-    total = 0
-    for pattern in compiled:
-        for match in pattern.finditer(norm_hyp):
-            start, end = match.span()
-            if any(occupied[start:end]):
-                continue
-            for idx in range(start, end):
-                occupied[idx] = True
-            total += 1
-    return total
+def _count_hotwords_tokens(backend: ASRBackend, hotwords: str | None) -> int | None:
+    """Đếm số token hotwords nếu backend/model cung cấp hf_tokenizer; không ghi nội dung hotwords."""
+    tokenizer = (
+        getattr(backend, "hf_tokenizer", None)
+        or getattr(getattr(backend, "_model", None), "hf_tokenizer", None)
+        or getattr(getattr(backend, "model", None), "hf_tokenizer", None)
+    )
+    if tokenizer is None:
+        return None
+    if not hotwords or not hotwords.strip():
+        return 0
+    try:
+        encoded = tokenizer.encode(" " + hotwords.strip())
+        ids = getattr(encoded, "ids", encoded)
+        return len(ids)
+    except Exception:
+        return None
 
 
 def evaluate_distractor_hotwords(
@@ -564,6 +552,7 @@ def evaluate_distractor_hotwords(
 
     refs = [s.ref_text for s in samples]
     absent = filter_absent_distractors(distractors, refs)
+    compiled_absent = _compile_terms(absent, [])
     raw_rows: list[dict[str, Any]] = []
 
     for count in counts:
@@ -593,21 +582,23 @@ def evaluate_distractor_hotwords(
             hyp_text = _segments_to_text(segs)
             hyps.append(hyp_text)
 
-            ins = count_distractor_insertions(hyp_text, absent)
+            ins = sum(_count_terms(_nfc(hyp_text), compiled_absent).values())
             false_insertions += ins
             if ins > 0:
                 affected_utterances += 1
         elapsed_s = time.perf_counter() - t0
 
+        hw_tokens = _count_hotwords_tokens(backend, hw_str)
         wer_val = _compute_corpus_wer(refs, hyps)
         rtf = (elapsed_s / total_audio_s) if total_audio_s > 0 else 0.0
 
         _LOGGER.info(
-            "Distractor sweep pipeline=%s count=%d actual_terms=%d hotwords_chars=%d false_insertions=%d wer=%.6f rtf=%.6f",
+            "Distractor sweep pipeline=%s count=%d actual_terms=%d hotwords_chars=%d hotwords_tokens=%s false_insertions=%d wer=%.6f rtf=%.6f",
             active_pipeline,
             count,
             len(selected),
             hw_chars,
+            hw_tokens,
             false_insertions,
             wer_val,
             rtf,
@@ -618,6 +609,7 @@ def evaluate_distractor_hotwords(
                 "count": int(count),
                 "actual_terms": len(selected),
                 "hotwords_chars": hw_chars,
+                "hotwords_tokens": hw_tokens,
                 "false_insertions": false_insertions,
                 "affected_utterances": affected_utterances,
                 "num_utterances": len(samples),
@@ -646,17 +638,39 @@ def _transcribe_split_baseline(
     total_audio_s = 0.0
     t0 = time.perf_counter()
     for sample in samples:
-        segs = backend.transcribe(
+        segs = _invoke_backend_transcribe(
+            backend,
             sample.audio_path,
             initial_prompt=None,
             hotwords=None,
             pipeline=pipeline,
+            word_timestamps=True,
         )
         total_audio_s += _read_wav_duration_s(sample.audio_path, segs)
         predictions.append(segs)
     elapsed_s = time.perf_counter() - t0
     rtf = (elapsed_s / total_audio_s) if total_audio_s > 0 else 0.0
     return predictions, round(rtf, 6)
+
+
+def _render_distractors_table(heading: str, rows: list[dict[str, Any]]) -> list[str]:
+    lines: list[str] = [
+        "",
+        heading,
+        "",
+        "| Count | Actual Terms | Hotwords Chars | Hotwords Tokens | False Insertions | Δ Insertions | Affected Utterances | WER | Δ WER | RTF |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in rows:
+        tok = r.get("hotwords_tokens")
+        tok_cell = str(tok) if tok is not None else "N/A"
+        lines.append(
+            f"| {r['count']} | {r['actual_terms']} | {r['hotwords_chars']} | {tok_cell} | "
+            f"{r['false_insertions']} | {r['delta_insertions']:+d} | "
+            f"{r['affected_utterances']}/{r['num_utterances']} | "
+            f"{r['wer']:.6f} | {r['delta_wer']:+.6f} | {r['rtf']:.4f} |"
+        )
+    return lines
 
 
 def _render_markdown_report(report: dict[str, Any]) -> str:
@@ -713,20 +727,18 @@ def _render_markdown_report(report: dict[str, Any]) -> str:
         )
 
     lines.extend(
-        [
-            "",
+        _render_distractors_table(
             "## Experiment (b): Distractor `hotwords` False Insertion Sweep (Validation)",
-            "",
-            "| Count | Actual Terms | Hotwords Chars | False Insertions | Δ Insertions | Affected Utterances | WER | Δ WER | RTF |",
-            "|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
-        ]
+            val_dist,
+        )
     )
-    for r in val_dist:
-        lines.append(
-            f"| {r['count']} | {r['actual_terms']} | {r['hotwords_chars']} | "
-            f"{r['false_insertions']} | {r['delta_insertions']:+d} | "
-            f"{r['affected_utterances']}/{r['num_utterances']} | "
-            f"{r['wer']:.6f} | {r['delta_wer']:+.6f} | {r['rtf']:.4f} |"
+
+    if test_section is not None and test_section.get("distractors") is not None:
+        lines.extend(
+            _render_distractors_table(
+                "### Distractor `hotwords` False Insertion Sweep (`test`)",
+                test_section["distractors"],
+            )
         )
 
     lines.extend(
@@ -761,7 +773,9 @@ def run_calibration(
     downloader: Callable[..., str | Path] | None = None,
 ) -> dict[str, Any]:
     """Chạy hiệu chỉnh ngưỡng low_prob (a) và thử nghiệm nhiễu hotwords (b), xuất report.json và report.md."""
-    active_cfg = cfg if cfg is not None else load_config()
+    base_cfg = cfg if cfg is not None else load_config()
+    active_cfg = copy.deepcopy(base_cfg)
+    active_cfg.asr.word_timestamps = True
     active_pipeline = pipeline if pipeline is not None else active_cfg.asr.main_pipeline
     if active_pipeline not in _VALID_PIPELINES:
         raise UserError(
@@ -952,6 +966,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--distractors", type=Path, default=None, help="Tệp .txt chứa danh sách thuật ngữ nhiễu.")
     parser.add_argument("--skip-test", action="store_true", help="Bỏ qua đánh giá trên phân vùng test.")
+    parser.add_argument(
+        "--run-test-distractors",
+        action="store_true",
+        help="Chạy thêm thử nghiệm chèn nhầm hotwords nhiễu trên phân vùng test.",
+    )
     return parser
 
 
@@ -979,6 +998,7 @@ def main(argv: list[str] | None = None) -> int:
             distractor_counts=counts,
             distractors=distractors,
             skip_test=args.skip_test,
+            run_test_distractors=args.run_test_distractors,
         )
         rec_t = report["validation"]["low_prob"]["recommended_threshold"]
         print(

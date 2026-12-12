@@ -749,3 +749,43 @@ def test_cli_missing_splits_file_reports_vietnamese_error(
     assert code == 1
     assert "Không tìm thấy" in captured.err
     assert "Traceback" not in captured.err
+
+
+def test_run_experiments_lazy_caches_single_asr_backend_across_c0_and_c5(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Khi asr_backend=None, run_experiments chỉ gọi get_backend 1 lần cho cả C0 và C5 (raw batched + main standard)."""
+    import eval.run_experiments as exp_mod
+
+    splits_file, glossaries_dir = _setup_synthetic_workspace(
+        tmp_path,
+        leak_sentinel_ref="",
+        leak_sentinel_gold="Python",
+        leak_sentinel_summary="",
+    )
+
+    fake_asr = FakeASR()
+    get_backend_calls: list[tuple[str, str, int]] = []
+
+    def _fake_get_backend(cfg: Any) -> FakeASR:
+        get_backend_calls.append((cfg.asr.backend, cfg.asr.model, cfg.asr.batch_size))
+        return fake_asr
+
+    monkeypatch.setattr(exp_mod, "get_backend", _fake_get_backend)
+
+    exp_mod.run_experiments(
+        split="test",
+        splits_file=splits_file,
+        configs_dir=CONFIGS_DIR,
+        glossaries_dir=glossaries_dir,
+        out_dir=tmp_path / "out_lazy",
+        cache_dir=tmp_path / "cache_lazy",
+        asr_backend=None,
+        llm=FakeLLM(),
+        config_names=["c0", "c5"],
+    )
+
+    assert len(get_backend_calls) == 1
+    pipelines_seen = {pipe for _, _, _, pipe in fake_asr.calls}
+    assert pipelines_seen == {"batched", "standard"}

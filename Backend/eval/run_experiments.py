@@ -23,7 +23,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from asr import ASRBackend, run_asr
+from asr import ASRBackend, get_backend, run_asr
 from config import Config, load_config
 from errors import UserError
 from eval.rouge_vi import rouge_vi
@@ -485,9 +485,10 @@ def run_experiments(
         wiki_by_item[item.id] = (w_terms, w_warns)
         vocab_by_item[item.id] = _build_fixed_vocabulary(item, b_terms, w_terms)
 
-    # Bộ nhớ đệm dùng chung trong phiên chạy: tiền xử lý WAV và kết quả ASR theo prompt
+    # Bộ nhớ đệm dùng chung trong phiên chạy: tiền xử lý WAV, backend ASR và kết quả ASR theo prompt
     prepared_audio_cache: dict[tuple[str, float], tuple[Path, float, float]] = {}
     in_run_asr_cache: dict[tuple[Any, ...], tuple[list[Segment], float]] = {}
+    shared_backends: dict[tuple[str, str, int], ASRBackend] = {}
 
     summary_rows: list[dict[str, Any]] = []
     items_by_config: dict[str, list[dict[str, Any]]] = {}
@@ -540,6 +541,14 @@ def run_experiments(
                 cached_segs, cached_elapsed = in_run_asr_cache[cache_key]
                 return list(cached_segs), cached_elapsed
 
+            active_backend = asr_backend
+            if active_backend is None:
+                backend_key = (cfg.asr.backend, cfg.asr.model, cfg.asr.batch_size)
+                active_backend = shared_backends.get(backend_key)
+                if active_backend is None:
+                    active_backend = get_backend(cfg)
+                    shared_backends[backend_key] = active_backend
+
             t0 = time.perf_counter()
             segments = run_asr(
                 wav_path,
@@ -547,7 +556,7 @@ def run_experiments(
                 initial_prompt=norm_prompt or None,
                 hotwords=norm_hotwords or None,
                 pipeline=active_pipeline,
-                backend=asr_backend,
+                backend=active_backend,
                 cache_dir=asr_cache_dir,
             )
             elapsed_s = time.perf_counter() - t0

@@ -571,3 +571,63 @@ def test_hotwords_token_log_no_leak(
 
     assert "4" in caplog.text
     assert "SECRET_TERM_XYZ" not in caplog.text
+
+
+def test_shared_backend_respects_per_call_word_timestamps(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Backend dùng chung (word_timestamps=False) vẫn trả Word.probability khi cfg.asr.word_timestamps=True và words=None khi False."""
+    import types
+    import asr as asr_mod
+
+    wav = _write_silent_wav(tmp_path / "wt_override.wav", duration_s=1.0)
+    init_count = 0
+    recorded_wt: list[tuple[str, object]] = []
+
+    def _fake_segments() -> list[object]:
+        w = types.SimpleNamespace(start=0.0, end=0.5, word="Python", probability=0.88)
+        return [types.SimpleNamespace(start=0.0, end=0.5, text="Python", words=[w])]
+
+    class FakeWhisperModel:
+        def __init__(self, model_name: str, *, device: str, compute_type: str) -> None:
+            nonlocal init_count
+            init_count += 1
+
+        def transcribe(self, audio: str, **kwargs: object) -> tuple[list[object], object]:
+            recorded_wt.append(("standard", kwargs.get("word_timestamps")))
+            return _fake_segments(), types.SimpleNamespace()
+
+    class FakeBatchedInferencePipeline:
+        def __init__(self, *, model: object) -> None:
+            self.model = model
+
+        def transcribe(self, audio: str, **kwargs: object) -> tuple[list[object], object]:
+            recorded_wt.append(("batched", kwargs.get("word_timestamps")))
+            return _fake_segments(), types.SimpleNamespace()
+
+    fake_fw = types.ModuleType("faster_whisper")
+    fake_fw.WhisperModel = FakeWhisperModel  # type: ignore[attr-defined]
+    fake_fw.BatchedInferencePipeline = FakeBatchedInferencePipeline  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    monkeypatch.setattr(asr_mod, "_is_cuda_runtime_available", lambda: False)
+
+    backend = FasterWhisperBackend(model_name="small", word_timestamps=False)
+
+    cfg_true = load_config()
+    cfg_true.mode = "web"
+    cfg_true.asr.word_timestamps = True
+    out_true = run_asr(wav, cfg_true, pipeline="batched", backend=backend)
+    assert len(out_true) == 1
+    assert out_true[0].words is not None
+    assert out_true[0].words[0].probability == pytest.approx(0.88)
+
+    cfg_false = load_config()
+    cfg_false.mode = "web"
+    cfg_false.asr.word_timestamps = False
+    out_false = run_asr(wav, cfg_false, pipeline="standard", backend=backend)
+    assert len(out_false) == 1
+    assert out_false[0].words is None
+
+    assert init_count == 1
+    assert recorded_wt == [("batched", True), ("standard", False)]

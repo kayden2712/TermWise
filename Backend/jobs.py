@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from api_schemas import APIError, PrepareRequest, RunRequest, normalize_nfc
-from asr import ASRBackend, run_asr
+from asr import ASRBackend, get_backend, run_asr
 from config import Config
 from errors import UserError
 from export import export_docx, export_txt
@@ -173,6 +173,13 @@ class JobWorker:
         self._queue.put(None)
         if thread is not None and thread.is_alive():
             thread.join(timeout=timeout_s)
+
+    def _get_asr_backend(self, cfg: Config) -> ASRBackend:
+        """Khởi tạo lười và dùng chung một ASRBackend (một WhisperModel) giữa /prepare và /run."""
+        with self._lock:
+            if self.asr_backend is None:
+                self.asr_backend = get_backend(cfg)
+            return self.asr_backend
 
     def _get_llm_client(self, web_cfg: Config) -> LLMClient:
         inner: LLMClient = (
@@ -342,7 +349,7 @@ class JobWorker:
                     audio_path,
                     session.session_dir,
                     web_cfg,
-                    asr_backend=self.asr_backend,
+                    asr_backend=self._get_asr_backend(web_cfg),
                 )
                 raw_rtf = _calc_rtf(time.perf_counter() - t_raw, duration_s)
 
@@ -513,7 +520,7 @@ class JobWorker:
                         initial_prompt=initial_prompt,
                         hotwords=hotwords,
                         pipeline=web_cfg.asr.main_pipeline,
-                        backend=self.asr_backend,
+                        backend=self._get_asr_backend(web_cfg),
                     )
                     rtf["asr"] = _calc_rtf(time.perf_counter() - t1, duration_s)
 

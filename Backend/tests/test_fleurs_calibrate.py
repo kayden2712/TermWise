@@ -19,6 +19,7 @@ if str(BACKEND_DIR) not in sys.path:
 from config import Config
 from errors import UserError
 from eval.fleurs_calibrate import (
+    DEFAULT_CACHE_DIR,
     DEFAULT_DISTRACTORS,
     FleursSample,
     align_hyp_words,
@@ -405,4 +406,127 @@ def test_cli_main_skip_test_and_nfr08_logs(
     assert "Kubernetes" not in joined_logs
     assert "Terraform" not in joined_logs
     assert "Học máy" not in joined_logs
+
+
+def test_default_cache_dir_and_windows_tsv_paths(tmp_path: Path) -> None:
+    assert DEFAULT_CACHE_DIR == BACKEND_DIR / "cache" / "fleurs"
+
+    src_dir = tmp_path / "hf_files"
+    src_dir.mkdir()
+    tsv_path = src_dir / "dev.tsv"
+    tsv_path.write_text(
+        "201\tnested\\dir\\win_001.wav\tHọc máy cơ bản\thọc máy cơ bản\t15\t16000\tfemale\n",
+        encoding="utf-8",
+    )
+    tar_path = src_dir / "dev.tar.gz"
+    _make_tar_gz(tar_path, [("dev/win_001.wav", _wav_bytes(0.4))])
+
+    def fake_dl(repo_id: str, filename: str, *, repo_type: str = "dataset", **_: object) -> str:
+        return str(src_dir / Path(filename).name)
+
+    samples = load_fleurs_split("validation", tmp_path / "cache", downloader=fake_dl)
+    assert len(samples) == 1
+    assert samples[0].audio_path.name == "win_001.wav"
+
+
+def test_run_calibration_forces_word_timestamps_without_mutating_cfg_and_test_distractors_cli(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import types
+
+    src_dir = tmp_path / "hf_files"
+    src_dir.mkdir()
+    for split_key in ("dev", "test"):
+        (src_dir / f"{split_key}.tsv").write_text(
+            f"{split_key}_1\t{split_key}_01.wav\tHọc máy rất hay\thọc máy rất hay\t15\t16000\tfemale\n",
+            encoding="utf-8",
+        )
+        _make_tar_gz(src_dir / f"{split_key}.tar.gz", [(f"{split_key}/{split_key}_01.wav", _wav_bytes(0.5))])
+
+    distractors_file = tmp_path / "distractors.txt"
+    distractors_file.write_text("Kubernetes\nTerraform\n", encoding="utf-8")
+
+    def fake_hf_dl(repo_id: str, filename: str, *, repo_type: str = "dataset", **_: object) -> str:
+        return str(src_dir / Path(filename).name)
+
+    class FakeTokenizer:
+        def encode(self, text: str) -> object:
+            return types.SimpleNamespace(ids=[10] * len(text.split()))
+
+    fake_asr = FakeASR(inject_distractor_at=1, distractor_to_inject="Kubernetes")
+    fake_asr.hf_tokenizer = FakeTokenizer()  # type: ignore[attr-defined]
+
+    seen_word_timestamps: list[bool] = []
+
+    def fake_get_backend(passed_cfg: Config) -> FakeASR:
+        seen_word_timestamps.append(passed_cfg.asr.word_timestamps)
+        return fake_asr
+
+    monkeypatch.setattr("eval.fleurs_calibrate.hf_hub_download", fake_hf_dl)
+    monkeypatch.setattr("eval.fleurs_calibrate.get_backend", fake_get_backend)
+
+    caller_cfg = Config()
+    caller_cfg.asr.word_timestamps = False
+
+    # 1) Kiểm tra run_calibration ép word_timestamps=True trên bản sao, không sửa caller_cfg
+    out_direct = tmp_path / "direct_out"
+    run_calibration(
+        out_dir=out_direct,
+        cfg=caller_cfg,
+        cache_dir=tmp_path / "cache_direct",
+        thresholds=[0.2, 0.5],
+        distractor_counts=(0, 2),
+        distractors=["Kubernetes", "Terraform"],
+        skip_test=True,
+    )
+    assert seen_word_timestamps == [True]
+    assert caller_cfg.asr.word_timestamps is False
+
+    # 2) Kiểm tra CLI --run-test-distractors, hotwords_tokens và Markdown rendering
+    cfg_file = tmp_path / "custom.yaml"
+    cfg_file.write_text("asr:\n  word_timestamps: false\n", encoding="utf-8")
+    out_cli = tmp_path / "cli_test_dist_out"
+    with caplog.at_level("INFO", logger="eval.fleurs_calibrate"):
+        rc = main(
+            [
+                "--out",
+                str(out_cli),
+                "--config",
+                str(cfg_file),
+                "--cache-dir",
+                str(tmp_path / "cache_cli"),
+                "--thresholds",
+                "0.2,0.5",
+                "--distractor-counts",
+                "0,2",
+                "--distractors",
+                str(distractors_file),
+                "--run-test-distractors",
+            ]
+        )
+
+    assert rc == 0
+    assert seen_word_timestamps == [True, True]
+
+    report = json.loads((out_cli / "report.json").read_text(encoding="utf-8"))
+    val_rows = {r["count"]: r for r in report["validation"]["distractors"]}
+    assert val_rows[0]["hotwords_tokens"] == 0
+    assert isinstance(val_rows[2]["hotwords_tokens"], int) and val_rows[2]["hotwords_tokens"] > 0
+
+    assert "distractors" in report["test"]
+    test_rows = {r["count"]: r for r in report["test"]["distractors"]}
+    assert [r["count"] for r in report["test"]["distractors"]] == [0, 2]
+    assert test_rows[2]["false_insertions"] == 1
+    assert isinstance(test_rows[2]["hotwords_tokens"], int) and test_rows[2]["hotwords_tokens"] > 0
+
+    md_text = (out_cli / "report.md").read_text(encoding="utf-8")
+    assert "Distractor `hotwords` False Insertion Sweep" in md_text
+    assert "`test`" in md_text
+    assert "Hotwords Tokens" in md_text
+
+    joined_logs = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert "Kubernetes" not in joined_logs
+    assert "Terraform" not in joined_logs
 
