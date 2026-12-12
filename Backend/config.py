@@ -13,13 +13,22 @@ from errors import UserError
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config.yaml"
 _VALID_MODES = {"web", "experiment"}
+_VALID_ASR_BIAS = {"hotwords", "initial_prompt"}
+_VALID_ASR_PIPELINES = {"batched", "standard"}
 
 
 @dataclass
 class ASRConfig:
     model: str = "small"
     backend: str = "faster-whisper"
+    bias: str = "hotwords"
     prompt_max_chars: int = 400
+    hotwords_max_chars: int = 200
+    hotwords_max_terms: int = 30
+    low_prob_threshold: float = 0.5
+    raw_pipeline: str = "batched"
+    main_pipeline: str = "standard"
+    batch_size: int = 8
     word_timestamps: bool = True
     chunk_duration_s: int = 600
     chunk_overlap_s: int = 15
@@ -204,10 +213,33 @@ def _validate_config_values(cfg: Config) -> None:
             message_vi="Giới hạn dung lượng và độ dài tệp phải lớn hơn 0.",
             hint_vi="Đặt max_file_mb > 0 và max_duration_min > 0 trong config.yaml.",
         )
+    if cfg.asr.bias not in _VALID_ASR_BIAS:
+        raise UserError(
+            message_vi=f"Chế độ gợi ý thuật ngữ asr.bias='{cfg.asr.bias}' không hợp lệ.",
+            hint_vi="Chỉ chấp nhận 'hotwords' hoặc 'initial_prompt'.",
+        )
+    if cfg.asr.raw_pipeline not in _VALID_ASR_PIPELINES or cfg.asr.main_pipeline not in _VALID_ASR_PIPELINES:
+        raise UserError(
+            message_vi=(
+                f"Cấu hình pipeline ASR không hợp lệ "
+                f"(raw_pipeline='{cfg.asr.raw_pipeline}', main_pipeline='{cfg.asr.main_pipeline}')."
+            ),
+            hint_vi="Chỉ chấp nhận 'batched' hoặc 'standard' cho asr.raw_pipeline và asr.main_pipeline.",
+        )
     if cfg.asr.prompt_max_chars <= 0:
         raise UserError(
             message_vi="Giá trị asr.prompt_max_chars phải lớn hơn 0.",
             hint_vi="Đặt asr.prompt_max_chars là số nguyên dương (mặc định 400).",
+        )
+    if cfg.asr.hotwords_max_chars <= 0 or cfg.asr.hotwords_max_terms <= 0 or cfg.asr.batch_size <= 0:
+        raise UserError(
+            message_vi="Các giá trị asr.hotwords_max_chars, asr.hotwords_max_terms và asr.batch_size phải lớn hơn 0.",
+            hint_vi="Đặt hotwords_max_chars=200, hotwords_max_terms=30 và batch_size=8 (hoặc số nguyên dương).",
+        )
+    if not (0.0 <= cfg.asr.low_prob_threshold <= 1.0):
+        raise UserError(
+            message_vi=f"Ngưỡng asr.low_prob_threshold={cfg.asr.low_prob_threshold} phải nằm trong đoạn [0.0, 1.0].",
+            hint_vi="Đặt asr.low_prob_threshold trong khoảng 0.0 đến 1.0 (mặc định 0.5).",
         )
     if not (0 <= cfg.glossary.fuzzy_threshold <= 100):
         raise UserError(

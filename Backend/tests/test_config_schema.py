@@ -136,3 +136,54 @@ def test_schemas_and_user_error_contract() -> None:
     assert err.message_vi == "Tệp không hợp lệ."
     assert err.hint_vi == "Chọn tệp .mp3, .wav, .m4a hoặc .mp4."
     assert "Tệp không hợp lệ." in str(err)
+
+
+def test_asr_new_config_defaults_and_override(tmp_path: Path) -> None:
+    cfg = load_config()
+    assert cfg.asr.bias == "hotwords"
+    assert cfg.asr.prompt_max_chars == 400
+    assert cfg.asr.hotwords_max_chars == 200
+    assert cfg.asr.hotwords_max_terms == 30
+    assert cfg.asr.low_prob_threshold == 0.5
+    assert cfg.asr.raw_pipeline == "batched"
+    assert cfg.asr.main_pipeline == "standard"
+    assert cfg.asr.batch_size == 8
+
+    override = tmp_path / "override.yaml"
+    override.write_text("asr:\n  bias: initial_prompt\n  hotwords_max_terms: 15\n  batch_size: 4\n", encoding="utf-8")
+    merged = load_config(override)
+    assert merged.asr.bias == "initial_prompt"
+    assert merged.asr.hotwords_max_terms == 15
+    assert merged.asr.batch_size == 4
+    assert merged.asr.hotwords_max_chars == 200
+
+
+@pytest.mark.parametrize(
+    "yaml_body",
+    [
+        "asr:\n  bias: prefix\n",
+        "asr:\n  raw_pipeline: stream\n",
+        "asr:\n  main_pipeline: fast\n",
+        "asr:\n  hotwords_max_chars: 0\n",
+        "asr:\n  hotwords_max_terms: 0\n",
+        "asr:\n  batch_size: 0\n",
+        "asr:\n  low_prob_threshold: -0.1\n",
+        "asr:\n  low_prob_threshold: 1.1\n",
+    ],
+)
+def test_asr_invalid_config_values_raise_user_error(tmp_path: Path, yaml_body: str) -> None:
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(yaml_body, encoding="utf-8")
+    with pytest.raises(UserError):
+        load_config(bad)
+
+
+def test_word_probability_default_and_validation() -> None:
+    w_default = Word(start=0.0, end=0.5, text="Python")
+    assert w_default.probability is None
+    validate_segments([Segment(id=0, start=0.0, end=1.0, text="Python", words=[Word(0.0, 0.5, "Python", 0.85)])])
+
+    with pytest.raises(ValueError):
+        validate_segments([Segment(id=0, start=0.0, end=1.0, text="Python", words=[Word(0.0, 0.5, "Python", 1.2)])])
+    with pytest.raises(ValueError):
+        validate_segments([Segment(id=0, start=0.0, end=1.0, text="Python", words=[Word(0.0, 0.5, "Python", -0.05)])])

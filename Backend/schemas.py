@@ -10,6 +10,7 @@ class Word:
     start: float
     end: float
     text: str
+    probability: float | None = None
 
 
 @dataclass
@@ -88,5 +89,10 @@ def validate_segments(segments: list[Segment]) -> None:
                     raise ValueError(
                         f"Mốc thời gian mức từ không hợp lệ ở đoạn id={seg.id}: "
                         f"{word.text!r} ({word.start}..{word.end})."
+                    )
+                if word.probability is not None and not (0.0 <= word.probability <= 1.0):
+                    raise ValueError(
+                        f"Xác suất mức từ không hợp lệ ở đoạn id={seg.id}: "
+                        f"{word.text!r} (probability={word.probability})."
                     )
         prev_start = seg.start
