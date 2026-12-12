@@ -564,4 +564,48 @@ describe("StepCandidates", () => {
       screen.getByRole("checkbox", { name: "Chọn thuật ngữ Transformer" })
     ).toBeChecked();
   });
+
+  it("sets documentElement scrollPaddingBottom to 11rem while mounted, restores on unmount, and keeps scroll-mb-40 on focusable row controls", () => {
+    document.documentElement.style.scrollPaddingBottom = "2rem";
+
+    const { unmount } = render(<StepCandidatesHarness />);
+    try {
+      expect(document.documentElement.style.scrollPaddingBottom).toBe("11rem");
+
+      const checkbox = screen.getByRole("checkbox", {
+        name: "Chọn thuật ngữ Transformer",
+      });
+      expect(checkbox).toHaveClass("scroll-mb-40");
+
+      const transformerRow = checkbox.closest("li") as HTMLElement;
+      const keepEnglishBtn = within(transformerRow).getByRole("button", {
+        name: "Giữ tiếng Anh",
+      });
+      expect(keepEnglishBtn).toHaveClass("scroll-mb-40");
+
+      const removeVariantBtn = within(transformerRow).getByRole("button", {
+        name: "Gỡ biến thể chan phom mo",
+      });
+      expect(removeVariantBtn).toHaveClass("scroll-mb-40");
+    } finally {
+      unmount();
+    }
+
+    expect(document.documentElement.style.scrollPaddingBottom).toBe("2rem");
+    document.documentElement.style.scrollPaddingBottom = "";
+  });
+
+  it("renders disabled save-glossary checkbox as visually unchecked when selectedCount drops to 0", () => {
+    render(
+      <StepCandidatesHarness
+        initialState={makeInitialState({ saveGlossaryEnabled: true })}
+      />
+    );
+
+    const saveGlossaryCb = screen.getByRole("checkbox", {
+      name: "Lưu thành gói để dùng lại",
+    });
+    expect(saveGlossaryCb).toBeDisabled();
+    expect(saveGlossaryCb).not.toBeChecked();
+  });
 });

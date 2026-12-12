@@ -44,6 +44,8 @@ export function useStatusPolling(
   onErrorRef.current = onError;
 
   const restart = useCallback(() => {
+    setStatus(null);
+    setError(null);
     setRunToken((prev) => prev + 1);
   }, []);
 

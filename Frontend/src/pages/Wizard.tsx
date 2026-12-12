@@ -44,10 +44,12 @@ export function Wizard({
 
   const [confirmingHeaderEnd, setConfirmingHeaderEnd] = useState(false);
   const [isEndingSession, setIsEndingSession] = useState(false);
+  const [sessionResetKey, setSessionResetKey] = useState(0);
 
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const hasMountedRef = useRef(false);
   const mountedRef = useRef(true);
+  const resetEpochRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -56,6 +58,8 @@ export function Wizard({
     };
   }, []);
 
+  const hasResult = Boolean(state.result);
+
   useEffect(() => {
     setConfirmingHeaderEnd(false);
     if (!hasMountedRef.current) {
@@ -63,7 +67,7 @@ export function Wizard({
       return;
     }
     headingRef.current?.focus();
-  }, [state.step]);
+  }, [state.step, hasResult]);
 
   const skipPrepareSteps =
     (state.step === 5 && !state.usedPrepare) ||
@@ -79,6 +83,8 @@ export function Wizard({
       return;
     }
     const sid = state.sessionId;
+    resetEpochRef.current += 1;
+    const nextEpoch = resetEpochRef.current;
     setIsEndingSession(true);
     try {
       if (sid) {
@@ -88,6 +94,7 @@ export function Wizard({
         setTopicSubmitError(null);
         setCandidatesSubmitError(null);
         setConfirmingHeaderEnd(false);
+        setSessionResetKey(nextEpoch);
         dispatch({ type: "RESET_SESSION" });
       }
     } finally {
@@ -97,10 +104,39 @@ export function Wizard({
     }
   }, [api, dispatch, isEndingSession, state.sessionId]);
 
+  const handleUploadSessionCreated = useCallback(
+    (epoch: number, sessionId: string) => {
+      if (epoch !== resetEpochRef.current) {
+        return;
+      }
+      dispatch({ type: "SET_SESSION_ID", sessionId });
+    },
+    [dispatch]
+  );
+
+  const handleUploadSuccess = useCallback(
+    (
+      epoch: number,
+      info: { filename: string; duration: number; sizeBytes: number }
+    ) => {
+      if (epoch !== resetEpochRef.current) {
+        return;
+      }
+      dispatch({
+        type: "UPLOAD_SUCCESS",
+        filename: info.filename,
+        duration: info.duration,
+        sizeBytes: info.sizeBytes,
+      });
+    },
+    [dispatch]
+  );
+
   const handleTopicSubmit = useCallback(async () => {
     if (!state.sessionId || isSubmittingTopic) {
       return;
     }
+    const epoch = resetEpochRef.current;
     setTopicSubmitError(null);
     setIsSubmittingTopic(true);
 
@@ -108,13 +144,13 @@ export function Wizard({
       if (computeNeedsPrepare(state)) {
         const payload = buildPreparePayload(state);
         await api.startPrepare(state.sessionId, payload);
-        if (mountedRef.current) {
+        if (mountedRef.current && epoch === resetEpochRef.current) {
           dispatch({ type: "START_PREPARE_FLOW" });
         }
       } else {
-        const runPayload = buildRunPayload(state);
+        const runPayload = buildRunPayload(state, { includeCandidates: false });
         await api.startRun(state.sessionId, runPayload);
-        if (mountedRef.current) {
+        if (mountedRef.current && epoch === resetEpochRef.current) {
           dispatch({
             type: "START_RUN_FLOW",
             runRequest: runPayload,
@@ -123,7 +159,7 @@ export function Wizard({
         }
       }
     } catch (err: unknown) {
-      if (mountedRef.current) {
+      if (mountedRef.current && epoch === resetEpochRef.current) {
         setTopicSubmitError(toApiClientError(err));
       }
     } finally {
@@ -155,11 +191,12 @@ export function Wizard({
     if (!state.sessionId || isSubmittingCandidates) {
       return;
     }
+    const epoch = resetEpochRef.current;
     setCandidatesSubmitError(null);
     setIsSubmittingCandidates(true);
 
     try {
-      const runPayload = buildRunPayload(state);
+      const runPayload = buildRunPayload(state, { includeCandidates: true });
       if (state.saveGlossaryEnabled && runPayload.approved_terms.length > 0) {
         await api.saveGlossary(state.sessionId, {
           domain: state.glossaryDomainName.normalize("NFC").trim(),
@@ -167,8 +204,12 @@ export function Wizard({
         });
       }
 
+      if (!mountedRef.current || epoch !== resetEpochRef.current) {
+        return;
+      }
+
       await api.startRun(state.sessionId, runPayload);
-      if (mountedRef.current) {
+      if (mountedRef.current && epoch === resetEpochRef.current) {
         dispatch({
           type: "START_RUN_FLOW",
           runRequest: runPayload,
@@ -176,7 +217,7 @@ export function Wizard({
         });
       }
     } catch (err: unknown) {
-      if (mountedRef.current) {
+      if (mountedRef.current && epoch === resetEpochRef.current) {
         setCandidatesSubmitError(toApiClientError(err));
       }
     } finally {
@@ -197,7 +238,9 @@ export function Wizard({
     if (!state.sessionId) {
       return;
     }
-    const payload = state.lastRunRequest ?? buildRunPayload(state);
+    const payload =
+      state.lastRunRequest ??
+      buildRunPayload(state, { includeCandidates: state.usedPrepare });
     await api.startRun(state.sessionId, payload);
   }, [api, state]);
 
@@ -214,7 +257,7 @@ export function Wizard({
 
       <header className="border-b border-[var(--color-border)] bg-[var(--color-surface)]/90 backdrop-blur-xs">
         <div
-          className={`mx-auto flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-[max-width] duration-200 sm:px-6 ${containerWidthClass}`}
+          className={`mx-auto flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 ${containerWidthClass}`}
         >
           <div className="flex min-w-0 items-center gap-3">
             <span
@@ -279,7 +322,7 @@ export function Wizard({
       </header>
 
       <div
-        className={`mx-auto w-full px-4 pt-6 transition-[max-width] duration-200 sm:px-6 ${containerWidthClass}`}
+        className={`mx-auto w-full px-4 pt-6 sm:px-6 ${containerWidthClass}`}
       >
         <Stepper
           currentStep={state.step}
@@ -289,24 +332,18 @@ export function Wizard({
 
       <main
         id="main-content"
-        className={`mx-auto w-full px-4 py-6 pb-12 transition-[max-width] duration-200 sm:px-6 sm:py-8 ${containerWidthClass}`}
+        className={`mx-auto w-full px-4 py-6 pb-12 sm:px-6 sm:py-8 ${containerWidthClass}`}
       >
         {state.step === 1 && (
           <StepUpload
+            key={sessionResetKey}
             api={api}
             sessionId={state.sessionId}
             uploadedFile={state.uploadedFile}
             onSessionCreated={(sessionId) =>
-              dispatch({ type: "SET_SESSION_ID", sessionId })
+              handleUploadSessionCreated(sessionResetKey, sessionId)
             }
-            onUploaded={(info) =>
-              dispatch({
-                type: "UPLOAD_SUCCESS",
-                filename: info.filename,
-                duration: info.duration,
-                sizeBytes: info.sizeBytes,
-              })
-            }
+            onUploaded={(info) => handleUploadSuccess(sessionResetKey, info)}
             onNext={() => dispatch({ type: "GO_TO_STEP", step: 2 })}
             headingRef={headingRef}
           />

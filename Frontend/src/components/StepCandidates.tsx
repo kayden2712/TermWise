@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -127,6 +127,15 @@ export function StepCandidates({
 }: StepCandidatesProps) {
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const prevScrollPaddingBottom = root.style.scrollPaddingBottom;
+    root.style.scrollPaddingBottom = "11rem";
+    return () => {
+      root.style.scrollPaddingBottom = prevScrollPaddingBottom;
+    };
+  }, []);
 
   const totalCount = state.candidates.length;
   const selectedCount = useMemo(
@@ -451,7 +460,7 @@ export function StepCandidates({
               return (
                 <li
                   key={item.id}
-                  className={`scroll-mb-36 p-4 transition-colors ${
+                  className={`scroll-mb-40 p-4 transition-colors ${
                     item.selected
                       ? "bg-[var(--color-verified-soft)]/45"
                       : "bg-[var(--color-surface)]"
@@ -471,7 +480,7 @@ export function StepCandidates({
                               dispatch({ type: "TOGGLE_CANDIDATE", id: item.id })
                             }
                             aria-label={`Chọn thuật ngữ ${item.candidate.term.term}`}
-                            className="h-5 w-5 cursor-pointer rounded border-[var(--color-border)] accent-[var(--color-verified)] disabled:cursor-not-allowed"
+                            className="scroll-mb-40 h-5 w-5 cursor-pointer rounded border-[var(--color-border)] accent-[var(--color-verified)] disabled:cursor-not-allowed"
                           />
                         </label>
                       </div>
@@ -498,7 +507,7 @@ export function StepCandidates({
                               id: item.id,
                             })
                           }
-                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                          className={`scroll-mb-40 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                             item.keepEnglish
                               ? "border-indigo-200 bg-[var(--color-primary-soft)] text-[var(--color-primary)]"
                               : "border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
@@ -560,7 +569,7 @@ export function StepCandidates({
                                 })
                               }
                               aria-label={`Gỡ biến thể ${variant}`}
-                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] disabled:cursor-not-allowed disabled:opacity-50"
+                              className="scroll-mb-40 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <X className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -584,7 +593,7 @@ export function StepCandidates({
                                 id: item.id,
                               })
                             }
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-indigo-200 bg-[var(--color-primary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--color-primary)] transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="scroll-mb-40 inline-flex min-h-[32px] items-center gap-1 rounded-full border border-indigo-200 bg-[var(--color-primary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--color-primary)] transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <RotateCcw
                               className="h-3 w-3 shrink-0"
@@ -673,7 +682,7 @@ export function StepCandidates({
       )}
 
       {/* Sticky Bottom Action Bar */}
-      <div className="sticky bottom-0 z-20 rounded-xl border border-[var(--color-border)] bg-white/95 p-4 shadow-[0_-6px_20px_-10px_rgba(28,25,23,0.14)] backdrop-blur-sm">
+      <div className="sticky bottom-0 z-20 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]/95 p-4 shadow-[0_-6px_20px_-10px_rgba(28,25,23,0.14)] backdrop-blur-sm">
         <div className="flex flex-col gap-4">
           {/* Status + Save Glossary */}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -695,7 +704,7 @@ export function StepCandidates({
               >
                 <input
                   type="checkbox"
-                  checked={state.saveGlossaryEnabled}
+                  checked={state.saveGlossaryEnabled && selectedCount > 0}
                   disabled={selectedCount === 0 || isSubmitting}
                   onChange={(e) =>
                     dispatch({

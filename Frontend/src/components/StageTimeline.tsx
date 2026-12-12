@@ -82,8 +82,8 @@ export function StageTimeline({
         className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-muted)]"
       >
         <div
-          className="h-full rounded-full bg-[var(--color-primary)] transition-[width] duration-300"
-          style={{ width: `${clampedProgress}%` }}
+          className="h-full w-full origin-left rounded-full bg-[var(--color-primary)] transition-transform duration-300"
+          style={{ transform: `scaleX(${clampedProgress / 100})` }}
         />
       </div>
 

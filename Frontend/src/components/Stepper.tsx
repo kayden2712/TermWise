@@ -107,6 +107,9 @@ export function Stepper({ currentStep, skipPrepareSteps }: StepperProps) {
                   >
                     {item.label}
                   </span>
+                  {isDone && (
+                    <span className="sr-only"> (Đã hoàn thành)</span>
+                  )}
                   {isSkipped && (
                     <span className="mt-0.5 inline-flex w-fit items-center rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-ink-muted)]">
                       Bỏ qua

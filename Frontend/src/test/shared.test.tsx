@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   initialWizardState,
@@ -312,6 +312,74 @@ describe("useWizardState helpers and wizardReducer", () => {
     expect(state.candidates[0].selected).toBe(true);
     expect(state.candidates[0].keepEnglish).toBe(false);
   });
+
+  it("START_PREPARE_FLOW resets glossaryDomainName and saveGlossaryEnabled so re-running Prepare pre-fills the new topic", () => {
+    let state = wizardReducer(initialWizardState, {
+      type: "SET_TOPIC_MODE",
+      mode: "new_topic",
+    });
+    state = wizardReducer(state, {
+      type: "SET_NEW_TOPIC",
+      value: "Kinh tế",
+    });
+    state = wizardReducer(state, { type: "START_PREPARE_FLOW" });
+    state = wizardReducer(state, {
+      type: "PREPARE_LOADED",
+      candidates: [makeCandidate("GDP", "wiki", ["gi đi pi"])],
+      warnings: [],
+    });
+    state = wizardReducer(state, {
+      type: "SET_SAVE_GLOSSARY_ENABLED",
+      value: true,
+    });
+
+    expect(state.glossaryDomainName).toBe("Kinh tế");
+    expect(state.saveGlossaryEnabled).toBe(true);
+
+    state = wizardReducer(state, {
+      type: "SET_NEW_TOPIC",
+      value: "Y sinh",
+    });
+    state = wizardReducer(state, { type: "START_PREPARE_FLOW" });
+    state = wizardReducer(state, {
+      type: "PREPARE_LOADED",
+      candidates: [makeCandidate("mRNA", "wiki", ["em rờ en ây"])],
+      warnings: [],
+    });
+
+    expect(state.glossaryDomainName).toBe("Y sinh");
+    expect(state.saveGlossaryEnabled).toBe(false);
+  });
+
+  it("buildRunPayload omits approved_terms when usedPrepare is false or includeCandidates is false", () => {
+    const candidates = toEditableCandidates([
+      makeCandidate("GDP", "wiki", ["gi đi pi"]),
+    ]);
+    candidates[0].selected = true;
+
+    const payloadFromUsedPrepare = buildRunPayload({
+      topicMode: "existing",
+      selectedDomain: "cntt",
+      keepOriginal: true,
+      readMode: "smooth",
+      candidates,
+      usedPrepare: false,
+    });
+    expect(payloadFromUsedPrepare.approved_terms).toEqual([]);
+
+    const payloadExplicitOption = buildRunPayload(
+      {
+        topicMode: "existing",
+        selectedDomain: "cntt",
+        keepOriginal: true,
+        readMode: "smooth",
+        candidates,
+        usedPrepare: true,
+      },
+      { includeCandidates: false }
+    );
+    expect(payloadExplicitOption.approved_terms).toEqual([]);
+  });
 });
 
 describe("EvidenceDiff", () => {
@@ -451,6 +519,9 @@ describe("Stepper", () => {
     const currentItem = nav.querySelector('[aria-current="step"]');
     expect(currentItem).not.toBeNull();
     expect(currentItem).toHaveTextContent("Chuyển đổi");
+
+    const completedSrLabels = within(nav).getAllByText("(Đã hoàn thành)");
+    expect(completedSrLabels).toHaveLength(2);
   });
 });
 

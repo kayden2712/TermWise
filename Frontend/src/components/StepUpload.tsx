@@ -271,8 +271,10 @@ export function StepUpload({
               className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-muted)]"
             >
               <div
-                className="h-full rounded-full bg-[var(--color-primary)] transition-[width] duration-150"
-                style={{ width: `${progress.percent}%` }}
+                className="h-full w-full origin-left rounded-full bg-[var(--color-primary)] transition-transform duration-300"
+                style={{
+                  transform: `scaleX(${Math.max(0, Math.min(100, progress.percent)) / 100})`,
+                }}
               />
             </div>
 

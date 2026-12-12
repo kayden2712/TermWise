@@ -807,4 +807,161 @@ describe("Wizard E2E Integration", () => {
       screen.getByRole("heading", { name: "Tải tệp bài giảng" })
     ).toBeInTheDocument();
   });
+
+  it("sends empty approved_terms on existing-domain fast path after backtracking from Step 4", async () => {
+    const user = userEvent.setup();
+    const api = createMockApi();
+
+    render(<Wizard api={api} pollIntervalMs={10} />);
+    await uploadAndProceedToTopic(user);
+
+    // Step 2: pick new_topic -> Prepare -> Step 4
+    await user.click(screen.getByRole("radio", { name: /Nhập đề tài mới/i }));
+    await user.type(screen.getByLabelText("Tên đề tài"), "Kinh tế vĩ mô");
+    await user.click(
+      screen.getByRole("button", { name: /Chuẩn bị thuật ngữ/i })
+    );
+
+    await screen.findByRole("heading", { name: "Duyệt danh sách thuật ngữ" });
+
+    // Tick a candidate on Step 4
+    await user.click(
+      screen.getByRole("checkbox", { name: "Chọn thuật ngữ GDP" })
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Chọn thuật ngữ GDP" })
+    ).toBeChecked();
+
+    // Backtrack to Step 2
+    await user.click(
+      screen.getByRole("button", { name: /Quay lại Chủ đề/i })
+    );
+    await screen.findByRole("heading", { name: "Chọn chủ đề & thuật ngữ" });
+
+    // Pick existing domain cntt without transcript detection
+    const cnttBtn = await screen.findByRole("button", {
+      name: /Công nghệ thông tin/i,
+    });
+    await user.click(cnttBtn);
+    expect(
+      screen.getByRole("checkbox", {
+        name: /Phát hiện thêm thuật ngữ từ chính bản ghi/i,
+      })
+    ).not.toBeChecked();
+
+    // Start fast-path conversion
+    await user.click(
+      screen.getByRole("button", { name: /Bắt đầu chuyển đổi/i })
+    );
+
+    const completionHeading = await screen.findByRole("heading", {
+      name: "Chuyển đổi hoàn tất",
+    });
+    expect(completionHeading).toHaveFocus();
+    expect(api.startRun).toHaveBeenCalledTimes(1);
+    expect(api.startRun).toHaveBeenCalledWith("sess-123", {
+      domain: "cntt",
+      skip: false,
+      keep_original: true,
+      approved_terms: [],
+      read_mode: "smooth",
+    });
+  });
+
+  it("clears Step 1 upload error alert and ignores stale in-flight upload after Header End Session", async () => {
+    const user = userEvent.setup();
+
+    // Part A: Upload error on Step 1 cleared by Header "Kết thúc phiên"
+    const apiErr = createMockApi({
+      uploadAudioFile: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new ApiClientError(
+            "Không thể tải tệp âm thanh.",
+            "Thử tải lại tệp.",
+            500
+          )
+        ),
+    });
+
+    const { unmount } = render(<Wizard api={apiErr} pollIntervalMs={10} />);
+
+    const file1 = new File(["audio"], "loi.mp3", { type: "audio/mpeg" });
+    await user.upload(
+      screen.getByLabelText("Tệp bài giảng âm thanh hoặc video"),
+      file1
+    );
+
+    expect(
+      await screen.findByText("Không thể tải tệp âm thanh.")
+    ).toBeInTheDocument();
+
+    // Header End Session is visible because createSession succeeded before upload failed
+    await user.click(screen.getByRole("button", { name: /^Kết thúc phiên$/i }));
+    await user.click(
+      screen.getByRole("button", { name: /Xác nhận kết thúc/i })
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: /^Kết thúc phiên$/i })
+      ).not.toBeInTheDocument();
+    });
+    expect(
+      screen.queryByText("Không thể tải tệp âm thanh.")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    unmount();
+
+    // Part B: In-flight upload on Step 1 resolves AFTER Header "Kết thúc phiên"
+    let resolveInFlightUpload:
+      | ((val: { duration: number; filename: string }) => void)
+      | undefined;
+    const apiInFlight = createMockApi({
+      uploadAudioFile: vi.fn(
+        () =>
+          new Promise<{ duration: number; filename: string }>((resolve) => {
+            resolveInFlightUpload = resolve;
+          })
+      ),
+    });
+
+    render(<Wizard api={apiInFlight} pollIntervalMs={10} />);
+
+    const file2 = new File(["audio"], "dang-tai.mp3", { type: "audio/mpeg" });
+    await user.upload(
+      screen.getByLabelText("Tệp bài giảng âm thanh hoặc video"),
+      file2
+    );
+
+    // Wait until createSession completed and Header "Kết thúc phiên" appears while upload is still pending
+    const endBtn = await screen.findByRole("button", {
+      name: /^Kết thúc phiên$/i,
+    });
+    await user.click(endBtn);
+    await user.click(
+      screen.getByRole("button", { name: /Xác nhận kết thúc/i })
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: /^Kết thúc phiên$/i })
+      ).not.toBeInTheDocument();
+    });
+
+    // Resolve the stale in-flight upload after session was deleted/reset
+    resolveInFlightUpload?.({ duration: 90, filename: "dang-tai.mp3" });
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Must NOT populate uploadedFile or enable Continue with sessionId === null
+    expect(screen.queryByText("Đã tải tệp sẵn sàng")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Tiếp tục chọn chủ đề/i })
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: /^Kết thúc phiên$/i })
+    ).not.toBeInTheDocument();
+  });
 });

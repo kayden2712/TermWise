@@ -119,12 +119,24 @@ export function buildApprovedTerms(candidates: EditableCandidate[]): TermDTO[] {
     }));
 }
 
+export interface BuildRunPayloadOptions {
+  includeCandidates?: boolean;
+}
+
 export function buildRunPayload(
   state: Pick<
     WizardState,
     "topicMode" | "selectedDomain" | "keepOriginal" | "readMode" | "candidates"
-  >
+  > & { usedPrepare?: boolean },
+  options?: BuildRunPayloadOptions
 ): RunRequest {
+  const includeCandidates =
+    options?.includeCandidates ??
+    (state.usedPrepare !== undefined ? state.usedPrepare : true);
+  const approvedTerms = includeCandidates
+    ? buildApprovedTerms(state.candidates)
+    : [];
+
   if (state.topicMode === "skip") {
     return {
       domain: null,
@@ -139,17 +151,16 @@ export function buildRunPayload(
       domain: state.selectedDomain ? state.selectedDomain.normalize("NFC") : null,
       skip: false,
       keep_original: state.keepOriginal,
-      approved_terms: buildApprovedTerms(state.candidates),
+      approved_terms: approvedTerms,
       read_mode: state.readMode,
     };
   }
   if (state.topicMode === "new_topic") {
-    const approved = buildApprovedTerms(state.candidates);
     return {
       domain: null,
-      skip: approved.length === 0,
+      skip: approvedTerms.length === 0,
       keep_original: state.keepOriginal,
-      approved_terms: approved,
+      approved_terms: approvedTerms,
       read_mode: state.readMode,
     };
   }
@@ -246,11 +257,15 @@ export function wizardReducer(
 
     case "SET_TOPIC_MODE": {
       if (action.mode === "new_topic") {
+        const modeChanged = state.topicMode !== "new_topic";
         return {
           ...state,
           topicMode: "new_topic",
           useTranscript: true,
           useWiki: true,
+          ...(modeChanged
+            ? { usedPrepare: false, candidates: [], candidateWarnings: [] }
+            : {}),
         };
       }
       if (action.mode === "existing") {
@@ -259,6 +274,9 @@ export function wizardReducer(
           topicMode: "existing",
           useTranscript: false,
           useWiki: false,
+          usedPrepare: false,
+          candidates: [],
+          candidateWarnings: [],
         };
       }
       return {
@@ -266,6 +284,9 @@ export function wizardReducer(
         topicMode: action.mode,
         useTranscript: false,
         useWiki: false,
+        usedPrepare: false,
+        candidates: [],
+        candidateWarnings: [],
       };
     }
 
@@ -288,6 +309,15 @@ export function wizardReducer(
       };
 
     case "SET_USE_TRANSCRIPT":
+      if (!action.value && state.topicMode === "existing") {
+        return {
+          ...state,
+          useTranscript: false,
+          usedPrepare: false,
+          candidates: [],
+          candidateWarnings: [],
+        };
+      }
       return {
         ...state,
         useTranscript: action.value,
@@ -324,15 +354,17 @@ export function wizardReducer(
         step: 3,
         candidates: [],
         candidateWarnings: [],
+        saveGlossaryEnabled: false,
+        glossaryDomainName: "",
       };
 
     case "PREPARE_LOADED": {
       const existingName = state.glossaryDomainName.trim();
       const suggestedName =
         existingName ||
-        state.newTopic.trim() ||
-        state.selectedDomain?.trim() ||
-        "";
+        (state.topicMode === "existing"
+          ? state.selectedDomain?.trim() || ""
+          : state.newTopic.trim() || state.selectedDomain?.trim() || "");
 
       return {
         ...state,
