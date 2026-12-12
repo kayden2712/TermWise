@@ -631,3 +631,55 @@ def test_shared_backend_respects_per_call_word_timestamps(
 
     assert init_count == 1
     assert recorded_wt == [("batched", True), ("standard", False)]
+
+
+def test_transcribe_retries_with_pyav_compat_on_metadata_errors_typeerror(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Khi PyAV mới từ chối metadata_errors, backend tự giải mã float32 16kHz và thử lại."""
+    import types
+    import numpy as np
+    import asr as asr_mod
+
+    wav = _write_silent_wav(tmp_path / "compat.wav", duration_s=0.5)
+    seen_audios: list[object] = []
+
+    def _fake_segments() -> list[object]:
+        w = types.SimpleNamespace(start=0.0, end=0.4, word="Python", probability=0.88)
+        return [types.SimpleNamespace(start=0.0, end=0.4, text="Python", words=[w])]
+
+    class FakeWhisperModel:
+        def __init__(self, model_name: str, *, device: str, compute_type: str) -> None:
+            pass
+
+        def transcribe(self, audio: object, **kwargs: object) -> tuple[list[object], object]:
+            seen_audios.append(audio)
+            if isinstance(audio, str):
+                raise TypeError("open() got an unexpected keyword argument 'metadata_errors'")
+            return _fake_segments(), types.SimpleNamespace()
+
+    class FakeBatchedInferencePipeline:
+        def __init__(self, *, model: object) -> None:
+            self.model = model
+
+        def transcribe(self, audio: object, **kwargs: object) -> tuple[list[object], object]:
+            return _fake_segments(), types.SimpleNamespace()
+
+    fake_fw = types.ModuleType("faster_whisper")
+    fake_fw.WhisperModel = FakeWhisperModel  # type: ignore[attr-defined]
+    fake_fw.BatchedInferencePipeline = FakeBatchedInferencePipeline  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    monkeypatch.setattr(asr_mod, "_is_cuda_runtime_available", lambda: False)
+
+    backend = FasterWhisperBackend(model_name="small", word_timestamps=True)
+    out = backend.transcribe(wav, hotwords="Python", pipeline="standard")
+
+    assert len(seen_audios) == 2
+    assert isinstance(seen_audios[0], str)
+    assert isinstance(seen_audios[1], np.ndarray)
+    assert seen_audios[1].dtype == np.float32
+    assert seen_audios[1].ndim == 1
+    assert len(out) == 1
+    assert out[0].words is not None
+    assert out[0].words[0].probability == pytest.approx(0.88)

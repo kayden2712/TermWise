@@ -13,6 +13,7 @@ import ctypes
 import hashlib
 import importlib.metadata
 import inspect
+import io
 import json
 import logging
 import math
@@ -92,6 +93,41 @@ def _get_faster_whisper_version() -> str:
         return importlib.metadata.version("faster-whisper")
     except importlib.metadata.PackageNotFoundError:
         return "unknown"
+
+
+def _decode_audio_compat(wav: Path, sampling_rate: int = 16000) -> Any:
+    """Giải mã âm thanh thành mảng float32 16 kHz mono không truyền metadata_errors (tương thích PyAV 19+)."""
+    import av  # type: ignore[import-not-found]
+    import numpy as np  # type: ignore[import-not-found]
+
+    resampler = av.audio.resampler.AudioResampler(
+        format="s16",
+        layout="mono",
+        rate=sampling_rate,
+    )
+    raw_buffer = io.BytesIO()
+    with av.open(str(Path(wav)), mode="r") as container:
+        for frame in container.decode(audio=0):
+            for resampled in resampler.resample(frame):
+                raw_buffer.write(resampled.to_ndarray().tobytes())
+        for resampled in resampler.resample(None):
+            raw_buffer.write(resampled.to_ndarray().tobytes())
+
+    data = raw_buffer.getvalue()
+    if not data:
+        return np.zeros(0, dtype=np.float32)
+    return np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def _call_with_audio_compat(runner: Any, wav: Path, **kwargs: Any) -> Any:
+    """Gọi runner.transcribe(str(wav)), tự fallback sang mảng PyAV nếu av.open từ chối metadata_errors."""
+    try:
+        return runner.transcribe(str(Path(wav)), **kwargs)
+    except TypeError as exc:
+        if "metadata_errors" not in str(exc):
+            raise
+        audio_arr = _decode_audio_compat(wav)
+        return runner.transcribe(audio_arr, **kwargs)
 
 
 def _nfc(text: str) -> str:
@@ -251,8 +287,9 @@ class FasterWhisperBackend:
                     self.batch_size,
                 )
             batched_model = self._load_batched_model()
-            raw_segments, _ = batched_model.transcribe(
-                str(Path(wav)),
+            raw_segments, _ = _call_with_audio_compat(
+                batched_model,
+                wav,
                 language=self.language,
                 initial_prompt=prompt,
                 hotwords=hw,
@@ -262,8 +299,9 @@ class FasterWhisperBackend:
                 batch_size=self.batch_size,
             )
         else:
-            raw_segments, _ = model.transcribe(
-                str(Path(wav)),
+            raw_segments, _ = _call_with_audio_compat(
+                model,
+                wav,
                 language=self.language,
                 initial_prompt=prompt,
                 hotwords=hw,
