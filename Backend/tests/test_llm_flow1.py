@@ -359,6 +359,7 @@ def test_openai_compatible_llm_errors_and_env(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setenv("LLM_API_KEY", "test-key-123")
     monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setattr("llm_client._sleep", lambda _s: None)
 
     # Timeout
     monkeypatch.setattr(
@@ -394,3 +395,33 @@ def test_openai_compatible_llm_errors_and_env(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(requests, "post", post_mock)
     assert client.complete("sys", "hello") == "Xin chào!"
     assert post_mock.call_args.args[0] == "https://example.invalid/v1/chat/completions"
+
+
+def test_openai_compatible_llm_retries_transient_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+    sleeps: list[float] = []
+    monkeypatch.setattr("llm_client._sleep", sleeps.append)
+
+    rate = MagicMock(status_code=429, headers={"retry-after": "3"})
+    rate.json.return_value = {"error": {"code": "rate_limit_exceeded"}}
+    ok = MagicMock(status_code=200, headers={})
+    ok.json.return_value = {"choices": [{"message": {"content": "xin chào"}}]}
+    post = MagicMock(side_effect=[requests.Timeout("t"), rate, ok])
+    monkeypatch.setattr(requests, "post", post)
+
+    assert OpenAICompatibleLLM().complete("s", "p") == "xin chào"
+    assert post.call_count == 3
+    assert sleeps[1] == 3.0  # tôn trọng Retry-After
+
+
+def test_openai_compatible_llm_does_not_retry_insufficient_quota(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setattr("llm_client._sleep", lambda _s: None)
+    quota = MagicMock(status_code=429, headers={})
+    quota.json.return_value = {"error": {"code": "insufficient_quota"}}
+    post = MagicMock(return_value=quota)
+    monkeypatch.setattr(requests, "post", post)
+    with pytest.raises(UserError):
+        OpenAICompatibleLLM().complete("s", "p")
+    assert post.call_count == 1

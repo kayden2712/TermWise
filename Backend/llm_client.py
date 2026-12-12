@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import os
+import time
 import unicodedata
 from pathlib import Path
 from typing import Any, Protocol
@@ -18,6 +19,29 @@ DEFAULT_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_LLM_CACHE_DIR = Path(__file__).resolve().parent / "cache" / "llm"
 
 _LOGGER = logging.getLogger(__name__)
+
+# Thử lại khi lỗi tạm thời (mạng, timeout, 429 giới hạn tần suất, 5xx).
+_MAX_ATTEMPTS = 4
+_BACKOFF_BASE_S = 2.0
+_BACKOFF_MAX_S = 30.0
+_sleep = time.sleep
+
+
+def _retry_delay(resp: requests.Response | None, attempt: int) -> float:
+    """Độ trễ trước lần thử tiếp theo; ưu tiên header Retry-After nếu có."""
+    if resp is not None:
+        raw = resp.headers.get("retry-after") if getattr(resp, "headers", None) else None
+        try:
+            if raw is not None:
+                return min(_BACKOFF_MAX_S, max(0.0, float(raw)))
+        except (TypeError, ValueError):
+            pass
+    return min(_BACKOFF_MAX_S, _BACKOFF_BASE_S * (2**attempt))
+
+
+def _is_permanent_quota(resp: requests.Response) -> bool:
+    code, err_type = _extract_error_code_and_type(resp)
+    return "insufficient_quota" in code or "insufficient_quota" in err_type or "billing" in code
 
 
 class LLMClient(Protocol):
@@ -79,25 +103,41 @@ class OpenAICompatibleLLM:
             "Content-Type": "application/json",
         }
 
-        try:
-            resp = requests.post(
-                endpoint,
-                headers=headers,
-                json=payload,
-                timeout=self.timeout_s,
-            )
-        except requests.Timeout:
-            _LOGGER.warning("LLM request timed out (model=%s, timeout_s=%s)", self.model, self.timeout_s)
-            raise UserError(
-                message_vi="Dịch vụ LLM phản hồi quá thời gian cho phép.",
-                hint_vi="Kiểm tra kết nối mạng hoặc thử lại sau ít phút.",
-            ) from None
-        except requests.RequestException:
-            _LOGGER.warning("LLM request connection failure (model=%s)", self.model)
-            raise UserError(
-                message_vi="Không thể kết nối tới dịch vụ LLM.",
-                hint_vi="Kiểm tra kết nối mạng và biến môi trường LLM_BASE_URL.",
-            ) from None
+        resp: requests.Response | None = None
+        for attempt in range(_MAX_ATTEMPTS):
+            last = attempt == _MAX_ATTEMPTS - 1
+            try:
+                resp = requests.post(
+                    endpoint,
+                    headers=headers,
+                    json=payload,
+                    timeout=self.timeout_s,
+                )
+            except requests.Timeout:
+                _LOGGER.warning("LLM request timed out (model=%s, timeout_s=%s)", self.model, self.timeout_s)
+                if not last:
+                    _sleep(_retry_delay(None, attempt))
+                    continue
+                raise UserError(
+                    message_vi="Dịch vụ LLM phản hồi quá thời gian cho phép.",
+                    hint_vi="Kiểm tra kết nối mạng hoặc thử lại sau ít phút.",
+                ) from None
+            except requests.RequestException:
+                _LOGGER.warning("LLM request connection failure (model=%s)", self.model)
+                if not last:
+                    _sleep(_retry_delay(None, attempt))
+                    continue
+                raise UserError(
+                    message_vi="Không thể kết nối tới dịch vụ LLM.",
+                    hint_vi="Kiểm tra kết nối mạng và biến môi trường LLM_BASE_URL.",
+                ) from None
+
+            transient = (resp.status_code == 429 and not _is_permanent_quota(resp)) or resp.status_code >= 500
+            if transient and not last:
+                _sleep(_retry_delay(resp, attempt))
+                continue
+            break
+        assert resp is not None
 
         if resp.status_code == 429:
             _LOGGER.warning("LLM rate limit or quota exceeded (status=429, model=%s)", self.model)
