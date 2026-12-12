@@ -683,3 +683,128 @@ def test_transcribe_retries_with_pyav_compat_on_metadata_errors_typeerror(
     assert len(out) == 1
     assert out[0].words is not None
     assert out[0].words[0].probability == pytest.approx(0.88)
+
+
+def test_transcribe_extracts_segment_confidence_and_preserves_across_merge_word_ts_and_cache(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Trích xuất avg_logprob/no_speech_prob, giữ vad_filter=True, bảo toàn qua merge_chunks, word_timestamps=False và cache."""
+    import types
+    import asr as asr_mod
+
+    wav = _write_silent_wav(tmp_path / "confidence.wav", duration_s=1.0)
+    std_kwargs: list[dict[str, object]] = []
+    bat_kwargs: list[dict[str, object]] = []
+
+    def _make_raw_segments() -> list[object]:
+        w1 = types.SimpleNamespace(start=0.0, end=0.4, word="Python", probability=0.91)
+        return [
+            types.SimpleNamespace(
+                start=0.0,
+                end=0.5,
+                text="Python",
+                words=[w1],
+                avg_logprob=-0.42,
+                no_speech_prob=0.12,
+            ),
+            types.SimpleNamespace(
+                start=0.5,
+                end=0.9,
+                text="API",
+                words=[],
+                avg_logprob=float("nan"),
+                no_speech_prob=1.25,
+            ),
+            types.SimpleNamespace(
+                start=0.9,
+                end=1.3,
+                text="SQL",
+                words=[],
+                avg_logprob=-0.85,
+                no_speech_prob=-0.2,
+            ),
+        ]
+
+    class FakeWhisperModel:
+        def __init__(self, model_name: str, *, device: str, compute_type: str) -> None:
+            pass
+
+        def transcribe(self, audio: object, **kwargs: object) -> tuple[list[object], object]:
+            std_kwargs.append(dict(kwargs))
+            return _make_raw_segments(), types.SimpleNamespace()
+
+    class FakeBatchedInferencePipeline:
+        def __init__(self, *, model: object) -> None:
+            self.model = model
+
+        def transcribe(self, audio: object, **kwargs: object) -> tuple[list[object], object]:
+            bat_kwargs.append(dict(kwargs))
+            return _make_raw_segments(), types.SimpleNamespace()
+
+    fake_fw = types.ModuleType("faster_whisper")
+    fake_fw.WhisperModel = FakeWhisperModel  # type: ignore[attr-defined]
+    fake_fw.BatchedInferencePipeline = FakeBatchedInferencePipeline  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    monkeypatch.setattr(asr_mod, "_is_cuda_runtime_available", lambda: False)
+
+    backend = FasterWhisperBackend(model_name="small", word_timestamps=True)
+    out_std = backend.transcribe(wav, pipeline="standard")
+    out_bat = backend.transcribe(wav, pipeline="batched")
+
+    assert std_kwargs[0].get("vad_filter") is True
+    assert bat_kwargs[0].get("vad_filter") is True
+
+    for out in (out_std, out_bat):
+        assert len(out) == 3
+        assert out[0].avg_logprob == pytest.approx(-0.42)
+        assert out[0].no_speech_prob == pytest.approx(0.12)
+        assert out[1].avg_logprob is None
+        assert out[1].no_speech_prob == 1.0
+        assert out[2].avg_logprob == pytest.approx(-0.85)
+        assert out[2].no_speech_prob == 0.0
+
+    merged = merge_chunks([(10.0, out_std)])
+    assert merged[0].start == pytest.approx(10.0)
+    assert merged[0].avg_logprob == pytest.approx(-0.42)
+    assert merged[0].no_speech_prob == pytest.approx(0.12)
+    assert merged[1].avg_logprob is None
+    assert merged[1].no_speech_prob == 1.0
+
+    # Nhánh word_timestamps=False trong run_asr vẫn phải giữ avg_logprob và no_speech_prob
+    cfg = load_config()
+    cfg.mode = "experiment"
+    cfg.asr.word_timestamps = False
+    cache_dir = tmp_path / "cache"
+    first = run_asr(wav, cfg, pipeline="standard", backend=backend, cache_dir=cache_dir)
+    assert all(s.words is None for s in first)
+    assert first[0].avg_logprob == pytest.approx(-0.42)
+    assert first[0].no_speech_prob == pytest.approx(0.12)
+
+    second = run_asr(wav, cfg, pipeline="standard", backend=FakeHotwordsASR([]), cache_dir=cache_dir)
+    assert second == first
+    assert second[0].avg_logprob == pytest.approx(-0.42)
+    assert second[0].no_speech_prob == pytest.approx(0.12)
+    assert second[1].avg_logprob is None
+    assert second[1].no_speech_prob == 1.0
+
+
+def test_deserialize_legacy_cache_without_segment_confidence() -> None:
+    """Cache cũ thiếu avg_logprob và no_speech_prob vẫn deserialize thành công với None."""
+    from asr import _deserialize_segments
+
+    legacy_segments = [
+        {
+            "id": 0,
+            "start": 0.0,
+            "end": 1.5,
+            "text": "Python",
+            "words": [{"start": 0.0, "end": 0.5, "text": "Python", "probability": 0.9}],
+        }
+    ]
+    segs = _deserialize_segments(legacy_segments)
+
+    assert segs is not None
+    assert len(segs) == 1
+    assert segs[0].avg_logprob is None
+    assert segs[0].no_speech_prob is None

@@ -412,6 +412,11 @@ def build_asr_bias_inputs(terms: list[Term], cfg: Config) -> tuple[str | None, s
         return None, build_hotwords(terms, cfg) or None
     if cfg.asr.bias == "initial_prompt":
         return build_asr_prompt(terms, max_chars=cfg.asr.prompt_max_chars) or None, None
+    if cfg.asr.bias == "both":
+        return (
+            build_asr_prompt(terms, max_chars=cfg.asr.prompt_max_chars) or None,
+            build_hotwords(terms, cfg) or None,
+        )
     raise ValueError(f"Unsupported asr.bias mode: {cfg.asr.bias!r}")
 
 
@@ -582,7 +587,15 @@ def apply_rules(
         return [], []
     if not terms:
         return [
-            Segment(id=s.id, start=s.start, end=s.end, text=_nfc(s.text), words=s.words)
+            Segment(
+                id=s.id,
+                start=s.start,
+                end=s.end,
+                text=_nfc(s.text),
+                words=s.words,
+                avg_logprob=s.avg_logprob,
+                no_speech_prob=s.no_speech_prob,
+            )
             for s in segments
         ], []
 
@@ -607,6 +620,8 @@ def apply_rules(
                 end=seg.end,
                 text=new_text,
                 words=seg.words,
+                avg_logprob=seg.avg_logprob,
+                no_speech_prob=seg.no_speech_prob,
             )
         )
         all_replacements.extend(seg_reps)

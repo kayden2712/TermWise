@@ -13,7 +13,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from config import load_config
-from glossary import apply_rules, save_replacements, strip_diacritics
+from glossary import apply_rules, build_asr_bias_inputs, save_replacements, strip_diacritics
 from runner import run_pipeline
 from schemas import Replacement, Segment, Term
 
@@ -246,3 +246,55 @@ def test_save_replacements_json_and_runner_wiring(tmp_path: Path) -> None:
     )
     assert res_off.processed[0].text == "Học pai thon và ây pi ai."
     assert res_off.replacements == []
+
+
+def test_build_asr_bias_inputs_both_mode() -> None:
+    """asr.bias == 'both' trả về đồng thời cả initial_prompt và hotwords."""
+    cfg = load_config()
+    cfg.glossary.use_asr = True
+    cfg.asr.bias = "both"
+    terms = [
+        Term(term="Python", variants=[], source="builtin"),
+        Term(term="API", variants=[], source="user"),
+    ]
+
+    initial_prompt, hotwords = build_asr_bias_inputs(terms, cfg)
+    assert initial_prompt == "Python, API"
+    assert hotwords == "API, Python"
+    assert build_asr_bias_inputs([], cfg) == (None, None)
+
+
+def test_apply_rules_preserves_segment_confidence_with_and_without_terms() -> None:
+    """apply_rules bảo toàn avg_logprob và no_speech_prob cả khi có và không có terms."""
+    segments = [
+        Segment(
+            id=0,
+            start=0.0,
+            end=2.0,
+            text="Học pai thon.",
+            avg_logprob=-0.35,
+            no_speech_prob=0.15,
+        ),
+        Segment(
+            id=1,
+            start=2.0,
+            end=4.0,
+            text="Câu bình thường.",
+            avg_logprob=-0.95,
+            no_speech_prob=0.8,
+        ),
+    ]
+
+    updated_with_terms, _ = apply_rules(segments, _sample_terms(), threshold=88.0)
+    assert updated_with_terms[0].text == "Học Python."
+    assert updated_with_terms[0].avg_logprob == -0.35
+    assert updated_with_terms[0].no_speech_prob == 0.15
+    assert updated_with_terms[1].avg_logprob == -0.95
+    assert updated_with_terms[1].no_speech_prob == 0.8
+
+    updated_no_terms, reps_empty = apply_rules(segments, [], threshold=88.0)
+    assert reps_empty == []
+    assert updated_no_terms[0].avg_logprob == -0.35
+    assert updated_no_terms[0].no_speech_prob == 0.15
+    assert updated_no_terms[1].avg_logprob == -0.95
+    assert updated_no_terms[1].no_speech_prob == 0.8

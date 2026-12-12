@@ -75,15 +75,30 @@ def _invoke_backend_transcribe(
     return backend.transcribe(wav, initial_prompt, **kwargs)
 
 
-def _clamp_probability(raw_prob: Any) -> float | None:
-    """Chuẩn hóa xác suất mức từ về [0.0, 1.0]; trả None nếu thiếu hoặc không hữu hạn."""
-    if raw_prob is None or isinstance(raw_prob, bool):
+def _finite_float(raw_val: Any) -> float | None:
+    """Chuyển giá trị thành float hữu hạn; trả None nếu thiếu, bool hoặc không hữu hạn."""
+    if raw_val is None or isinstance(raw_val, bool):
         return None
     try:
-        val = float(raw_prob)
+        val = float(raw_val)
     except (TypeError, ValueError):
         return None
-    if not math.isfinite(val):
+    return val if math.isfinite(val) else None
+
+
+def _parse_optional_float(raw_val: Any, field_name: str) -> float | None:
+    """Phân tích float tùy chọn từ JSON cache; từ chối kiểu bool."""
+    if raw_val is None:
+        return None
+    if isinstance(raw_val, bool):
+        raise ValueError(f"Invalid boolean {field_name}")
+    return float(raw_val)
+
+
+def _clamp_probability(raw_prob: Any) -> float | None:
+    """Chuẩn hóa xác suất mức từ về [0.0, 1.0]; trả None nếu thiếu hoặc không hữu hạn."""
+    val = _finite_float(raw_prob)
+    if val is None:
         return None
     return max(0.0, min(1.0, val))
 
@@ -333,6 +348,9 @@ class FasterWhisperBackend:
                     parsed_words.append(Word(start=w_start, end=w_end, text=w_text, probability=w_prob))
                 words = parsed_words or None
 
+            avg_logprob = _finite_float(getattr(item, "avg_logprob", None))
+            no_speech_prob = _clamp_probability(getattr(item, "no_speech_prob", None))
+
             segments.append(
                 Segment(
                     id=len(segments),
@@ -340,6 +358,8 @@ class FasterWhisperBackend:
                     end=end,
                     text=text,
                     words=words,
+                    avg_logprob=avg_logprob,
+                    no_speech_prob=no_speech_prob,
                 )
             )
         return segments
@@ -418,6 +438,8 @@ def _shift_segment(seg: Segment, offset_s: float) -> Segment:
         end=end,
         text=_nfc(seg.text).strip(),
         words=shifted_words,
+        avg_logprob=seg.avg_logprob,
+        no_speech_prob=seg.no_speech_prob,
     )
 
 
@@ -494,7 +516,17 @@ def merge_chunks(chunks: list[tuple[float, list[Segment]]]) -> list[Segment]:
                 )
             words = fixed_words
 
-        final.append(Segment(id=idx, start=start, end=end, text=seg.text, words=words))
+        final.append(
+            Segment(
+                id=idx,
+                start=start,
+                end=end,
+                text=seg.text,
+                words=words,
+                avg_logprob=seg.avg_logprob,
+                no_speech_prob=seg.no_speech_prob,
+            )
+        )
 
     validate_segments(final)
     return final
@@ -546,6 +578,8 @@ def _serialize_segments(segments: list[Segment]) -> list[dict[str, Any]]:
             "end": seg.end,
             "text": seg.text,
             "words": None,
+            "avg_logprob": seg.avg_logprob,
+            "no_speech_prob": seg.no_speech_prob,
         }
         if seg.words is not None:
             entry["words"] = [
@@ -572,13 +606,7 @@ def _deserialize_segments(items: Any) -> list[Segment] | None:
             if isinstance(raw_words, list):
                 parsed_words: list[Word] = []
                 for w in raw_words:
-                    raw_prob = w.get("probability")
-                    if raw_prob is None:
-                        prob = None
-                    elif isinstance(raw_prob, bool):
-                        raise ValueError("Invalid boolean word probability")
-                    else:
-                        prob = float(raw_prob)
+                    prob = _parse_optional_float(w.get("probability"), "word probability")
                     parsed_words.append(
                         Word(
                             start=float(w["start"]),
@@ -595,6 +623,8 @@ def _deserialize_segments(items: Any) -> list[Segment] | None:
                     end=float(item["end"]),
                     text=_nfc(str(item["text"])),
                     words=words,
+                    avg_logprob=_parse_optional_float(item.get("avg_logprob"), "avg_logprob"),
+                    no_speech_prob=_parse_optional_float(item.get("no_speech_prob"), "no_speech_prob"),
                 )
             )
         validate_segments(segments)
@@ -731,7 +761,15 @@ def run_asr(
 
     if not cfg.asr.word_timestamps:
         segments = [
-            Segment(id=s.id, start=s.start, end=s.end, text=s.text, words=None)
+            Segment(
+                id=s.id,
+                start=s.start,
+                end=s.end,
+                text=s.text,
+                words=None,
+                avg_logprob=s.avg_logprob,
+                no_speech_prob=s.no_speech_prob,
+            )
             for s in segments
         ]
 

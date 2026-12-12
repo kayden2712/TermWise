@@ -543,6 +543,8 @@ class JobWorker:
                         end=s.end,
                         text=unicodedata.normalize("NFC", s.text),
                         words=s.words,
+                        avg_logprob=s.avg_logprob,
+                        no_speech_prob=s.no_speech_prob,
                     )
                     for s in raw
                 ]
