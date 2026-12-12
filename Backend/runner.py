@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import importlib.metadata
 import json
@@ -27,7 +28,8 @@ from errors import UserError
 from export import export_docx, export_txt
 from glossary import (
     apply_rules,
-    build_asr_prompt,
+    build_asr_bias_inputs,
+    can_reuse_raw_pass,
     load_domain_terms,
     load_user_terms,
     merge_terms,
@@ -78,9 +80,12 @@ def _build_raw_pass_cache_key(src: Path, cfg: Config) -> str:
         "audio_sha256": _hash_file_sha256(src),
         "backend": cfg.asr.backend,
         "model": cfg.asr.model,
-        "word_timestamps": cfg.asr.word_timestamps,
+        "pipeline": cfg.asr.raw_pipeline,
+        "batch_size": cfg.asr.batch_size if cfg.asr.raw_pipeline == "batched" else None,
+        "word_timestamps": True,
         "chunk_duration_s": cfg.asr.chunk_duration_s,
         "chunk_overlap_s": cfg.asr.chunk_overlap_s,
+        "faster_whisper_version": _pkg_version("faster-whisper"),
         "seed": cfg.seed,
     }
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
@@ -100,35 +105,56 @@ def run_raw_pass(
     target_dir = Path(out_dir)
     validate_input(src, cfg)
 
+    raw_cfg = copy.deepcopy(cfg)
+    raw_cfg.asr.word_timestamps = True
+    expected_batch_size = (
+        raw_cfg.asr.batch_size if raw_cfg.asr.raw_pipeline == "batched" else None
+    )
+    fw_version = _pkg_version("faster-whisper")
+
     session_cache_file: Path | None = None
-    if cfg.mode == "web":
+    if raw_cfg.mode == "web":
         target_dir.mkdir(parents=True, exist_ok=True)
-        cache_key = _build_raw_pass_cache_key(src, cfg)
+        cache_key = _build_raw_pass_cache_key(src, raw_cfg)
         session_cache_file = target_dir / f"raw_pass_{cache_key[:24]}.json"
         if session_cache_file.exists():
             try:
                 cached_json = json.loads(session_cache_file.read_text(encoding="utf-8"))
-                cached_segments = _deserialize_segments(cached_json.get("segments"))
-                if cached_segments is not None:
-                    return cached_segments
+                if (
+                    isinstance(cached_json, dict)
+                    and cached_json.get("backend") == raw_cfg.asr.backend
+                    and cached_json.get("model") == raw_cfg.asr.model
+                    and cached_json.get("pipeline") == raw_cfg.asr.raw_pipeline
+                    and cached_json.get("batch_size") == expected_batch_size
+                    and cached_json.get("word_timestamps") is True
+                    and cached_json.get("faster_whisper_version") == fw_version
+                ):
+                    cached_segments = _deserialize_segments(cached_json.get("segments"))
+                    if cached_segments is not None:
+                        return cached_segments
             except (OSError, json.JSONDecodeError, AttributeError):
                 pass
 
     with tempfile.TemporaryDirectory(prefix="termwise_raw_") as prep_tmp:
-        wav_path = prepare_audio(src, Path(prep_tmp), cfg)
+        wav_path = prepare_audio(src, Path(prep_tmp), raw_cfg)
         segments = run_asr(
             wav_path,
-            cfg,
+            raw_cfg,
             initial_prompt=None,
+            hotwords=None,
+            pipeline=raw_cfg.asr.raw_pipeline,
             backend=asr_backend,
             cache_dir=cache_dir,
         )
 
     if session_cache_file is not None:
         payload = {
-            "backend": cfg.asr.backend,
-            "model": cfg.asr.model,
-            "word_timestamps": cfg.asr.word_timestamps,
+            "backend": raw_cfg.asr.backend,
+            "model": raw_cfg.asr.model,
+            "pipeline": raw_cfg.asr.raw_pipeline,
+            "batch_size": expected_batch_size,
+            "word_timestamps": True,
+            "faster_whisper_version": fw_version,
             "segments": _serialize_segments(segments),
         }
         tmp_cache = session_cache_file.with_suffix(".json.tmp")
@@ -166,9 +192,7 @@ def run_pipeline(
     t0 = time.perf_counter()
     duration_s = validate_input(src, cfg)
 
-    use_precomputed = precomputed_raw is not None and (
-        not cfg.glossary.use_asr or not active_terms
-    )
+    use_precomputed = precomputed_raw is not None and can_reuse_raw_pass(cfg, active_terms)
 
     if use_precomputed:
         assert precomputed_raw is not None
@@ -181,18 +205,17 @@ def run_pipeline(
             wav_path = prepare_audio(src, Path(prep_tmp), cfg)
             rtf["preprocess"] = _calc_rtf(time.perf_counter() - t0, duration_s)
 
-            # 2. Nhận dạng giọng nói (ASR) – nối prompt từ Task 7 khi glossary.use_asr bật
+            # 2. Nhận dạng giọng nói (ASR) – định tuyến hotwords/initial_prompt khi glossary.use_asr bật
             _notify(on_progress, "ASR", 0.4)
             t1 = time.perf_counter()
-            initial_prompt: str | None = None
-            if cfg.glossary.use_asr and active_terms:
-                built_prompt = build_asr_prompt(active_terms, max_chars=cfg.asr.prompt_max_chars)
-                initial_prompt = built_prompt or None
+            initial_prompt, hotwords = build_asr_bias_inputs(active_terms, cfg)
 
             raw = run_asr(
                 wav_path,
                 cfg,
                 initial_prompt=initial_prompt,
+                hotwords=hotwords,
+                pipeline=cfg.asr.main_pipeline,
                 backend=asr_backend,
                 cache_dir=cache_dir,
             )

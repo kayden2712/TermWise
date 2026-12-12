@@ -57,10 +57,17 @@ def _create_sample_wav(out_path: Path, duration_s: float = 2.5) -> Path:
 class FakeASR:
     def __init__(self, segments: list[Segment]) -> None:
         self._segments = segments
-        self.calls: list[str | None] = []
+        self.calls: list[tuple[str | None, str | None, str | None]] = []
 
-    def transcribe(self, wav: Path, initial_prompt: str | None) -> list[Segment]:
-        self.calls.append(initial_prompt)
+    def transcribe(
+        self,
+        wav: Path,
+        initial_prompt: str | None = None,
+        hotwords: str | None = None,
+        *,
+        pipeline: str | None = None,
+    ) -> list[Segment]:
+        self.calls.append((initial_prompt, hotwords, pipeline))
         return [
             Segment(id=s.id, start=s.start, end=s.end, text=s.text, words=s.words)
             for s in self._segments
@@ -980,14 +987,14 @@ def test_llm_outage_falls_back_gracefully_and_web_mode_enforced(tmp_path: Path) 
 def test_run_reuses_precomputed_raw_pass_when_no_terms_and_reruns_with_prompt_when_terms_present(
     tmp_path: Path,
 ) -> None:
-    """Tái sử dụng lượt ASR thô khi không có thuật ngữ duyệt; chạy lại kèm prompt khi có thuật ngữ."""
+    """Chống tái dùng chéo pipeline khi raw!=main; tái sử dụng khi cùng pipeline và không có thuật ngữ."""
     wav_path = _create_sample_wav(tmp_path / "reuse.wav", duration_s=1.8)
     fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Giới thiệu cơ bản.")])
     fake_llm = FakeLLM()
 
     app = create_app(
-        sessions_dir=tmp_path / "sessions",
-        glossaries_dir=tmp_path / "glossaries",
+        sessions_dir=tmp_path / "sessions_cross",
+        glossaries_dir=tmp_path / "glossaries_cross",
         asr_backend=fake_asr,
         llm_client=fake_llm,
     )
@@ -1004,15 +1011,15 @@ def test_run_reuses_precomputed_raw_pass_when_no_terms_and_reruns_with_prompt_wh
             json={"topic": "", "use_wiki": False, "use_transcript": True},
         )
         assert _poll_until_done(client, session_id)["error"] is None
-        assert len(fake_asr.calls) == 1
-        assert fake_asr.calls[0] is None
+        assert fake_asr.calls == [(None, None, "batched")]
 
-        # Chạy skip=True (không có thuật ngữ) -> tái sử dụng raw_segments, không gọi ASR lần 2
+        # Mặc định raw_pipeline='batched' != main_pipeline='standard' -> không tái sử dụng dù skip=True
         client.post(f"/api/sessions/{session_id}/run", json={"skip": True})
         assert _poll_until_done(client, session_id)["error"] is None
-        assert len(fake_asr.calls) == 1
+        assert len(fake_asr.calls) == 2
+        assert fake_asr.calls[1] == (None, None, "standard")
 
-        # Chạy có approved_terms -> gọi ASR kèm initial_prompt
+        # Chạy có approved_terms -> gọi ASR kèm hotwords="Docker" trên pipeline="standard"
         client.post(
             f"/api/sessions/{session_id}/run",
             json={
@@ -1021,6 +1028,36 @@ def test_run_reuses_precomputed_raw_pass_when_no_terms_and_reruns_with_prompt_wh
             },
         )
         assert _poll_until_done(client, session_id)["error"] is None
-        assert len(fake_asr.calls) == 2
-        assert fake_asr.calls[1] == "Docker"
+        assert len(fake_asr.calls) == 3
+        assert fake_asr.calls[2] == (None, "Docker", "standard")
+
+    # Khi raw_pipeline == main_pipeline == "standard": skip=True tái sử dụng raw_segments
+    cfg_same = load_config()
+    cfg_same.asr.raw_pipeline = "standard"
+    cfg_same.asr.main_pipeline = "standard"
+    fake_asr_same = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Giới thiệu cơ bản.")])
+    app_same = create_app(
+        cfg=cfg_same,
+        sessions_dir=tmp_path / "sessions_same",
+        glossaries_dir=tmp_path / "glossaries_same",
+        asr_backend=fake_asr_same,
+        llm_client=FakeLLM(),
+    )
+    with TestClient(app_same) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+        with wav_path.open("rb") as fh:
+            client.post(
+                f"/api/sessions/{session_id}/file",
+                files={"file": ("reuse.wav", fh, "audio/wav")},
+            )
+        client.post(
+            f"/api/sessions/{session_id}/prepare",
+            json={"topic": "", "use_wiki": False, "use_transcript": True},
+        )
+        assert _poll_until_done(client, session_id)["error"] is None
+        assert fake_asr_same.calls == [(None, None, "standard")]
+
+        client.post(f"/api/sessions/{session_id}/run", json={"skip": True})
+        assert _poll_until_done(client, session_id)["error"] is None
+        assert len(fake_asr_same.calls) == 1
 

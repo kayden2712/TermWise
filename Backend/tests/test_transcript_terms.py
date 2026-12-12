@@ -51,10 +51,17 @@ class FakeLLM:
 class FakeASR:
     def __init__(self, segments: list[Segment]) -> None:
         self._segments = segments
-        self.calls: list[str | None] = []
+        self.calls: list[tuple[str | None, str | None, str | None]] = []
 
-    def transcribe(self, wav: Path, initial_prompt: str | None) -> list[Segment]:
-        self.calls.append(initial_prompt)
+    def transcribe(
+        self,
+        wav: Path,
+        initial_prompt: str | None = None,
+        hotwords: str | None = None,
+        *,
+        pipeline: str | None = None,
+    ) -> list[Segment]:
+        self.calls.append((initial_prompt, hotwords, pipeline))
         return list(self._segments)
 
 
@@ -461,7 +468,7 @@ def test_raw_pass_cache_and_session_cleanup(tmp_path: Path, monkeypatch: pytest.
     out2 = run_raw_pass(wav_src, tmp_path / "exp_out", cfg_exp, asr_backend=fake_exp, cache_dir=exp_cache)
     assert out1 == raw_segs
     assert out2 == raw_segs
-    assert fake_exp.calls == [None]
+    assert fake_exp.calls == [(None, None, "batched")]
 
     # 2. Web mode: lưu cache lượt thô chỉ trong thư mục phiên (out_dir), KHÔNG vào results/
     default_results_dir = tmp_path / "results_asr_cache"
@@ -475,7 +482,7 @@ def test_raw_pass_cache_and_session_cleanup(tmp_path: Path, monkeypatch: pytest.
     web2 = run_raw_pass(wav_src, session_dir, cfg_web, asr_backend=fake_web)
     assert web1 == raw_segs
     assert web2 == raw_segs
-    assert fake_web.calls == [None]
+    assert fake_web.calls == [(None, None, "batched")]
     assert not default_results_dir.exists()
     assert any(session_dir.iterdir())
 
@@ -483,12 +490,29 @@ def test_raw_pass_cache_and_session_cleanup(tmp_path: Path, monkeypatch: pytest.
     shutil.rmtree(session_dir)
     assert not session_dir.exists()
 
-    # 3. run_pipeline tái sử dụng precomputed_raw khi không có terms hoặc use_asr=False
+    # 3a. Cross-pipeline no-reuse (mặc định raw_pipeline='batched' != main_pipeline='standard')
+    fake_pipe_cross = FakeASR(raw_segs)
+    run_pipeline(
+        input_path=wav_src,
+        out_dir=tmp_path / "pipe_cross_no_reuse",
+        cfg=cfg_web,
+        terms=None,
+        asr_backend=fake_pipe_cross,
+        precomputed_raw=web1,
+    )
+    assert fake_pipe_cross.calls == [(None, None, "standard")]
+
+    # 3b. Same-pipeline reuse (standard == standard) khi không có terms hoặc use_asr=False
+    cfg_same = load_config()
+    cfg_same.mode = "web"
+    cfg_same.asr.raw_pipeline = "standard"
+    cfg_same.asr.main_pipeline = "standard"
+
     fake_pipe_no_asr = FakeASR(raw_segs)
     res_reused = run_pipeline(
         input_path=wav_src,
         out_dir=tmp_path / "pipe_reused",
-        cfg=cfg_web,
+        cfg=cfg_same,
         terms=None,
         asr_backend=fake_pipe_no_asr,
         precomputed_raw=web1,
@@ -496,25 +520,28 @@ def test_raw_pass_cache_and_session_cleanup(tmp_path: Path, monkeypatch: pytest.
     assert res_reused.raw == web1
     assert fake_pipe_no_asr.calls == []
 
-    # Khi use_asr=False dù có terms vẫn tái sử dụng precomputed_raw
-    cfg_web_no_asr = load_config()
-    cfg_web_no_asr.mode = "web"
-    cfg_web_no_asr.glossary.use_asr = False
+    # Khi use_asr=False và cùng pipeline dù có terms vẫn tái sử dụng precomputed_raw
+    cfg_same_no_asr = load_config()
+    cfg_same_no_asr.mode = "web"
+    cfg_same_no_asr.asr.raw_pipeline = "standard"
+    cfg_same_no_asr.asr.main_pipeline = "standard"
+    cfg_same_no_asr.glossary.use_asr = False
     fake_pipe_disabled = FakeASR(raw_segs)
     run_pipeline(
         input_path=wav_src,
         out_dir=tmp_path / "pipe_no_asr",
-        cfg=cfg_web_no_asr,
+        cfg=cfg_same_no_asr,
         terms=[Term(term="Python", variants=["pai thon"])],
         asr_backend=fake_pipe_disabled,
         precomputed_raw=web1,
     )
     assert fake_pipe_disabled.calls == []
 
-    # Khi use_asr=True VÀ có terms thì phải chạy lại ASR với prompt
+    # Khi use_asr=True VÀ có terms với bias='hotwords' thì phải chạy lại ASR với hotwords="Python"
     cfg_web_with_asr = load_config()
     cfg_web_with_asr.mode = "web"
     cfg_web_with_asr.glossary.use_asr = True
+    assert cfg_web_with_asr.asr.bias == "hotwords"
     fake_pipe_rerun = FakeASR(raw_segs)
     run_pipeline(
         input_path=wav_src,
@@ -524,7 +551,7 @@ def test_raw_pass_cache_and_session_cleanup(tmp_path: Path, monkeypatch: pytest.
         asr_backend=fake_pipe_rerun,
         precomputed_raw=web1,
     )
-    assert fake_pipe_rerun.calls == ["Python"]
+    assert fake_pipe_rerun.calls == [(None, "Python", "standard")]
 
 
 def test_no_lecture_text_in_logs(caplog: pytest.LogCaptureFixture) -> None:

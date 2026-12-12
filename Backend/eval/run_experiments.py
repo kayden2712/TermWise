@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
+import importlib.metadata
 import json
 import logging
 import math
@@ -30,7 +32,7 @@ from eval.timing import timing_error
 from eval.wer import compute_wer
 from glossary import (
     apply_rules,
-    build_asr_prompt,
+    build_asr_bias_inputs,
     load_domain_terms,
     load_glossary,
     merge_terms,
@@ -44,6 +46,13 @@ from summarize import summarize
 from transcript_terms import extract_candidates
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _pkg_version(name: str) -> str:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return "not-installed"
 
 DEFAULT_CONFIG_NAMES: tuple[str, ...] = ("c0", "c1", "c2", "c3", "c4", "c5")
 DEFAULT_SPLITS_FILE = BACKEND_DIR / "data" / "splits.json"
@@ -507,17 +516,25 @@ def run_experiments(
             wav_path: Path,
             cfg: Config,
             initial_prompt: str | None,
+            hotwords: str | None = None,
+            pipeline: str | None = None,
         ) -> tuple[list[Segment], float]:
+            active_pipeline = pipeline if pipeline is not None else cfg.asr.main_pipeline
             norm_prompt = _nfc(initial_prompt) if initial_prompt else ""
+            norm_hotwords = _nfc(hotwords) if hotwords else ""
             cache_key = (
                 item.id,
                 cfg.asr.backend,
                 cfg.asr.model,
+                active_pipeline,
+                cfg.asr.batch_size if active_pipeline == "batched" else None,
                 cfg.asr.word_timestamps,
                 cfg.asr.chunk_duration_s,
                 cfg.asr.chunk_overlap_s,
+                _pkg_version("faster-whisper"),
                 cfg.seed,
                 norm_prompt,
+                norm_hotwords,
             )
             if cache_key in in_run_asr_cache:
                 cached_segs, cached_elapsed = in_run_asr_cache[cache_key]
@@ -528,6 +545,8 @@ def run_experiments(
                 wav_path,
                 cfg,
                 initial_prompt=norm_prompt or None,
+                hotwords=norm_hotwords or None,
+                pipeline=active_pipeline,
                 backend=asr_backend,
                 cache_dir=asr_cache_dir,
             )
@@ -580,15 +599,19 @@ def run_experiments(
                         active_terms = merge_terms([], active_terms, wiki_terms)
                         glossary_sources.append("wiki")
 
-                # C5: chạy lượt ASR thô không prompt (dùng chung cache với C0) và trích ứng viên chỉ từ bản ASR thô
+                # C5: chạy lượt ASR thô không prompt trên raw_pipeline với word_timestamps=True
                 raw_pass_elapsed_s = 0.0
                 extract_elapsed_s = 0.0
                 if cfg.glossary.use_transcript:
+                    raw_cfg = copy.deepcopy(cfg)
+                    raw_cfg.asr.word_timestamps = True
                     raw_pass_segments, raw_pass_elapsed_s = _get_cached_asr(
                         item=item,
                         wav_path=wav_path,
-                        cfg=cfg,
+                        cfg=raw_cfg,
                         initial_prompt=None,
+                        hotwords=None,
+                        pipeline=raw_cfg.asr.raw_pipeline,
                     )
                     t_ext = time.perf_counter()
                     # KHÔNG rò rỉ dữ liệu: tuyệt đối chỉ truyền raw_pass_segments (ASR thô) và builtin_terms
@@ -610,16 +633,15 @@ def run_experiments(
                         glossary_sources.append("asr_raw")
 
                 # Bước ASR chính
-                asr_prompt: str | None = None
-                if cfg.glossary.use_asr and active_terms:
-                    built_prompt = build_asr_prompt(active_terms, max_chars=cfg.asr.prompt_max_chars)
-                    asr_prompt = built_prompt or None
+                asr_prompt, asr_hotwords = build_asr_bias_inputs(active_terms, cfg)
 
                 asr_segments, asr_elapsed_s = _get_cached_asr(
                     item=item,
                     wav_path=wav_path,
                     cfg=cfg,
                     initial_prompt=asr_prompt,
+                    hotwords=asr_hotwords,
+                    pipeline=cfg.asr.main_pipeline,
                 )
 
                 # Bước khớp luật

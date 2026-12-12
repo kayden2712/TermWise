@@ -14,8 +14,8 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from config import load_config
-from runner import RunResult, main, run_pipeline
-from schemas import Segment, Term
+from runner import RunResult, main, run_pipeline, run_raw_pass
+from schemas import Segment, Term, Word
 
 
 def _create_sample_wav(out_path: Path, duration_s: float = 3.0) -> Path:
@@ -50,10 +50,17 @@ def _create_sample_wav(out_path: Path, duration_s: float = 3.0) -> Path:
 class FakeASR:
     def __init__(self, segments: list[Segment]) -> None:
         self._segments = segments
-        self.received_prompts: list[str | None] = []
+        self.calls: list[tuple[str | None, str | None, str | None]] = []
 
-    def transcribe(self, wav: Path, initial_prompt: str | None) -> list[Segment]:
-        self.received_prompts.append(initial_prompt)
+    def transcribe(
+        self,
+        wav: Path,
+        initial_prompt: str | None = None,
+        hotwords: str | None = None,
+        *,
+        pipeline: str | None = None,
+    ) -> list[Segment]:
+        self.calls.append((initial_prompt, hotwords, pipeline))
         return list(self._segments)
 
 
@@ -152,23 +159,158 @@ def test_run_pipeline_reports_progress_for_all_five_stages(tmp_path: Path) -> No
 
 
 def test_run_pipeline_passes_asr_prompt_only_when_use_asr_enabled(tmp_path: Path) -> None:
-    """Nối Task 7 vào runner: use_asr bật thì truyền prompt vào run_asr, tắt thì truyền None."""
+    """Nối Task 7 vào runner: use_asr bật thì truyền bias vào run_asr, tắt thì truyền None."""
     src = _create_sample_wav(tmp_path / "prompt.wav", duration_s=2.0)
     terms = [Term(term="Python", variants=["pai thon"]), Term(term="API", variants=["ây pi ai"])]
 
     cfg_on = load_config()
     cfg_on.mode = "web"
     cfg_on.glossary.use_asr = True
+    cfg_on.asr.bias = "initial_prompt"
     fake_on = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Python")])
     run_pipeline(src, tmp_path / "out_on", cfg_on, terms=terms, asr_backend=fake_on)
-    assert fake_on.received_prompts == ["Python, API"]
+    assert fake_on.calls == [("Python, API", None, "standard")]
 
     cfg_off = load_config()
     cfg_off.mode = "web"
     cfg_off.glossary.use_asr = False
     fake_off = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Python")])
     run_pipeline(src, tmp_path / "out_off", cfg_off, terms=terms, asr_backend=fake_off)
-    assert fake_off.received_prompts == [None]
+    assert fake_off.calls == [(None, None, "standard")]
+
+
+def test_run_pipeline_routes_bias_hotwords_and_initial_prompt(tmp_path: Path) -> None:
+    """Định tuyến bias theo asr.bias='hotwords' | 'initial_prompt' và tắt khi use_asr=False."""
+    src = _create_sample_wav(tmp_path / "bias.wav", duration_s=2.0)
+    terms = [
+        Term(term="Python", variants=["pai thon"], source="user"),
+        Term(term="API", variants=["ây pi ai"], source="user"),
+    ]
+
+    cfg_hw = load_config()
+    cfg_hw.mode = "web"
+    assert cfg_hw.asr.bias == "hotwords"
+    fake_hw = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Python")])
+    run_pipeline(src, tmp_path / "out_hw", cfg_hw, terms=terms, asr_backend=fake_hw)
+    assert fake_hw.calls == [(None, "Python, API", "standard")]
+
+    cfg_ip = load_config()
+    cfg_ip.mode = "web"
+    cfg_ip.asr.bias = "initial_prompt"
+    fake_ip = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Python")])
+    run_pipeline(src, tmp_path / "out_ip", cfg_ip, terms=terms, asr_backend=fake_ip)
+    assert fake_ip.calls == [("Python, API", None, "standard")]
+
+    cfg_off = load_config()
+    cfg_off.mode = "web"
+    cfg_off.glossary.use_asr = False
+    fake_off = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Python")])
+    run_pipeline(src, tmp_path / "out_off", cfg_off, terms=terms, asr_backend=fake_off)
+    assert fake_off.calls == [(None, None, "standard")]
+
+
+def test_pipeline_selection_and_no_raw_reuse_across_pipelines(tmp_path: Path) -> None:
+    """raw_pass chạy raw_pipeline='batched', main chạy main_pipeline='standard', cấm tái dùng khác pipeline."""
+    src = _create_sample_wav(tmp_path / "pipelines.wav", duration_s=2.0)
+    raw_segs = [Segment(id=0, start=0.0, end=1.5, text="Giới thiệu.")]
+    terms = [Term(term="Python", variants=["pai thon"], source="user")]
+
+    cfg_cross = load_config()
+    cfg_cross.mode = "web"
+    assert cfg_cross.asr.raw_pipeline == "batched"
+    assert cfg_cross.asr.main_pipeline == "standard"
+
+    fake_raw = FakeASR(raw_segs)
+    raw_out = run_raw_pass(src, tmp_path / "sess_cross", cfg_cross, asr_backend=fake_raw)
+    assert fake_raw.calls == [(None, None, "batched")]
+
+    # Khác pipeline (batched != standard): không tái sử dụng precomputed_raw dù terms=None
+    fake_no_terms = FakeASR(raw_segs)
+    run_pipeline(
+        src,
+        tmp_path / "out_cross_no_terms",
+        cfg_cross,
+        terms=None,
+        asr_backend=fake_no_terms,
+        precomputed_raw=raw_out,
+    )
+    assert fake_no_terms.calls == [(None, None, "standard")]
+
+    # Khác pipeline (batched != standard): không tái sử dụng precomputed_raw dù use_asr=False
+    cfg_cross_no_asr = load_config()
+    cfg_cross_no_asr.mode = "web"
+    cfg_cross_no_asr.glossary.use_asr = False
+    fake_no_asr = FakeASR(raw_segs)
+    run_pipeline(
+        src,
+        tmp_path / "out_cross_no_asr",
+        cfg_cross_no_asr,
+        terms=terms,
+        asr_backend=fake_no_asr,
+        precomputed_raw=raw_out,
+    )
+    assert fake_no_asr.calls == [(None, None, "standard")]
+
+    # Cùng pipeline (standard == standard): tái sử dụng precomputed_raw khi terms=None hoặc use_asr=False
+    cfg_same = load_config()
+    cfg_same.mode = "web"
+    cfg_same.asr.raw_pipeline = "standard"
+    cfg_same.asr.main_pipeline = "standard"
+
+    fake_same_no_terms = FakeASR(raw_segs)
+    res_same = run_pipeline(
+        src,
+        tmp_path / "out_same_no_terms",
+        cfg_same,
+        terms=None,
+        asr_backend=fake_same_no_terms,
+        precomputed_raw=raw_out,
+    )
+    assert res_same.raw == raw_out
+    assert fake_same_no_terms.calls == []
+
+    cfg_same.glossary.use_asr = False
+    fake_same_no_asr = FakeASR(raw_segs)
+    res_same_disabled = run_pipeline(
+        src,
+        tmp_path / "out_same_no_asr",
+        cfg_same,
+        terms=terms,
+        asr_backend=fake_same_no_asr,
+        precomputed_raw=raw_out,
+    )
+    assert res_same_disabled.raw == raw_out
+    assert fake_same_no_asr.calls == []
+
+
+def test_run_raw_pass_forces_word_timestamps_without_mutating_cfg(tmp_path: Path) -> None:
+    """run_raw_pass ép word_timestamps=True trên bản sao để giữ words/probability mà không sửa cfg gốc."""
+    src = _create_sample_wav(tmp_path / "raw_wt.wav", duration_s=2.0)
+    cfg = load_config()
+    cfg.mode = "web"
+    cfg.asr.word_timestamps = False
+
+    fake_asr = FakeASR(
+        [
+            Segment(
+                id=0,
+                start=0.0,
+                end=1.5,
+                text="Python cơ bản",
+                words=[
+                    Word(start=0.0, end=0.5, text="Python", probability=0.42),
+                    Word(start=0.5, end=1.0, text="cơ", probability=0.9),
+                    Word(start=1.0, end=1.5, text="bản", probability=0.95),
+                ],
+            )
+        ]
+    )
+
+    segments = run_raw_pass(src, tmp_path / "sess_wt", cfg, asr_backend=fake_asr)
+    assert cfg.asr.word_timestamps is False
+    assert fake_asr.calls == [(None, None, cfg.asr.raw_pipeline)]
+    assert segments[0].words is not None
+    assert segments[0].words[0].probability == 0.42
 
 
 def test_runner_cli_handles_user_error_without_traceback(tmp_path: Path, capsys) -> None:

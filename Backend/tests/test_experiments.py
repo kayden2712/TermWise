@@ -107,23 +107,30 @@ def _create_sample_wav(out_path: Path, duration_s: float = 2.5, freq: int = 440)
 
 
 class FakeASR:
-    """Fake ASR trả kết quả xác định theo audio stem và initial_prompt."""
+    """Fake ASR trả kết quả xác định theo audio stem và bias (hotwords/initial_prompt)."""
 
     def __init__(self) -> None:
-        self.calls: list[tuple[str, str | None]] = []
+        self.calls: list[tuple[str, str | None, str | None, str | None]] = []
 
-    def transcribe(self, wav: Path, initial_prompt: str | None) -> list[Segment]:
+    def transcribe(
+        self,
+        wav: Path,
+        initial_prompt: str | None = None,
+        hotwords: str | None = None,
+        *,
+        pipeline: str | None = None,
+    ) -> list[Segment]:
         name = wav.name
-        self.calls.append((name, initial_prompt))
-        prompt = initial_prompt or ""
+        self.calls.append((name, initial_prompt, hotwords, pipeline))
+        bias_text = hotwords or initial_prompt or ""
 
         if "cntt" in name:
-            if "Transformer" in prompt:
+            if "Transformer" in bias_text:
                 return [
                     Segment(id=0, start=0.0, end=1.2, text="Hôm nay học Python và Transformer trong học máy"),
                     Segment(id=1, start=1.2, end=2.4, text="Tránh ô vơ phít tinh bằng kiểm thử chéo"),
                 ]
-            if "Python" in prompt:
+            if "Python" in bias_text:
                 return [
                     Segment(id=0, start=0.0, end=1.2, text="Hôm nay học Python và chan pho mơ trong học máy"),
                     Segment(id=1, start=1.2, end=2.4, text="Tránh ô vơ phít tinh bằng kiểm thử chéo"),
@@ -134,7 +141,7 @@ class FakeASR:
             ]
 
         # Bài ngoài CNTT (kinh tế): chưa có gói dựng sẵn
-        if "EBITDA" in prompt:
+        if "EBITDA" in bias_text:
             return [
                 Segment(id=0, start=0.0, end=1.2, text="Phân tích chỉ số EBITDA của doanh nghiệp niêm yết"),
                 Segment(id=1, start=1.2, end=2.4, text="So sánh dòng tiền tự do và biên lợi nhuận"),
@@ -555,7 +562,7 @@ def test_c4_runs_completely_offline_with_socket_blocked(
     c4_cntt = next(it for it in results["items"]["C4"] if it["id"] == "bai_cntt_01")
     assert c4_cntt["glossary_term_count"] > c3_cntt["glossary_term_count"]
     assert c4_cntt["term_wrong"] < c3_cntt["term_wrong"]
-    assert any(p and "Transformer" in p for _, p in fake_asr.calls)
+    assert any(hw and "Transformer" in hw and p is None and pipe == "standard" for _, p, hw, pipe in fake_asr.calls)
 
 
 def test_c5_offline_shares_raw_asr_with_c0_and_zero_gold_leakage(
@@ -652,23 +659,74 @@ def test_c5_offline_shares_raw_asr_with_c0_and_zero_gold_leakage(
         # C5 không nạp gói Wikipedia nên Transformer không nằm trong existing
         assert "Transformer" not in call["existing_terms"]
 
-    # 3. Kiểm tra C0 và C5 dùng chung lượt ASR thô không prompt (chỉ gọi backend 1 lần cho prompt=None mỗi tệp âm thanh)
-    promptless_calls_by_audio: dict[str, int] = {}
-    cntt_domain_prompt_calls = 0
-    for wav_name, prompt in fake_asr.calls:
-        if prompt is None:
-            promptless_calls_by_audio[wav_name] = promptless_calls_by_audio.get(wav_name, 0) + 1
-        elif "cntt" in wav_name and "Python" in prompt and "Transformer" not in prompt:
-            cntt_domain_prompt_calls += 1
+    # 3. Kiểm tra tách cache theo pipeline (C0 dùng standard, C5 raw dùng batched) và C1-C3 dùng chung cache hotwords CNTT
+    c0_calls_by_audio: dict[str, int] = {}
+    c5_raw_calls_by_audio: dict[str, int] = {}
+    cntt_domain_bias_calls = 0
+    for wav_name, prompt, hotwords, pipeline in fake_asr.calls:
+        bias_text = hotwords or prompt or ""
+        if not bias_text:
+            if pipeline == "standard":
+                c0_calls_by_audio[wav_name] = c0_calls_by_audio.get(wav_name, 0) + 1
+            elif pipeline == "batched":
+                c5_raw_calls_by_audio[wav_name] = c5_raw_calls_by_audio.get(wav_name, 0) + 1
+        elif (
+            "cntt" in wav_name
+            and pipeline == "standard"
+            and prompt is None
+            and hotwords is not None
+            and "Python" in hotwords
+            and "Transformer" not in hotwords
+        ):
+            cntt_domain_bias_calls += 1
 
-    assert len(promptless_calls_by_audio) == 2
-    assert all(count == 1 for count in promptless_calls_by_audio.values())
-    # C1, C2, C3 dùng chung prompt lĩnh vực CNTT -> chỉ gọi backend 1 lần
-    assert cntt_domain_prompt_calls == 1
+    assert len(c0_calls_by_audio) == 2
+    assert all(count == 1 for count in c0_calls_by_audio.values())
+    assert len(c5_raw_calls_by_audio) == 2
+    assert all(count == 1 for count in c5_raw_calls_by_audio.values())
+    # C1, C2, C3 dùng chung hotwords lĩnh vực CNTT trên standard -> chỉ gọi backend 1 lần
+    assert cntt_domain_bias_calls == 1
 
     # C5 không nạp nguồn wiki trong glossary_sources
     for item_res in results["items"]["C5"]:
         assert "wiki" not in item_res["glossary_sources"]
+
+
+def test_c0_uses_main_pipeline_not_raw_cache(tmp_path: Path) -> None:
+    """C0 chạy trên main_pipeline='standard' và tuyệt đối không dùng chung cache raw_pipeline='batched' của C5."""
+    from eval.run_experiments import run_experiments
+
+    splits_file, glossaries_dir = _setup_synthetic_workspace(
+        tmp_path,
+        leak_sentinel_ref="",
+        leak_sentinel_gold="Python",
+        leak_sentinel_summary="",
+    )
+
+    fake_asr = FakeASR()
+    fake_llm = FakeLLM()
+    run_experiments(
+        split="test",
+        splits_file=splits_file,
+        configs_dir=CONFIGS_DIR,
+        glossaries_dir=glossaries_dir,
+        out_dir=tmp_path / "out_c0_c5",
+        cache_dir=tmp_path / "cache_c0_c5",
+        asr_backend=fake_asr,
+        llm=fake_llm,
+        config_names=["c5", "c0"],
+    )
+
+    unbiased_calls = [
+        (wav_name, pipeline)
+        for wav_name, prompt, hotwords, pipeline in fake_asr.calls
+        if prompt is None and hotwords is None
+    ]
+    batched_raw_calls = [wav for wav, pipe in unbiased_calls if pipe == "batched"]
+    standard_c0_calls = [wav for wav, pipe in unbiased_calls if pipe == "standard"]
+
+    assert len(batched_raw_calls) == 2
+    assert len(standard_c0_calls) == 2
 
 
 def test_cli_missing_splits_file_reports_vietnamese_error(

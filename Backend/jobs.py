@@ -25,7 +25,8 @@ from errors import UserError
 from export import export_docx, export_txt
 from glossary import (
     apply_rules,
-    build_asr_prompt,
+    build_asr_bias_inputs,
+    can_reuse_raw_pass,
     load_domain_terms,
     merge_terms,
     save_replacements,
@@ -483,8 +484,8 @@ class JobWorker:
             t0 = time.perf_counter()
             duration_s = validate_input(audio_path, web_cfg)
 
-            use_precomputed = precomputed_raw is not None and (
-                not web_cfg.glossary.use_asr or not active_terms
+            use_precomputed = precomputed_raw is not None and can_reuse_raw_pass(
+                web_cfg, active_terms
             )
 
             if use_precomputed:
@@ -504,17 +505,14 @@ class JobWorker:
                         return
                     self._update_status(session, stage="ASR", progress=0.35)
                     t1 = time.perf_counter()
-                    initial_prompt: str | None = None
-                    if web_cfg.glossary.use_asr and active_terms:
-                        built_prompt = build_asr_prompt(
-                            active_terms, max_chars=web_cfg.asr.prompt_max_chars
-                        )
-                        initial_prompt = built_prompt or None
+                    initial_prompt, hotwords = build_asr_bias_inputs(active_terms, web_cfg)
 
                     raw = run_asr(
                         wav_path,
                         web_cfg,
                         initial_prompt=initial_prompt,
+                        hotwords=hotwords,
+                        pipeline=web_cfg.asr.main_pipeline,
                         backend=self.asr_backend,
                     )
                     rtf["asr"] = _calc_rtf(time.perf_counter() - t1, duration_s)
