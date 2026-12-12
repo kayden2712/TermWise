@@ -317,3 +317,257 @@ def test_faster_whisper_uses_cuda_then_falls_back_to_cpu_on_load_error(
     backend._load_model()
 
     assert recorded == [("small", "cuda", "default"), ("small", "cpu", "int8")]
+
+
+class FakeHotwordsASR:
+    """Backend ASR giả hỗ trợ hotwords và pipeline cho test Task 3."""
+
+    def __init__(self, responses: list[list[Segment]]) -> None:
+        self._responses = list(responses)
+        self.calls: list[tuple[Path, str | None, str | None, str | None]] = []
+
+    def transcribe(
+        self,
+        wav: Path,
+        initial_prompt: str | None = None,
+        hotwords: str | None = None,
+        *,
+        pipeline: str | None = None,
+    ) -> list[Segment]:
+        idx = len(self.calls)
+        self.calls.append((wav, initial_prompt, hotwords, pipeline))
+        if idx < len(self._responses):
+            return self._responses[idx]
+        return self._responses[-1] if self._responses else []
+
+
+def test_hotwords_passed_and_word_probability_kept_both_pipelines(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Dùng chung 1 WhisperModel cho cả standard và batched; truyền hotwords, giữ Word.probability, không truyền prefix."""
+    import types
+    import asr as asr_mod
+
+    wav = _write_silent_wav(tmp_path / "sample.wav", duration_s=1.0)
+    init_count = 0
+    standard_calls: list[dict[str, object]] = []
+    batched_calls: list[dict[str, object]] = []
+
+    def _make_fake_segments() -> list[object]:
+        w1 = types.SimpleNamespace(start=0.0, end=0.4, word="Python", probability=0.92)
+        w2 = types.SimpleNamespace(start=0.5, end=0.9, word="API", probability=0.35)
+        seg = types.SimpleNamespace(start=0.0, end=0.9, text="Python API", words=[w1, w2])
+        return [seg]
+
+    class FakeWhisperModel:
+        def __init__(self, model_name: str, *, device: str, compute_type: str) -> None:
+            nonlocal init_count
+            init_count += 1
+
+        def transcribe(self, audio: str, **kwargs: object) -> tuple[list[object], object]:
+            standard_calls.append({"audio": audio, **kwargs})
+            return _make_fake_segments(), types.SimpleNamespace()
+
+    class FakeBatchedInferencePipeline:
+        def __init__(self, *, model: object) -> None:
+            self.model = model
+
+        def transcribe(self, audio: str, **kwargs: object) -> tuple[list[object], object]:
+            batched_calls.append({"audio": audio, **kwargs})
+            return _make_fake_segments(), types.SimpleNamespace()
+
+    fake_fw = types.ModuleType("faster_whisper")
+    fake_fw.WhisperModel = FakeWhisperModel  # type: ignore[attr-defined]
+    fake_fw.BatchedInferencePipeline = FakeBatchedInferencePipeline  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    monkeypatch.setattr(asr_mod, "_is_cuda_runtime_available", lambda: False)
+
+    backend = FasterWhisperBackend(model_name="small", word_timestamps=True, vad_filter=True, batch_size=8)
+    out_std = backend.transcribe(wav, hotwords="Python, API", pipeline="standard")
+    out_bat = backend.transcribe(wav, hotwords="Python, API", pipeline="batched")
+
+    assert init_count == 1
+    assert len(standard_calls) == 1
+    assert len(batched_calls) == 1
+
+    assert standard_calls[0].get("hotwords") == "Python, API"
+    assert standard_calls[0].get("word_timestamps") is True
+    assert standard_calls[0].get("prefix") is None
+
+    assert batched_calls[0].get("hotwords") == "Python, API"
+    assert batched_calls[0].get("word_timestamps") is True
+    assert batched_calls[0].get("prefix") is None
+    assert batched_calls[0].get("without_timestamps") is False
+    assert batched_calls[0].get("vad_filter") is True
+    assert batched_calls[0].get("batch_size") == 8
+
+    for out in (out_std, out_bat):
+        assert len(out) == 1
+        assert out[0].words is not None
+        assert out[0].words[0].probability == pytest.approx(0.92)
+        assert out[0].words[1].probability == pytest.approx(0.35)
+
+
+def test_word_probability_clamped_and_preserved_across_merge_and_cache(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Probability ngoài [0, 1] được kẹp, NaN thành None, và bảo toàn qua merge_chunks + disk cache."""
+    import types
+    import asr as asr_mod
+
+    wav = _write_silent_wav(tmp_path / "clamp.wav", duration_s=1.0)
+
+    class FakeWhisperModel:
+        def __init__(self, model_name: str, *, device: str, compute_type: str) -> None:
+            pass
+
+        def transcribe(self, audio: str, **kwargs: object) -> tuple[list[object], object]:
+            w1 = types.SimpleNamespace(start=0.0, end=0.3, word="High", probability=1.0002)
+            w2 = types.SimpleNamespace(start=0.3, end=0.6, word="Low", probability=-0.0005)
+            w3 = types.SimpleNamespace(start=0.6, end=0.9, word="NanWord", probability=float("nan"))
+            seg = types.SimpleNamespace(start=0.0, end=0.9, text="High Low NanWord", words=[w1, w2, w3])
+            return [seg], types.SimpleNamespace()
+
+    fake_fw = types.ModuleType("faster_whisper")
+    fake_fw.WhisperModel = FakeWhisperModel  # type: ignore[attr-defined]
+    fake_fw.BatchedInferencePipeline = object  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    monkeypatch.setattr(asr_mod, "_is_cuda_runtime_available", lambda: False)
+
+    backend = FasterWhisperBackend(model_name="small", word_timestamps=True)
+    raw_segs = backend.transcribe(wav)
+    assert raw_segs[0].words is not None
+    assert raw_segs[0].words[0].probability == 1.0
+    assert raw_segs[0].words[1].probability == 0.0
+    assert raw_segs[0].words[2].probability is None
+
+    merged = merge_chunks([(0.0, raw_segs)])
+    assert merged[0].words is not None
+    assert merged[0].words[0].probability == 1.0
+    assert merged[0].words[1].probability == 0.0
+    assert merged[0].words[2].probability is None
+
+    cfg = load_config()
+    cfg.mode = "experiment"
+    cache_dir = tmp_path / "cache"
+    first = run_asr(wav, cfg, hotwords="High", backend=backend, cache_dir=cache_dir)
+    second = run_asr(wav, cfg, hotwords="High", backend=FakeHotwordsASR([]), cache_dir=cache_dir)
+    assert first == second
+    assert second[0].words is not None
+    assert second[0].words[0].probability == 1.0
+    assert second[0].words[1].probability == 0.0
+    assert second[0].words[2].probability is None
+
+
+def test_deserialize_legacy_cache_without_probability(tmp_path: Path) -> None:
+    """Cache cũ không có khóa 'probability' trong words vẫn giải tuần tự thành probability=None."""
+    import json
+    from asr import _deserialize_segments
+
+    legacy_file = tmp_path / "legacy_cache.json"
+    legacy_payload = {
+        "backend": "faster-whisper",
+        "model": "small",
+        "word_timestamps": True,
+        "segments": [
+            {
+                "id": 0,
+                "start": 0.0,
+                "end": 1.0,
+                "text": "Python",
+                "words": [{"start": 0.0, "end": 0.5, "text": "Python"}],
+            }
+        ],
+    }
+    legacy_file.write_text(json.dumps(legacy_payload), encoding="utf-8")
+    loaded = json.loads(legacy_file.read_text(encoding="utf-8"))
+    segs = _deserialize_segments(loaded["segments"])
+
+    assert segs is not None
+    assert len(segs) == 1
+    assert segs[0].words == [Word(start=0.0, end=0.5, text="Python", probability=None)]
+
+
+def test_cache_key_hotwords_and_pipeline(tmp_path: Path) -> None:
+    """Đổi hotwords, pipeline hoặc batch_size (khi batched) đều gây cache miss; lặp lại giống hệt thì cache hit."""
+    wav = _write_silent_wav(tmp_path / "cache_key.wav", duration_s=1.0)
+    cfg = load_config()
+    cfg.mode = "experiment"
+    cfg.asr.batch_size = 8
+    cache_dir = tmp_path / "cache"
+
+    fake = FakeHotwordsASR(
+        [
+            [Segment(id=0, start=0.0, end=1.0, text="Run 1")],
+            [Segment(id=0, start=0.0, end=1.0, text="Run 2")],
+            [Segment(id=0, start=0.0, end=1.0, text="Run 3")],
+            [Segment(id=0, start=0.0, end=1.0, text="Run 4")],
+        ]
+    )
+
+    # 1) standard + hotwords="Python"
+    r1 = run_asr(wav, cfg, hotwords="Python", pipeline="standard", backend=fake, cache_dir=cache_dir)
+    # Lặp lại giống hệt -> cache hit
+    r1_hit = run_asr(wav, cfg, hotwords="Python", pipeline="standard", backend=fake, cache_dir=cache_dir)
+    assert len(fake.calls) == 1
+    assert r1 == r1_hit
+
+    # 2) Đổi hotwords -> cache miss
+    r2 = run_asr(wav, cfg, hotwords="Python, API", pipeline="standard", backend=fake, cache_dir=cache_dir)
+    assert len(fake.calls) == 2
+    assert r2[0].text == "Run 2"
+
+    # 3) Đổi pipeline sang batched -> cache miss
+    r3 = run_asr(wav, cfg, hotwords="Python, API", pipeline="batched", backend=fake, cache_dir=cache_dir)
+    assert len(fake.calls) == 3
+    assert r3[0].text == "Run 3"
+
+    # Lặp lại batched giống hệt -> cache hit
+    r3_hit = run_asr(wav, cfg, hotwords="Python, API", pipeline="batched", backend=fake, cache_dir=cache_dir)
+    assert len(fake.calls) == 3
+    assert r3 == r3_hit
+
+    # 4) Đổi batch_size trên batched -> cache miss
+    cfg.asr.batch_size = 4
+    r4 = run_asr(wav, cfg, hotwords="Python, API", pipeline="batched", backend=fake, cache_dir=cache_dir)
+    assert len(fake.calls) == 4
+    assert r4[0].text == "Run 4"
+
+
+def test_hotwords_token_log_no_leak(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """NFR-08: log chỉ ghi số lượng token hotwords (số nguyên), tuyệt đối không ghi nội dung hotwords."""
+    import logging
+    import types
+    import asr as asr_mod
+
+    wav = _write_silent_wav(tmp_path / "log.wav", duration_s=1.0)
+
+    class FakeTokenizer:
+        def encode(self, text: str) -> object:
+            return types.SimpleNamespace(ids=[1, 2, 3, 4])
+
+    class FakeWhisperModel:
+        def __init__(self, model_name: str, *, device: str, compute_type: str) -> None:
+            self.hf_tokenizer = FakeTokenizer()
+
+        def transcribe(self, audio: str, **kwargs: object) -> tuple[list[object], object]:
+            return [], types.SimpleNamespace()
+
+    fake_fw = types.ModuleType("faster_whisper")
+    fake_fw.WhisperModel = FakeWhisperModel  # type: ignore[attr-defined]
+    fake_fw.BatchedInferencePipeline = object  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    monkeypatch.setattr(asr_mod, "_is_cuda_runtime_available", lambda: False)
+
+    backend = FasterWhisperBackend(model_name="small")
+    with caplog.at_level(logging.INFO):
+        backend.transcribe(wav, hotwords="SECRET_TERM_XYZ")
+
+    assert "4" in caplog.text
+    assert "SECRET_TERM_XYZ" not in caplog.text

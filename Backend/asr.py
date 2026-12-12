@@ -11,7 +11,11 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import importlib.metadata
+import inspect
 import json
+import logging
+import math
 import re
 import sys
 import tempfile
@@ -29,10 +33,61 @@ DEFAULT_RESULTS_CACHE_DIR = Path(__file__).resolve().parent / "results" / "asr_c
 _NON_WORD_RE = re.compile(r"[^\w\s]+", re.UNICODE)
 _OVERLAP_TIME_TOLERANCE_S = 2.0
 _OVERLAP_TEXT_SIMILARITY = 0.78
+_VALID_PIPELINES = {"standard", "batched"}
+_LOGGER = logging.getLogger(__name__)
 
 
 class ASRBackend(Protocol):
-    def transcribe(self, wav: Path, initial_prompt: str | None) -> list[Segment]: ...
+    def transcribe(
+        self,
+        wav: Path,
+        initial_prompt: str | None = None,
+        hotwords: str | None = None,
+        *,
+        pipeline: str | None = None,
+    ) -> list[Segment]: ...
+
+
+def _invoke_backend_transcribe(
+    backend: ASRBackend,
+    wav: Path,
+    initial_prompt: str | None,
+    hotwords: str | None,
+    pipeline: str | None,
+) -> list[Segment]:
+    """Gọi backend.transcribe tương thích cả stub 2 tham số cũ lẫn chữ ký có hotwords/pipeline."""
+    try:
+        params = inspect.signature(backend.transcribe).parameters
+        accepts_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+    except (TypeError, ValueError):
+        return backend.transcribe(wav, initial_prompt)
+
+    kwargs: dict[str, Any] = {}
+    if accepts_var_kw or "hotwords" in params:
+        kwargs["hotwords"] = hotwords
+    if accepts_var_kw or "pipeline" in params:
+        kwargs["pipeline"] = pipeline
+    return backend.transcribe(wav, initial_prompt, **kwargs)
+
+
+def _clamp_probability(raw_prob: Any) -> float | None:
+    """Chuẩn hóa xác suất mức từ về [0.0, 1.0]; trả None nếu thiếu hoặc không hữu hạn."""
+    if raw_prob is None or isinstance(raw_prob, bool):
+        return None
+    try:
+        val = float(raw_prob)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(val):
+        return None
+    return max(0.0, min(1.0, val))
+
+
+def _get_faster_whisper_version() -> str:
+    try:
+        return importlib.metadata.version("faster-whisper")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
 
 
 def _nfc(text: str) -> str:
@@ -75,7 +130,7 @@ def _is_cuda_runtime_available() -> bool:
 
 
 class FasterWhisperBackend:
-    """Backend ASR dùng faster-whisper (CTranslate2) với vad_filter bật sẵn (FR-16, FR-19)."""
+    """Backend ASR dùng faster-whisper (CTranslate2) hỗ trợ pipeline standard và batched dùng chung model (FR-16, FR-19)."""
 
     def __init__(
         self,
@@ -83,12 +138,28 @@ class FasterWhisperBackend:
         word_timestamps: bool = True,
         vad_filter: bool = True,
         language: str = "vi",
+        batch_size: int = 8,
+        default_pipeline: str = "standard",
     ) -> None:
+        if default_pipeline not in _VALID_PIPELINES:
+            raise UserError(
+                message_vi=f"Pipeline ASR '{default_pipeline}' không hợp lệ.",
+                hint_vi="Chọn 'standard' hoặc 'batched' cho default_pipeline.",
+            )
+        if batch_size <= 0:
+            raise UserError(
+                message_vi="Tham số batch_size phải lớn hơn 0.",
+                hint_vi="Đặt batch_size là số nguyên dương (mặc định 8).",
+            )
         self.model_name = model_name
         self.word_timestamps = word_timestamps
         self.vad_filter = vad_filter
         self.language = language
+        self.batch_size = batch_size
+        self.default_pipeline = default_pipeline
         self._model: Any = None
+        self._batched_model: Any = None
+        self._device: str = "cpu"
 
     def _load_model(self) -> Any:
         if self._model is not None:
@@ -104,12 +175,14 @@ class FasterWhisperBackend:
         if _is_cuda_runtime_available():
             try:
                 self._model = WhisperModel(self.model_name, device="cuda", compute_type="default")
+                self._device = "cuda"
                 return self._model
             except Exception:
                 pass
 
         try:
             self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
+            self._device = "cpu"
         except Exception:
             raise UserError(
                 message_vi=f"Không thể nạp mô hình ASR '{self.model_name}'.",
@@ -117,16 +190,80 @@ class FasterWhisperBackend:
             ) from None
         return self._model
 
-    def transcribe(self, wav: Path, initial_prompt: str | None) -> list[Segment]:
+    def _load_batched_model(self) -> Any:
+        if self._batched_model is not None:
+            return self._batched_model
+        model = self._load_model()
+        try:
+            from faster_whisper import BatchedInferencePipeline  # type: ignore[import-not-found]
+        except ImportError:
+            raise UserError(
+                message_vi="Không thể khởi tạo BatchedInferencePipeline từ 'faster-whisper'.",
+                hint_vi="Kiểm tra lại phiên bản faster-whisper==1.2.1 trong môi trường ảo.",
+            ) from None
+        self._batched_model = BatchedInferencePipeline(model=model)
+        return self._batched_model
+
+    def _log_hotwords_token_count(self, model: Any, hotwords: str | None, pipeline: str) -> None:
+        if not hotwords or not hotwords.strip():
+            return
+        tokenizer = getattr(model, "hf_tokenizer", None)
+        if tokenizer is None:
+            return
+        try:
+            encoded = tokenizer.encode(" " + hotwords.strip())
+            ids = getattr(encoded, "ids", encoded)
+            token_count = len(ids)
+            _LOGGER.info("ASR hotwords token_count=%d pipeline=%s", token_count, pipeline)
+        except Exception:
+            _LOGGER.info("ASR hotwords tokenizer_unavailable pipeline=%s", pipeline)
+
+    def transcribe(
+        self,
+        wav: Path,
+        initial_prompt: str | None = None,
+        hotwords: str | None = None,
+        *,
+        pipeline: str | None = None,
+    ) -> list[Segment]:
+        active_pipeline = pipeline if pipeline is not None else self.default_pipeline
+        if active_pipeline not in _VALID_PIPELINES:
+            raise UserError(
+                message_vi=f"Pipeline ASR '{active_pipeline}' không hợp lệ.",
+                hint_vi="Chỉ chấp nhận 'standard' hoặc 'batched'.",
+            )
+
         model = self._load_model()
         prompt = _nfc(initial_prompt) if initial_prompt else None
-        raw_segments, _ = model.transcribe(
-            str(Path(wav)),
-            language=self.language,
-            initial_prompt=prompt,
-            vad_filter=self.vad_filter,
-            word_timestamps=self.word_timestamps,
-        )
+        hw = _nfc(hotwords) if hotwords else None
+        self._log_hotwords_token_count(model, hw, active_pipeline)
+
+        if active_pipeline == "batched":
+            if self._device == "cpu" and self.batch_size > 1:
+                _LOGGER.info(
+                    "Đang chạy ASR pipeline=batched trên CPU với batch_size=%d.",
+                    self.batch_size,
+                )
+            batched_model = self._load_batched_model()
+            raw_segments, _ = batched_model.transcribe(
+                str(Path(wav)),
+                language=self.language,
+                initial_prompt=prompt,
+                hotwords=hw,
+                vad_filter=True,
+                without_timestamps=False,
+                word_timestamps=self.word_timestamps,
+                batch_size=self.batch_size,
+            )
+        else:
+            raw_segments, _ = model.transcribe(
+                str(Path(wav)),
+                language=self.language,
+                initial_prompt=prompt,
+                hotwords=hw,
+                vad_filter=self.vad_filter,
+                word_timestamps=self.word_timestamps,
+            )
 
         segments: list[Segment] = []
         for item in raw_segments:
@@ -148,7 +285,8 @@ class FasterWhisperBackend:
                         continue
                     w_start = max(0.0, float(getattr(rw, "start", start)))
                     w_end = max(w_start, float(getattr(rw, "end", w_start)))
-                    parsed_words.append(Word(start=w_start, end=w_end, text=w_text))
+                    w_prob = _clamp_probability(getattr(rw, "probability", None))
+                    parsed_words.append(Word(start=w_start, end=w_end, text=w_text, probability=w_prob))
                 words = parsed_words or None
 
             segments.append(
@@ -172,6 +310,8 @@ class PhoWhisperBackend(FasterWhisperBackend):
         word_timestamps: bool = True,
         vad_filter: bool = True,
         language: str = "vi",
+        batch_size: int = 8,
+        default_pipeline: str = "standard",
     ) -> None:
         resolved = model_name if model_name else "vinai/PhoWhisper-small"
         super().__init__(
@@ -179,6 +319,8 @@ class PhoWhisperBackend(FasterWhisperBackend):
             word_timestamps=word_timestamps,
             vad_filter=vad_filter,
             language=language,
+            batch_size=batch_size,
+            default_pipeline=default_pipeline,
         )
 
 
@@ -190,12 +332,16 @@ def get_backend(cfg: Config) -> ASRBackend:
             model_name=cfg.asr.model,
             word_timestamps=cfg.asr.word_timestamps,
             vad_filter=True,
+            batch_size=cfg.asr.batch_size,
+            default_pipeline=cfg.asr.main_pipeline,
         )
     if name in {"phowhisper", "pho-whisper"}:
         return PhoWhisperBackend(
             model_name=cfg.asr.model,
             word_timestamps=cfg.asr.word_timestamps,
             vad_filter=True,
+            batch_size=cfg.asr.batch_size,
+            default_pipeline=cfg.asr.main_pipeline,
         )
     raise UserError(
         message_vi=f"Mô hình/backend ASR '{cfg.asr.backend}' không được hỗ trợ.",
@@ -211,6 +357,7 @@ def _shift_segment(seg: Segment, offset_s: float) -> Segment:
                 start=round(max(0.0, w.start + offset_s), 4),
                 end=round(max(w.start + offset_s, w.end + offset_s), 4),
                 text=_nfc(w.text).strip(),
+                probability=w.probability,
             )
             for w in seg.words
             if w.text.strip()
@@ -298,7 +445,9 @@ def merge_chunks(chunks: list[tuple[float, list[Segment]]]) -> list[Segment]:
             for w in words:
                 w_start = max(start, w.start)
                 w_end = max(w_start, w.end)
-                fixed_words.append(Word(start=w_start, end=w_end, text=w.text))
+                fixed_words.append(
+                    Word(start=w_start, end=w_end, text=w.text, probability=w.probability)
+                )
             words = fixed_words
 
         final.append(Segment(id=idx, start=start, end=end, text=seg.text, words=words))
@@ -318,15 +467,26 @@ def _hash_file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _build_cache_key(wav: Path, cfg: Config, initial_prompt: str | None) -> str:
+def _build_cache_key(
+    wav: Path,
+    cfg: Config,
+    initial_prompt: str | None,
+    hotwords: str | None = None,
+    pipeline: str | None = None,
+) -> str:
+    active_pipeline = pipeline if pipeline is not None else cfg.asr.main_pipeline
     payload = {
         "audio_sha256": _hash_file_sha256(wav),
         "backend": cfg.asr.backend,
         "model": cfg.asr.model,
+        "pipeline": active_pipeline,
+        "batch_size": cfg.asr.batch_size if active_pipeline == "batched" else None,
         "initial_prompt": _nfc(initial_prompt) if initial_prompt else "",
+        "hotwords": _nfc(hotwords) if hotwords else "",
         "word_timestamps": cfg.asr.word_timestamps,
         "chunk_duration_s": cfg.asr.chunk_duration_s,
         "chunk_overlap_s": cfg.asr.chunk_overlap_s,
+        "faster_whisper_version": _get_faster_whisper_version(),
         "seed": cfg.seed,
     }
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
@@ -345,7 +505,13 @@ def _serialize_segments(segments: list[Segment]) -> list[dict[str, Any]]:
         }
         if seg.words is not None:
             entry["words"] = [
-                {"start": w.start, "end": w.end, "text": w.text} for w in seg.words
+                {
+                    "start": w.start,
+                    "end": w.end,
+                    "text": w.text,
+                    "probability": w.probability,
+                }
+                for w in seg.words
             ]
         data.append(entry)
     return data
@@ -358,11 +524,26 @@ def _deserialize_segments(items: Any) -> list[Segment] | None:
     try:
         for item in items:
             raw_words = item.get("words")
-            words = (
-                [Word(start=float(w["start"]), end=float(w["end"]), text=_nfc(str(w["text"]))) for w in raw_words]
-                if isinstance(raw_words, list)
-                else None
-            )
+            words: list[Word] | None = None
+            if isinstance(raw_words, list):
+                parsed_words: list[Word] = []
+                for w in raw_words:
+                    raw_prob = w.get("probability")
+                    if raw_prob is None:
+                        prob = None
+                    elif isinstance(raw_prob, bool):
+                        raise ValueError("Invalid boolean word probability")
+                    else:
+                        prob = float(raw_prob)
+                    parsed_words.append(
+                        Word(
+                            start=float(w["start"]),
+                            end=float(w["end"]),
+                            text=_nfc(str(w["text"])),
+                            probability=prob,
+                        )
+                    )
+                words = parsed_words
             segments.append(
                 Segment(
                     id=int(item["id"]),
@@ -393,13 +574,15 @@ def _transcribe_with_chunking(
     cfg: Config,
     backend: ASRBackend,
     initial_prompt: str | None,
+    hotwords: str | None = None,
+    pipeline: str | None = None,
 ) -> list[Segment]:
     duration_s = _read_wav_duration(wav)
     chunk_dur = cfg.asr.chunk_duration_s
     overlap = min(cfg.asr.chunk_overlap_s, max(0, chunk_dur - 1))
 
     if duration_s is None or chunk_dur <= 0 or duration_s <= chunk_dur:
-        raw = backend.transcribe(wav, initial_prompt)
+        raw = _invoke_backend_transcribe(backend, wav, initial_prompt, hotwords, pipeline)
         return merge_chunks([(0.0, raw)])
 
     step_s = max(1.0, float(chunk_dur - overlap))
@@ -431,7 +614,9 @@ def _transcribe_with_chunking(
                     out_wf.setnframes(end_frame - start_frame)
                     out_wf.writeframes(frames_bytes)
 
-                segs = backend.transcribe(chunk_wav, initial_prompt)
+                segs = _invoke_backend_transcribe(
+                    backend, chunk_wav, initial_prompt, hotwords, pipeline
+                )
                 chunks_out.append((offset_s, segs))
 
                 if end_frame >= total_frames:
@@ -446,7 +631,9 @@ def run_asr(
     wav: Path,
     cfg: Config,
     initial_prompt: str | None = None,
+    hotwords: str | None = None,
     *,
+    pipeline: str | None = None,
     backend: ASRBackend | None = None,
     cache_dir: Path | None = None,
 ) -> list[Segment]:
@@ -458,13 +645,21 @@ def run_asr(
             hint_vi="Chạy bước tiền xử lý (prepare_audio) trước khi gọi run_asr.",
         )
 
+    active_pipeline = pipeline if pipeline is not None else cfg.asr.main_pipeline
+    if active_pipeline not in _VALID_PIPELINES:
+        raise UserError(
+            message_vi=f"Pipeline ASR '{active_pipeline}' không hợp lệ.",
+            hint_vi="Chỉ chấp nhận 'standard' hoặc 'batched'.",
+        )
+
     prompt = _nfc(initial_prompt) if initial_prompt else None
+    hw = _nfc(hotwords) if hotwords else None
     use_cache = cfg.mode == "experiment"
     cache_file: Path | None = None
 
     if use_cache:
         cache_root = Path(cache_dir) if cache_dir is not None else DEFAULT_RESULTS_CACHE_DIR
-        cache_key = _build_cache_key(wav_path, cfg, prompt)
+        cache_key = _build_cache_key(wav_path, cfg, prompt, hw, active_pipeline)
         cache_file = cache_root / f"asr_{cache_key[:24]}.json"
         if cache_file.exists():
             try:
@@ -476,7 +671,7 @@ def run_asr(
                 pass
 
     asr_backend = backend if backend is not None else get_backend(cfg)
-    segments = _transcribe_with_chunking(wav_path, cfg, asr_backend, prompt)
+    segments = _transcribe_with_chunking(wav_path, cfg, asr_backend, prompt, hw, active_pipeline)
 
     if not cfg.asr.word_timestamps:
         segments = [
@@ -489,7 +684,11 @@ def run_asr(
         payload = {
             "backend": cfg.asr.backend,
             "model": cfg.asr.model,
+            "pipeline": active_pipeline,
+            "batch_size": cfg.asr.batch_size if active_pipeline == "batched" else None,
+            "hotwords": hw,
             "word_timestamps": cfg.asr.word_timestamps,
+            "faster_whisper_version": _get_faster_whisper_version(),
             "segments": _serialize_segments(segments),
         }
         tmp_cache = cache_file.with_suffix(".json.tmp")
