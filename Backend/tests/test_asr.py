@@ -267,3 +267,53 @@ def test_get_backend_switches_by_config() -> None:
         get_backend(cfg)
     assert exc_info.value.message_vi
     assert exc_info.value.hint_vi
+
+
+def test_faster_whisper_falls_back_to_cpu_when_cuda_runtime_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Khi có driver GPU nhưng thiếu cuBLAS/cuDNN, tự chọn CPU int8 thay vì để CTranslate2 crash."""
+    import types
+    import asr as asr_mod
+
+    recorded: list[tuple[str, str, str]] = []
+
+    class FakeWhisperModel:
+        def __init__(self, model_name: str, *, device: str, compute_type: str) -> None:
+            recorded.append((model_name, device, compute_type))
+
+    fake_fw = types.ModuleType("faster_whisper")
+    fake_fw.WhisperModel = FakeWhisperModel  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    monkeypatch.setattr(asr_mod, "_is_cuda_runtime_available", lambda: False)
+
+    backend = FasterWhisperBackend(model_name="small")
+    backend._load_model()
+
+    assert recorded == [("small", "cpu", "int8")]
+
+
+def test_faster_whisper_uses_cuda_then_falls_back_to_cpu_on_load_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Khi CUDA runtime khả dụng thì ưu tiên CUDA; nếu khởi tạo CUDA vẫn lỗi thì fallback về CPU."""
+    import types
+    import asr as asr_mod
+
+    recorded: list[tuple[str, str, str]] = []
+
+    class FlakyCudaWhisperModel:
+        def __init__(self, model_name: str, *, device: str, compute_type: str) -> None:
+            recorded.append((model_name, device, compute_type))
+            if device == "cuda":
+                raise RuntimeError("CUDA init failed")
+
+    fake_fw = types.ModuleType("faster_whisper")
+    fake_fw.WhisperModel = FlakyCudaWhisperModel  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    monkeypatch.setattr(asr_mod, "_is_cuda_runtime_available", lambda: True)
+
+    backend = FasterWhisperBackend(model_name="small")
+    backend._load_model()
+
+    assert recorded == [("small", "cuda", "default"), ("small", "cpu", "int8")]

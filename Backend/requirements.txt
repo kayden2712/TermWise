@@ -22,5 +22,5 @@ uvicorn==0.56.0
 python-multipart==0.0.34
 httpx==0.29.0
 
-# Các thư viện tùy chọn chạy ASR thật (không bắt buộc trong test offline):
-# faster-whisper
+# Phụ thuộc ASR (Task 3)
+faster-whisper==1.2.1

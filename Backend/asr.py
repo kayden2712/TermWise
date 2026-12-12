@@ -9,9 +9,11 @@
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import re
+import sys
 import tempfile
 import unicodedata
 import wave
@@ -42,6 +44,36 @@ def _norm_for_dedup(text: str) -> str:
     return " ".join(cleaned.split())
 
 
+def _can_load_any_library(candidates: tuple[str, ...]) -> bool:
+    for lib_name in candidates:
+        try:
+            ctypes.CDLL(lib_name)
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def _is_cuda_runtime_available() -> bool:
+    """Kiểm tra CUDA + cuBLAS + cuDNN thật sự nạp được trước khi chọn GPU (tránh crash CTranslate2)."""
+    try:
+        import ctranslate2  # type: ignore[import-not-found]
+
+        if ctranslate2.get_cuda_device_count() <= 0:
+            return False
+    except Exception:
+        return False
+
+    if sys.platform == "win32":
+        cublas_libs = ("cublas64_12.dll",)
+        cudnn_libs = ("cudnn_ops64_9.dll", "cudnn_ops_infer64_8.dll")
+    else:
+        cublas_libs = ("libcublas.so.12",)
+        cudnn_libs = ("libcudnn_ops.so.9", "libcudnn_ops_infer.so.8")
+
+    return _can_load_any_library(cublas_libs) and _can_load_any_library(cudnn_libs)
+
+
 class FasterWhisperBackend:
     """Backend ASR dùng faster-whisper (CTranslate2) với vad_filter bật sẵn (FR-16, FR-19)."""
 
@@ -69,8 +101,15 @@ class FasterWhisperBackend:
                 hint_vi="Cài đặt faster-whisper trong môi trường ảo (pip install faster-whisper) rồi thử lại.",
             ) from None
 
+        if _is_cuda_runtime_available():
+            try:
+                self._model = WhisperModel(self.model_name, device="cuda", compute_type="default")
+                return self._model
+            except Exception:
+                pass
+
         try:
-            self._model = WhisperModel(self.model_name, device="auto", compute_type="default")
+            self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
         except Exception:
             raise UserError(
                 message_vi=f"Không thể nạp mô hình ASR '{self.model_name}'.",
