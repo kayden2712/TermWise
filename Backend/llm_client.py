@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
+import threading
 import time
 import unicodedata
 from pathlib import Path
@@ -25,6 +27,13 @@ _MAX_ATTEMPTS = 4
 _BACKOFF_BASE_S = 2.0
 _BACKOFF_MAX_S = 30.0
 _sleep = time.sleep
+_rate_lock = threading.Lock()
+_last_request_ts: float = float("-inf")
+
+
+def _monotonic() -> float:
+    """Trả về đồng hồ monotonic dùng để đặt slot giãn nhịp request."""
+    return time.monotonic()
 
 
 def _retry_delay(resp: requests.Response | None, attempt: int) -> float:
@@ -74,10 +83,31 @@ class OpenAICompatibleLLM:
         model: str = "gpt-4o-mini",
         timeout_s: float = 60.0,
         temperature: float = 0.0,
+        request_interval_s: float = 1.0,
     ) -> None:
+        if (
+            isinstance(request_interval_s, bool)
+            or not isinstance(request_interval_s, (int, float))
+            or not math.isfinite(request_interval_s)
+            or request_interval_s < 0.0
+        ):
+            raise ValueError(
+                f"request_interval_s phải là số hữu hạn >= 0.0 (nhận {request_interval_s!r})."
+            )
         self.model = model
         self.timeout_s = timeout_s
         self.temperature = temperature
+        self.request_interval_s = float(request_interval_s)
+
+    def _wait_for_rate_slot(self) -> None:
+        """Đặt trước slot thời gian dưới lock rồi chỉ sleep ngoài lock trước mỗi lần gọi HTTP."""
+        global _last_request_ts
+        with _rate_lock:
+            slot = max(_monotonic(), _last_request_ts + self.request_interval_s)
+            _last_request_ts = slot
+        delay = slot - _monotonic()
+        if delay > 0:
+            _sleep(delay)
 
     def complete(self, system: str, prompt: str) -> str:
         api_key = os.environ.get("LLM_API_KEY", "").strip()
@@ -106,6 +136,7 @@ class OpenAICompatibleLLM:
         resp: requests.Response | None = None
         for attempt in range(_MAX_ATTEMPTS):
             last = attempt == _MAX_ATTEMPTS - 1
+            self._wait_for_rate_slot()
             try:
                 resp = requests.post(
                     endpoint,

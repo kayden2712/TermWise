@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import unicodedata
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -15,11 +17,22 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+import llm_client
 from config import load_config
 from errors import UserError
 from llm_client import CachedLLM, OpenAICompatibleLLM
 from llm_postprocess import run_flow1, select_terms, validate_batch
 from schemas import Segment, Term, Word
+
+
+@pytest.fixture(autouse=True)
+def _reset_llm_rate_limiter() -> Iterator[None]:
+    """Đặt lại trạng thái giãn nhịp toàn cục giữa các test để không rò rỉ slot."""
+    if hasattr(llm_client, "_last_request_ts"):
+        llm_client._last_request_ts = float("-inf")
+    yield
+    if hasattr(llm_client, "_last_request_ts"):
+        llm_client._last_request_ts = float("-inf")
 
 
 class FakeLLM:
@@ -400,8 +413,15 @@ def test_openai_compatible_llm_errors_and_env(monkeypatch: pytest.MonkeyPatch) -
 def test_openai_compatible_llm_retries_transient_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LLM_API_KEY", "k")
     monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+    clock = [100.0]
     sleeps: list[float] = []
-    monkeypatch.setattr("llm_client._sleep", sleeps.append)
+
+    def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr("llm_client._monotonic", lambda: clock[0])
+    monkeypatch.setattr("llm_client._sleep", fake_sleep)
 
     rate = MagicMock(status_code=429, headers={"retry-after": "3"})
     rate.json.return_value = {"error": {"code": "rate_limit_exceeded"}}
@@ -425,3 +445,274 @@ def test_openai_compatible_llm_does_not_retry_insufficient_quota(monkeypatch: py
     with pytest.raises(UserError):
         OpenAICompatibleLLM().complete("s", "p")
     assert post.call_count == 1
+
+
+def test_openai_compatible_llm_request_interval_validation() -> None:
+    assert OpenAICompatibleLLM().request_interval_s == 1.0
+    assert OpenAICompatibleLLM(request_interval_s=0.0).request_interval_s == 0.0
+    assert OpenAICompatibleLLM(request_interval_s=2.5).request_interval_s == 2.5
+
+    for invalid in (-0.1, -5, float("nan"), float("inf"), float("-inf"), True):
+        with pytest.raises(ValueError):
+            OpenAICompatibleLLM(request_interval_s=invalid)  # type: ignore[arg-type]
+
+
+def test_openai_compatible_llm_concurrent_pacing_and_nonblocking_post(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+
+    base_ts = 1000.0
+    local_state = threading.local()
+    data_lock = threading.Lock()
+    send_timestamps: list[float] = []
+    recorded_delays: list[float] = []
+
+    slow_entered_post = threading.Event()
+    allow_slow_finish = threading.Event()
+    fast_workers_done = threading.Event()
+    workers_barrier = threading.Barrier(3)
+
+    def fake_monotonic() -> float:
+        return base_ts
+
+    def fake_sleep(seconds: float) -> None:
+        local_state.slept = getattr(local_state, "slept", 0.0) + seconds
+        with data_lock:
+            recorded_delays.append(seconds)
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, object], timeout: float) -> MagicMock:
+        del url, headers, timeout
+        send_ts = base_ts + getattr(local_state, "slept", 0.0)
+        with data_lock:
+            send_timestamps.append(send_ts)
+        tag = json["messages"][1]["content"]  # type: ignore[index]
+        if tag == "slow":
+            slow_entered_post.set()
+            assert allow_slow_finish.wait(timeout=3.0), "slow thread timed out waiting to finish"
+        resp = MagicMock(status_code=200, headers={})
+        resp.json.return_value = {"choices": [{"message": {"content": f"ok:{tag}"}}]}
+        return resp
+
+    monkeypatch.setattr("llm_client._monotonic", fake_monotonic)
+    monkeypatch.setattr("llm_client._sleep", fake_sleep)
+    monkeypatch.setattr(requests, "post", fake_post)
+
+    client_a = OpenAICompatibleLLM(model="model-a", request_interval_s=1.0)
+    client_b = OpenAICompatibleLLM(model="model-b", request_interval_s=1.0)
+
+    results: dict[str, str] = {}
+    errors: list[BaseException] = []
+
+    def run_slow() -> None:
+        try:
+            results["slow"] = client_a.complete("sys", "slow")
+        except BaseException as exc:  # pragma: no cover - chẩn đoán nếu lỗi
+            errors.append(exc)
+
+    def run_fast(idx: int, client: OpenAICompatibleLLM) -> None:
+        try:
+            workers_barrier.wait(timeout=3.0)
+            results[f"fast-{idx}"] = client.complete("sys", f"fast-{idx}")
+        except BaseException as exc:  # pragma: no cover - chẩn đoán nếu lỗi
+            errors.append(exc)
+
+    slow_thread = threading.Thread(target=run_slow)
+    slow_thread.start()
+    assert slow_entered_post.wait(timeout=3.0)
+
+    fast_threads = [
+        threading.Thread(target=run_fast, args=(0, client_b)),
+        threading.Thread(target=run_fast, args=(1, client_a)),
+        threading.Thread(target=run_fast, args=(2, client_b)),
+    ]
+    for t in fast_threads:
+        t.start()
+    for t in fast_threads:
+        t.join(timeout=3.0)
+        assert not t.is_alive(), "fast thread blocked by slow requests.post"
+    fast_workers_done.set()
+
+    assert fast_workers_done.is_set()
+    assert slow_thread.is_alive(), "slow thread should still be inside requests.post until released"
+    allow_slow_finish.set()
+    slow_thread.join(timeout=3.0)
+    assert not slow_thread.is_alive()
+
+    assert errors == []
+    assert results == {
+        "slow": "ok:slow",
+        "fast-0": "ok:fast-0",
+        "fast-1": "ok:fast-1",
+        "fast-2": "ok:fast-2",
+    }
+    ordered = sorted(send_timestamps)
+    assert ordered == [1000.0, 1001.0, 1002.0, 1003.0]
+    for prev, curr in zip(ordered, ordered[1:]):
+        assert curr - prev >= 1.0
+    assert sorted(recorded_delays) == [1.0, 2.0, 3.0]
+
+
+def test_openai_compatible_llm_lock_released_before_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+
+    llm_client._last_request_ts = 200.0
+    first_in_sleep = threading.Event()
+    allow_first_wake = threading.Event()
+    local_state = threading.local()
+    send_timestamps: list[float] = []
+    data_lock = threading.Lock()
+    errors: list[BaseException] = []
+
+    def fake_monotonic() -> float:
+        return 200.0
+
+    def fake_sleep(seconds: float) -> None:
+        local_state.slept = getattr(local_state, "slept", 0.0) + seconds
+        if getattr(local_state, "is_first", False):
+            first_in_sleep.set()
+            assert allow_first_wake.wait(timeout=3.0)
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, object], timeout: float) -> MagicMock:
+        del url, headers, json, timeout
+        with data_lock:
+            send_timestamps.append(200.0 + getattr(local_state, "slept", 0.0))
+        resp = MagicMock(status_code=200, headers={})
+        resp.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
+        return resp
+
+    monkeypatch.setattr("llm_client._monotonic", fake_monotonic)
+    monkeypatch.setattr("llm_client._sleep", fake_sleep)
+    monkeypatch.setattr(requests, "post", fake_post)
+
+    client = OpenAICompatibleLLM(request_interval_s=1.0)
+
+    def run_first() -> None:
+        local_state.is_first = True
+        try:
+            assert client.complete("s", "first") == "ok"
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    def run_second() -> None:
+        local_state.is_first = False
+        try:
+            assert client.complete("s", "second") == "ok"
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    t1 = threading.Thread(target=run_first)
+    t1.start()
+    assert first_in_sleep.wait(timeout=3.0)
+
+    t2 = threading.Thread(target=run_second)
+    t2.start()
+    t2.join(timeout=3.0)
+    assert not t2.is_alive(), "second thread blocked while first thread was in _sleep"
+
+    allow_first_wake.set()
+    t1.join(timeout=3.0)
+    assert not t1.is_alive()
+    assert errors == []
+    assert sorted(send_timestamps) == [201.0, 202.0]
+
+
+def test_openai_compatible_llm_retries_reserve_new_slot_after_timeout_and_429(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+
+    clock = [500.0]
+    events: list[tuple[str, float]] = []
+
+    def fake_monotonic() -> float:
+        return clock[0]
+
+    def fake_sleep(seconds: float) -> None:
+        assert not llm_client._rate_lock.locked(), "_rate_lock must not be held during _sleep"
+        events.append(("sleep", seconds))
+        clock[0] += seconds
+
+    rate_short = MagicMock(status_code=429, headers={"retry-after": "1"})
+    rate_short.json.return_value = {"error": {"code": "rate_limit_exceeded"}}
+    rate_long = MagicMock(status_code=429, headers={"retry-after": "4"})
+    rate_long.json.return_value = {"error": {"code": "rate_limit_exceeded"}}
+    ok = MagicMock(status_code=200, headers={})
+    ok.json.return_value = {"choices": [{"message": {"content": "thành công"}}]}
+    outcomes: list[object] = [requests.Timeout("t"), rate_short, rate_long, ok]
+    post_idx = [0]
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, object], timeout: float) -> MagicMock:
+        del url, headers, json, timeout
+        assert not llm_client._rate_lock.locked(), "_rate_lock must not be held during requests.post"
+        events.append(("post", clock[0]))
+        outcome = outcomes[post_idx[0]]
+        post_idx[0] += 1
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome  # type: ignore[return-value]
+
+    monkeypatch.setattr("llm_client._monotonic", fake_monotonic)
+    monkeypatch.setattr("llm_client._sleep", fake_sleep)
+    monkeypatch.setattr(requests, "post", fake_post)
+
+    client = OpenAICompatibleLLM(request_interval_s=2.5)
+    assert client.complete("s", "p") == "thành công"
+
+    post_times = [val for kind, val in events if kind == "post"]
+    assert post_times == [500.0, 502.5, 505.0, 509.0]
+    for prev, curr in zip(post_times, post_times[1:]):
+        assert curr - prev >= 2.5
+    assert post_times[3] - post_times[2] == 4.0  # tôn trọng Retry-After: 4
+    assert events == [
+        ("post", 500.0),
+        ("sleep", 2.0),  # backoff timeout
+        ("sleep", 0.5),  # đặt slot mới tại 502.5
+        ("post", 502.5),
+        ("sleep", 1.0),  # Retry-After: 1
+        ("sleep", 1.5),  # đặt slot mới tại 505.0
+        ("post", 505.0),
+        ("sleep", 4.0),  # Retry-After: 4
+        ("post", 509.0),
+    ]
+
+
+def test_openai_compatible_llm_retry_after_429_respects_intervening_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+
+    clock = [100.0]
+    sleeps: list[float] = []
+    post_times: list[float] = []
+
+    def fake_monotonic() -> float:
+        return clock[0]
+
+    def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        clock[0] += seconds
+        # Trong lúc luồng này ngủ chờ Retry-After=3, luồng khác đã đặt slot tại 104.5.
+        if seconds == 3.0:
+            llm_client._last_request_ts = 104.5
+
+    rate = MagicMock(status_code=429, headers={"retry-after": "3"})
+    rate.json.return_value = {"error": {"code": "rate_limit_exceeded"}}
+    ok = MagicMock(status_code=200, headers={})
+    ok.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
+    outcomes = [rate, ok]
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, object], timeout: float) -> MagicMock:
+        del url, headers, json, timeout
+        post_times.append(clock[0])
+        return outcomes.pop(0)
+
+    monkeypatch.setattr("llm_client._monotonic", fake_monotonic)
+    monkeypatch.setattr("llm_client._sleep", fake_sleep)
+    monkeypatch.setattr(requests, "post", fake_post)
+
+    assert OpenAICompatibleLLM(request_interval_s=1.0).complete("s", "p") == "ok"
+    assert sleeps == [3.0, 2.5]
+    assert post_times == [100.0, 105.5]
