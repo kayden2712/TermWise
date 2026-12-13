@@ -944,6 +944,8 @@ def run_flow1(
 _FLOW2_DEFAULT_MAX_CHARS = 3000
 _FLOW2_DEFAULT_OVERLAP = 2
 _FLOW2_MAX_TERMS = 60
+_PARAGRAPH_FALLBACK_GAP_S = 2.0
+_PARAGRAPH_FALLBACK_MAX_CHARS = 800
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+")
 
 
@@ -1219,10 +1221,51 @@ def _fallback_paragraph(core_segments: list[Segment], min_start: float) -> Parag
     if not joined:
         joined = " ".join(_nfc(seg.text) for seg in core_segments).strip()
     p_start = max(core_segments[0].start, min_start)
-    p_end = core_segments[-1].end
+    p_end = max(seg.end for seg in core_segments)
     if p_end <= p_start:
         p_end = p_start + 0.01
     return Paragraph(start=p_start, end=p_end, text=_nfc(joined))
+
+
+def _group_segments_to_paragraphs(
+    segments: list[Segment],
+    min_start: float = 0.0,
+) -> list[Paragraph]:
+    paragraphs: list[Paragraph] = []
+    cur_group: list[Segment] = []
+    cur_chars = 0
+    prev_start = max(0.0, min_start)
+
+    for seg in segments:
+        seg_text = _nfc(seg.text).strip()
+        if not seg_text:
+            continue
+
+        if cur_group:
+            gap = seg.start - cur_group[-1].end
+            projected_chars = cur_chars + 1 + len(seg_text)
+            if gap >= _PARAGRAPH_FALLBACK_GAP_S or projected_chars > _PARAGRAPH_FALLBACK_MAX_CHARS:
+                para = _fallback_paragraph(cur_group, min_start=prev_start)
+                paragraphs.append(para)
+                prev_start = para.start
+                cur_group = [seg]
+                cur_chars = len(seg_text)
+                continue
+            cur_group.append(seg)
+            cur_chars = projected_chars
+        else:
+            cur_group = [seg]
+            cur_chars = len(seg_text)
+
+    if cur_group:
+        paragraphs.append(_fallback_paragraph(cur_group, min_start=prev_start))
+
+    return paragraphs
+
+
+def segments_to_paragraphs(segments: list[Segment]) -> list[Paragraph]:
+    """Gom các segment không rỗng thành Paragraph theo ngưỡng khoảng lặng và độ dài tối đa."""
+    return _group_segments_to_paragraphs(segments, min_start=0.0)
 
 
 def _summarize_paragraphs(paragraphs: list[Paragraph], max_chars: int = 300) -> str:
@@ -1292,9 +1335,11 @@ def run_flow2(
 
         if chunk_paragraphs is None:
             min_start = result_paragraphs[-1].start if result_paragraphs else 0.0
-            fb_para = _fallback_paragraph(core_segments, min_start=min_start)
-            result_paragraphs.append(fb_para)
-            prev_summary = _summarize_paragraphs([fb_para])
+            fb_paragraphs = _group_segments_to_paragraphs(core_segments, min_start=min_start)
+            if not fb_paragraphs:
+                fb_paragraphs = [_fallback_paragraph(core_segments, min_start=min_start)]
+            result_paragraphs.extend(fb_paragraphs)
+            prev_summary = _summarize_paragraphs(fb_paragraphs)
         else:
             before_len = len(result_paragraphs)
             _merge_flow2_chunk_paragraphs(

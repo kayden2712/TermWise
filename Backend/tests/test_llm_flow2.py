@@ -14,7 +14,12 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from errors import UserError
-from llm_postprocess import run_flow2
+from llm_postprocess import (
+    _PARAGRAPH_FALLBACK_GAP_S,
+    _PARAGRAPH_FALLBACK_MAX_CHARS,
+    run_flow2,
+    segments_to_paragraphs,
+)
 from schemas import Paragraph, Segment, Term
 
 
@@ -323,3 +328,96 @@ def test_select_terms_caps_at_60_per_chunk() -> None:
     user_prompt = llm.calls[0][1]
     term_bullet_count = sum(1 for line in user_prompt.splitlines() if line.startswith("- Skill"))
     assert term_bullet_count == 60
+
+
+def test_segments_to_paragraphs_constants_and_empty_filtering() -> None:
+    assert _PARAGRAPH_FALLBACK_GAP_S == 2.0
+    assert _PARAGRAPH_FALLBACK_MAX_CHARS == 800
+
+    assert segments_to_paragraphs([]) == []
+    blank_only = [
+        Segment(id=0, start=0.0, end=1.0, text="   "),
+        Segment(id=1, start=1.0, end=2.0, text="\n\t"),
+    ]
+    assert segments_to_paragraphs(blank_only) == []
+
+
+def test_segments_to_paragraphs_splits_on_gap_ge_2s() -> None:
+    segs = [
+        Segment(id=0, start=0.0, end=1.5, text="Câu một."),
+        Segment(id=1, start=3.49, end=5.0, text="Câu hai (gap 1.99s)."),
+        Segment(id=2, start=7.0, end=8.5, text="Câu ba (gap đúng 2.0s)."),
+        Segment(id=3, start=11.0, end=12.5, text="Câu bốn (gap 2.5s)."),
+    ]
+
+    paragraphs = segments_to_paragraphs(segs)
+
+    assert len(paragraphs) == 3
+    assert paragraphs[0] == Paragraph(start=0.0, end=5.0, text="Câu một. Câu hai (gap 1.99s).")
+    assert paragraphs[1] == Paragraph(start=7.0, end=8.5, text="Câu ba (gap đúng 2.0s).")
+    assert paragraphs[2] == Paragraph(start=11.0, end=12.5, text="Câu bốn (gap 2.5s).")
+
+
+def test_segments_to_paragraphs_splits_over_800_chars_without_splitting_segment() -> None:
+    s0 = "a" * 400
+    s1 = "b" * 399  # 400 + 1 + 399 == 800 -> cùng đoạn
+    s2 = "c" * 10   # thêm vào sẽ thành 811 > 800 -> sang đoạn mới
+    s_long = "d" * 950  # 1 segment đơn lẻ > 800 ký tự -> không cắt giữa segment
+
+    segs = [
+        Segment(id=0, start=0.0, end=2.0, text=s0),
+        Segment(id=1, start=2.1, end=4.0, text=s1),
+        Segment(id=2, start=4.1, end=5.0, text=s2),
+        Segment(id=3, start=5.1, end=10.0, text=s_long),
+        Segment(id=4, start=10.1, end=11.0, text="Đoạn cuối."),
+    ]
+
+    paragraphs = segments_to_paragraphs(segs)
+
+    assert len(paragraphs) == 4
+    assert paragraphs[0].text == f"{s0} {s1}"
+    assert len(paragraphs[0].text) == 800
+    assert paragraphs[1].text == s2
+    assert paragraphs[2].text == s_long
+    assert len(paragraphs[2].text) == 950
+    assert paragraphs[3].text == "Đoạn cuối."
+
+
+def test_segments_to_paragraphs_preserves_monotonic_timestamps_and_nfc() -> None:
+    nfd_text = unicodedata.normalize("NFD", "Tiếng Việt chuẩn.")
+    segs = [
+        Segment(id=0, start=-1.0, end=-1.0, text="   "),
+        Segment(id=1, start=5.0, end=4.0, text=nfd_text),
+        Segment(id=2, start=3.0, end=3.5, text="Sau mốc đảo ngược 1."),
+        Segment(id=3, start=8.0, end=8.0, text="Sau gap >= 2s với end == start."),
+    ]
+
+    paragraphs = segments_to_paragraphs(segs)
+
+    assert len(paragraphs) == 2
+    assert paragraphs[0].text == f"{unicodedata.normalize('NFC', nfd_text)} Sau mốc đảo ngược 1."
+    assert paragraphs[0].start == 5.0
+    assert paragraphs[0].end > paragraphs[0].start
+    assert paragraphs[1].text == "Sau gap >= 2s với end == start."
+    assert paragraphs[1].start == 8.0
+    assert paragraphs[1].end > paragraphs[1].start
+    for p in paragraphs:
+        assert p.text.strip() != ""
+        assert unicodedata.is_normalized("NFC", p.text)
+        assert p.start >= 0.0
+        assert p.end > p.start
+
+
+def test_run_flow2_fallback_splits_paragraphs_by_gap_and_length() -> None:
+    segs = [
+        Segment(id=0, start=0.0, end=1.0, text="Phần đầu."),
+        Segment(id=1, start=3.5, end=4.5, text="Phần sau cách 2.5 giây."),
+    ]
+    llm = FakeLLM([UserError("Lỗi LLM.", "Thử lại.")])
+
+    paragraphs, warnings = run_flow2(segs, _sample_terms(), llm, mode="smooth")
+
+    assert len(warnings) == 1
+    assert len(paragraphs) == 2
+    assert paragraphs[0] == Paragraph(start=0.0, end=1.0, text="Phần đầu.")
+    assert paragraphs[1] == Paragraph(start=3.5, end=4.5, text="Phần sau cách 2.5 giây.")
