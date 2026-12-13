@@ -35,6 +35,7 @@ from glossary import (
     merge_terms,
     save_replacements,
 )
+from llm_postprocess import segments_to_paragraphs
 from preprocess import prepare_audio, validate_input
 from schemas import Paragraph, Replacement, Segment, Term
 from subtitle import build_cues, to_srt, to_vtt
@@ -235,13 +236,10 @@ def run_pipeline(
         replacements = []
     rtf["rule_matching"] = _calc_rtf(time.perf_counter() - t2, duration_s)
 
-    # 4. Hậu xử lý LLM (Task 10–11 sẽ gắn Luồng 1 & Luồng 2; chưa có LLM thì processed = raw)
+    # 4. Hậu xử lý LLM (chưa nối LLM trực tiếp ở CLI runner; gom đoạn theo khoảng lặng/độ dài)
     _notify(on_progress, "LLM", 0.8)
     t3 = time.perf_counter()
-    paragraphs = [
-        Paragraph(start=seg.start, end=seg.end, text=seg.text)
-        for seg in processed
-    ]
+    paragraphs = segments_to_paragraphs(processed)
     rtf["llm"] = _calc_rtf(time.perf_counter() - t3, duration_s)
 
     # 5. Xuất tệp phụ đề (.srt, .vtt từ Luồng 1), bản đọc (.txt, .docx từ Luồng 2) và metadata.json
@@ -277,6 +275,7 @@ def run_pipeline(
 
     inferred_sources = sorted({t.source for t in active_terms})
     sources = list(glossary_sources) if glossary_sources is not None else inferred_sources
+    fast_llm_model = cfg.llm.fast_model.strip() or cfg.llm.model
 
     metadata = {
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -289,6 +288,7 @@ def run_pipeline(
             "asr_backend": cfg.asr.backend,
             "asr_model": cfg.asr.model,
             "llm_model": cfg.llm.model,
+            "fast_llm_model": fast_llm_model,
             "versions": {
                 "faster_whisper": _pkg_version("faster-whisper"),
                 "python_docx": _pkg_version("python-docx"),

@@ -214,3 +214,35 @@ def test_summarize_non_dict_json_and_invalid_field_types(caplog) -> None:
     )
     assert res_mixed.keywords == ["Python"]
     assert res_mixed.questions == ["Câu 1?", "Câu 2?"]
+
+
+def test_summarize_system_prompt_ignores_spoken_fillers() -> None:
+    """System prompt của summarize() phải nhắc bỏ qua từ đệm khẩu ngữ khi trích ý chính, mục lục, câu hỏi."""
+    paragraphs = [
+        Paragraph(start=0.0, end=20.0, text="À ừm hôm nay kiểu như mình học Python nhé.")
+    ]
+    payload = {
+        "overall": "Bài giảng giới thiệu ngôn ngữ Python.",
+        "sections": [
+            {"start": 0.0, "title": "Giới thiệu Python", "note": "Tổng quan", "detail": "Nội dung mở đầu."}
+        ],
+        "keywords": ["Python"],
+        "questions": [
+            "Python được giới thiệu trong bài như thế nào?",
+            "Mục tiêu chính của bài học là gì?",
+            "Python thuộc loại ngôn ngữ gì?",
+        ],
+    }
+    llm = FakeLLM(json.dumps(payload, ensure_ascii=False))
+
+    summary = summarize(paragraphs, duration=30.0, terms=[], llm=llm)
+
+    assert summary.overall != ""
+    assert len(llm.calls) == 1
+    sys_prompt = llm.calls[0][0].lower()
+    assert "từ đệm" in sys_prompt
+    assert "à" in sys_prompt and "ừm" in sys_prompt
+    assert "kiểu như" in sys_prompt
+    assert "ý chính" in sys_prompt
+    assert "mục lục" in sys_prompt
+    assert "câu hỏi ôn tập" in sys_prompt

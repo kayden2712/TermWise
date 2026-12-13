@@ -90,7 +90,8 @@ def _build_system_prompt(min_questions: int) -> str:
         "2. KHÔNG dịch các thuật ngữ tiếng Anh có keep_english=true sang tiếng Việt; giữ nguyên cách viết chuẩn.\n"
         "3. Mỗi mục trong 'sections' phải có 'start' (giây, dạng số thực) nằm trong khoảng [0, duration] và sắp xếp tăng dần.\n"
         f"4. Tạo ít nhất {min_questions} câu hỏi ôn tập rõ ràng, bám sát bài giảng trong 'questions'.\n"
-        "5. Chỉ trả về JSON, không kèm giải thích ngoài JSON."
+        "5. Bỏ qua các từ đệm khẩu ngữ (như \"à\", \"ừm\", \"kiểu như\", lặp từ nói chuyện) khi trích xuất ý chính, mục lục và câu hỏi ôn tập.\n"
+        "6. Chỉ trả về JSON, không kèm giải thích ngoài JSON."
     )
 
 

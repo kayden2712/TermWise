@@ -1117,3 +1117,256 @@ def test_worker_lazy_caches_single_asr_backend_across_prepare_and_run(
     assert len(get_backend_calls) == 1
     assert fake_asr.calls == [(None, None, "batched"), (None, None, "standard")]
 
+
+def _install_llm_spies(
+    monkeypatch: Any,
+    jobs_mod: Any,
+) -> tuple[list[tuple[str, float]], list[tuple[str, str]], list[Any]]:
+    """Thay thế OpenAICompatibleLLM và CachedLLM trên module jobs để ghi nhận model, interval và cache."""
+    from llm_client import CachedLLM
+
+    created_llms: list[tuple[str, float]] = []
+    completed_calls: list[tuple[str, str]] = []
+    created_caches: list[Any] = []
+    real_cached_cls = CachedLLM
+
+    class _SpyOpenAILLM:
+        def __init__(self, model: str = "gpt-4o-mini", request_interval_s: float = 1.0, **_kw: Any) -> None:
+            self.model = model
+            self.request_interval_s = request_interval_s
+            created_llms.append((model, request_interval_s))
+
+        def complete(self, system: str, prompt: str) -> str:
+            completed_calls.append((self.model, system))
+            return FakeLLM().complete(system, prompt)
+
+    class _SpyCachedLLM(real_cached_cls):  # type: ignore[valid-type, misc]
+        def __init__(
+            self,
+            inner: Any,
+            model: str = "gpt-4o-mini",
+            cache_dir: Path | None = None,
+            mode: str = "experiment",
+        ) -> None:
+            super().__init__(inner=inner, model=model, cache_dir=cache_dir, mode=mode)
+            created_caches.append(self)
+
+    monkeypatch.setattr(jobs_mod, "OpenAICompatibleLLM", _SpyOpenAILLM)
+    monkeypatch.setattr(jobs_mod, "CachedLLM", _SpyCachedLLM)
+    return created_llms, completed_calls, created_caches
+
+
+def test_run_job_enable_flow2_false_uses_segments_to_paragraphs_and_fast_llm(
+    tmp_path: Path,
+    monkeypatch: Any,
+) -> None:
+    """Khi enable_flow2=False (mặc định), bỏ qua LLM Luồng 2, gom đoạn qua segments_to_paragraphs và tóm tắt bằng fast_llm."""
+    import jobs
+
+    wav_path = _create_sample_wav(tmp_path / "flow2_off.wav", duration_s=6.0)
+    fake_asr = FakeASR(
+        [
+            Segment(id=0, start=0.0, end=1.0, text="À ừm đoạn một."),
+            Segment(id=1, start=1.2, end=2.2, text="Đoạn hai nói tiếp."),
+            Segment(id=2, start=4.5, end=5.5, text="Đoạn ba sau khoảng lặng."),
+        ]
+    )
+    created_llms, completed_calls, created_caches = _install_llm_spies(monkeypatch, jobs)
+
+    cfg = load_config()
+    assert cfg.llm.enable_flow2 is False
+    cfg.llm.model = "openai/gpt-oss-120b"
+    cfg.llm.fast_model = "openai/gpt-oss-20b"
+    cfg.llm.request_interval_s = 0.25
+
+    app = create_app(
+        cfg=cfg,
+        sessions_dir=tmp_path / "sessions_f2_off",
+        glossaries_dir=tmp_path / "glossaries_f2_off",
+        asr_backend=fake_asr,
+        llm_client=None,
+    )
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+        with wav_path.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/file",
+                    files={"file": ("flow2_off.wav", fh, "audio/wav")},
+                ).status_code
+                == 200
+            )
+        assert (
+            client.post(
+                f"/api/sessions/{session_id}/run",
+                json={"skip": True, "read_mode": "smooth"},
+            ).status_code
+            == 202
+        )
+        status = _poll_until_done(client, session_id)
+        assert status["error"] is None
+
+        result = client.get(f"/api/sessions/{session_id}/result").json()
+        assert len(result["paragraphs"]) == 2
+        assert result["paragraphs"][0]["start"] == 0.0
+        assert result["paragraphs"][0]["end"] == 2.2
+        assert result["paragraphs"][0]["text"] == "À ừm đoạn một. Đoạn hai nói tiếp."
+        assert result["paragraphs"][1]["start"] == 4.5
+        assert result["paragraphs"][1]["end"] == 5.5
+        assert result["paragraphs"][1]["text"] == "Đoạn ba sau khoảng lặng."
+        assert result["summary"]["overall"] != ""
+
+    assert not any("Luồng 2" in sys_p for _, sys_p in completed_calls)
+    summarize_calls = [(m, s) for m, s in completed_calls if "tóm tắt bài giảng tiếng Việt" in s]
+    assert len(summarize_calls) == 1
+    assert summarize_calls[0][0] == "openai/gpt-oss-20b"
+    assert ("openai/gpt-oss-120b", 0.25) in created_llms
+    assert ("openai/gpt-oss-20b", 0.25) in created_llms
+    assert len(created_caches) == 2
+    assert created_caches[0]._cache_key("sys", "usr") != created_caches[1]._cache_key("sys", "usr")
+
+
+def test_run_job_fast_model_routing_and_distinct_cache_keys_when_flow2_enabled(
+    tmp_path: Path,
+    monkeypatch: Any,
+) -> None:
+    """Khi fast_model khác model và enable_flow2=True, Luồng 1 dùng model chính, Luồng 2 & summarize dùng fast_model và tách key cache."""
+    import jobs
+    from schemas import Word
+
+    wav_path = _create_sample_wav(tmp_path / "flow2_on.wav", duration_s=4.0)
+    fake_asr = FakeASR(
+        [
+            Segment(
+                id=0,
+                start=0.0,
+                end=1.4,
+                text="Học pai thon cơ bản.",
+                avg_logprob=-0.9,
+                no_speech_prob=0.1,
+                words=[Word(start=0.0, end=0.5, text="Học", probability=0.3)],
+            ),
+            Segment(
+                id=1,
+                start=1.5,
+                end=2.8,
+                text="Ứng dụng thực tế.",
+                avg_logprob=-0.2,
+                no_speech_prob=0.05,
+                words=[Word(start=1.5, end=2.0, text="Ứng", probability=0.95)],
+            ),
+        ]
+    )
+    created_llms, completed_calls, created_caches = _install_llm_spies(monkeypatch, jobs)
+
+    cfg = load_config()
+    cfg.llm.model = "openai/gpt-oss-120b"
+    cfg.llm.fast_model = "openai/gpt-oss-20b"
+    cfg.llm.enable_flow2 = True
+    cfg.llm.request_interval_s = 0.5
+
+    sessions_dir = tmp_path / "sessions_f2_on"
+    app = create_app(
+        cfg=cfg,
+        sessions_dir=sessions_dir,
+        glossaries_dir=tmp_path / "glossaries_f2_on",
+        asr_backend=fake_asr,
+        llm_client=None,
+    )
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+        with wav_path.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/file",
+                    files={"file": ("flow2_on.wav", fh, "audio/wav")},
+                ).status_code
+                == 200
+            )
+        assert (
+            client.post(
+                f"/api/sessions/{session_id}/run",
+                json={"skip": True, "read_mode": "smooth"},
+            ).status_code
+            == 202
+        )
+        status = _poll_until_done(client, session_id)
+        assert status["error"] is None
+
+        # Kiểm tra worker giữ cơ chế bọc CachedLLM khác model ngay cả khi inject llm_client giả
+        worker = app.state.job_worker
+        worker.llm_client = FakeLLM()
+        c_main = worker._get_llm_client(cfg)
+        c_fast = worker._get_llm_client(cfg, model_name=cfg.llm.fast_model)
+        assert c_main.model == "openai/gpt-oss-120b"  # type: ignore[attr-defined]
+        assert c_fast.model == "openai/gpt-oss-20b"  # type: ignore[attr-defined]
+        assert c_main._cache_key("sys", "usr") != c_fast._cache_key("sys", "usr")  # type: ignore[attr-defined]
+
+    flow1_calls = [(m, s) for m, s in completed_calls if "Luồng 1" in s]
+    flow2_calls = [(m, s) for m, s in completed_calls if "Luồng 2" in s]
+    sum_calls = [(m, s) for m, s in completed_calls if "tóm tắt bài giảng tiếng Việt" in s]
+    assert len(flow1_calls) == 1 and flow1_calls[0][0] == "openai/gpt-oss-120b"
+    assert len(flow2_calls) == 1 and flow2_calls[0][0] == "openai/gpt-oss-20b"
+    assert len(sum_calls) == 1 and sum_calls[0][0] == "openai/gpt-oss-20b"
+    assert created_llms == [
+        ("openai/gpt-oss-120b", 0.5),
+        ("openai/gpt-oss-20b", 0.5),
+    ]
+    assert [c.model for c in created_caches] == [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+    ]
+    meta = json.loads((sessions_dir / session_id / "outputs" / "metadata.json").read_text(encoding="utf-8"))
+    assert meta["models"]["llm_model"] == "openai/gpt-oss-120b"
+    assert meta["models"]["fast_llm_model"] == "openai/gpt-oss-20b"
+
+
+def test_run_job_llm_exception_fallback_uses_segments_to_paragraphs(
+    tmp_path: Path,
+    monkeypatch: Any,
+) -> None:
+    """Khi nhánh LLM trong _execute_run ném ngoại lệ ngoài dự kiến, fallback gom Paragraph theo segments_to_paragraphs."""
+    import jobs
+
+    wav_path = _create_sample_wav(tmp_path / "fallback_group.wav", duration_s=6.0)
+    fake_asr = FakeASR(
+        [
+            Segment(id=0, start=0.0, end=1.0, text="Câu một."),
+            Segment(id=1, start=1.2, end=2.2, text="Câu hai."),
+            Segment(id=2, start=4.5, end=5.5, text="Câu ba."),
+        ]
+    )
+
+    def _boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("unexpected failure")
+
+    monkeypatch.setattr(jobs, "run_flow1", _boom)
+
+    app = create_app(
+        sessions_dir=tmp_path / "sessions_fb_group",
+        glossaries_dir=tmp_path / "glossaries_fb_group",
+        asr_backend=fake_asr,
+        llm_client=FakeLLM(),
+    )
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+        with wav_path.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/file",
+                    files={"file": ("fallback_group.wav", fh, "audio/wav")},
+                ).status_code
+                == 200
+            )
+        assert client.post(f"/api/sessions/{session_id}/run", json={"skip": True}).status_code == 202
+        status = _poll_until_done(client, session_id)
+        assert status["error"] is None
+
+        result = client.get(f"/api/sessions/{session_id}/result").json()
+        assert len(result["paragraphs"]) == 2
+        assert result["paragraphs"][0]["text"] == "Câu một. Câu hai."
+        assert result["paragraphs"][1]["text"] == "Câu ba."
+        assert any("hậu xử lý LLM" in w for w in result["warnings"])
+

@@ -93,8 +93,10 @@ def test_run_pipeline_generates_all_outputs_and_metadata(tmp_path: Path) -> None
     assert isinstance(result, RunResult)
     assert result.raw == fake_segments
     assert result.processed == result.raw
-    assert len(result.paragraphs) == len(fake_segments)
-    assert [p.text for p in result.paragraphs] == [s.text for s in fake_segments]
+    assert len(result.paragraphs) == 1
+    assert result.paragraphs[0].start == 0.0
+    assert result.paragraphs[0].end == 2.9
+    assert result.paragraphs[0].text == " ".join(s.text for s in fake_segments)
     assert result.replacements == []
 
     # Kiểm tra đủ 5 tệp đầu ra: srt, vtt, txt, docx, metadata
@@ -115,7 +117,8 @@ def test_run_pipeline_generates_all_outputs_and_metadata(tmp_path: Path) -> None
 
     doc = Document(str(result.files["docx"]))
     doc_texts = [p.text for p in doc.paragraphs if p.text.strip()]
-    assert len(doc_texts) == 1 + len(fake_segments)
+    assert len(doc_texts) == 1 + len(result.paragraphs)
+    assert doc_texts[1] == " ".join(s.text for s in fake_segments)
 
     # Kiểm tra metadata.json đủ trường FR-47 & RTF từng giai đoạn (NFR-01)
     meta = json.loads(result.files["metadata"].read_text(encoding="utf-8"))
@@ -125,6 +128,8 @@ def test_run_pipeline_generates_all_outputs_and_metadata(tmp_path: Path) -> None
     assert "config" in meta and meta["config"]["max_file_mb"] == cfg.max_file_mb
     assert meta["models"]["asr_backend"] == cfg.asr.backend
     assert meta["models"]["asr_model"] == cfg.asr.model
+    assert meta["models"]["llm_model"] == cfg.llm.model
+    assert meta["models"]["fast_llm_model"] == cfg.llm.model
     assert meta["glossary"]["term_count"] == 2
     for stage_key in ("preprocess", "asr", "rule_matching", "llm", "export", "total"):
         assert stage_key in meta["rtf"]
@@ -321,3 +326,43 @@ def test_runner_cli_handles_user_error_without_traceback(tmp_path: Path, capsys)
     assert exit_code == 1
     assert "Không tìm thấy" in captured.err
     assert "Traceback" not in captured.err
+
+
+def test_run_pipeline_groups_paragraphs_by_gap_and_records_fast_model(tmp_path: Path) -> None:
+    """runner.run_pipeline dùng segments_to_paragraphs để gom đoạn theo gap/độ dài và ghi fast_llm_model vào metadata."""
+    src = _create_sample_wav(tmp_path / "gap_group.wav", duration_s=5.5)
+    out_dir = tmp_path / "out_gap"
+    cfg = load_config()
+    cfg.mode = "experiment"
+    cfg.llm.model = "openai/gpt-oss-120b"
+    cfg.llm.fast_model = "openai/gpt-oss-20b"
+
+    fake_asr = FakeASR(
+        [
+            Segment(id=0, start=0.0, end=1.0, text="Mở đầu bài giảng."),
+            Segment(id=1, start=1.2, end=2.2, text="Nội dung liên tiếp."),
+            Segment(id=2, start=4.5, end=5.3, text="Phần sau khoảng lặng."),
+        ]
+    )
+
+    result = run_pipeline(
+        input_path=src,
+        out_dir=out_dir,
+        cfg=cfg,
+        asr_backend=fake_asr,
+    )
+
+    assert len(result.paragraphs) == 2
+    assert result.paragraphs[0].start == 0.0
+    assert result.paragraphs[0].end == 2.2
+    assert result.paragraphs[0].text == "Mở đầu bài giảng. Nội dung liên tiếp."
+    assert result.paragraphs[1].start == 4.5
+    assert result.paragraphs[1].end == 5.3
+    assert result.paragraphs[1].text == "Phần sau khoảng lặng."
+
+    meta = json.loads(result.files["metadata"].read_text(encoding="utf-8"))
+    assert meta["models"]["llm_model"] == "openai/gpt-oss-120b"
+    assert meta["models"]["fast_llm_model"] == "openai/gpt-oss-20b"
+    assert meta["models"]["asr_backend"] == cfg.asr.backend
+    assert meta["models"]["asr_model"] == cfg.asr.model
+    assert "versions" in meta["models"]

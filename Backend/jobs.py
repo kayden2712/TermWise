@@ -33,10 +33,10 @@ from glossary import (
     strip_diacritics,
 )
 from llm_client import CachedLLM, LLMClient, OpenAICompatibleLLM
-from llm_postprocess import run_flow1, run_flow2
+from llm_postprocess import run_flow1, run_flow2, segments_to_paragraphs
 from preprocess import prepare_audio, validate_input
 from runner import run_raw_pass
-from schemas import Candidate, Paragraph, Replacement, Segment, Term
+from schemas import Candidate, Replacement, Segment, Term
 from session import SessionData, SessionManager
 from subtitle import build_cues, to_srt, to_vtt
 from summarize import Summary, summarize
@@ -181,13 +181,17 @@ class JobWorker:
                 self.asr_backend = get_backend(cfg)
             return self.asr_backend
 
-    def _get_llm_client(self, web_cfg: Config) -> LLMClient:
+    def _get_llm_client(self, web_cfg: Config, *, model_name: str | None = None) -> LLMClient:
+        resolved_model = (model_name or "").strip() or web_cfg.llm.model
         inner: LLMClient = (
             self.llm_client
             if self.llm_client is not None
-            else OpenAICompatibleLLM(model=web_cfg.llm.model)
+            else OpenAICompatibleLLM(
+                model=resolved_model,
+                request_interval_s=web_cfg.llm.request_interval_s,
+            )
         )
-        return CachedLLM(inner, model=web_cfg.llm.model, mode="web")
+        return CachedLLM(inner, model=resolved_model, mode="web")
 
     def enqueue_prepare(self, session_id: str, req: PrepareRequest) -> None:
         self.start()
@@ -557,26 +561,34 @@ class JobWorker:
             self._update_status(session, stage="LLM", progress=0.75)
             t3 = time.perf_counter()
             llm_terms = active_terms if web_cfg.glossary.use_llm else []
+            fast_model_name = web_cfg.llm.fast_model.strip() or web_cfg.llm.model
 
             try:
                 llm = self._get_llm_client(web_cfg)
+                fast_llm = (
+                    llm
+                    if fast_model_name == web_cfg.llm.model
+                    else self._get_llm_client(web_cfg, model_name=fast_model_name)
+                )
+
                 processed, f1_warnings = run_flow1(rule_segments, active_terms, llm, web_cfg)
                 warnings.extend(f1_warnings)
 
-                paragraphs, f2_warnings = run_flow2(
-                    processed, llm_terms, llm, mode=req.read_mode
-                )
+                if web_cfg.llm.enable_flow2:
+                    paragraphs, f2_warnings = run_flow2(
+                        processed, llm_terms, fast_llm, mode=req.read_mode
+                    )
+                else:
+                    paragraphs = segments_to_paragraphs(processed)
+                    f2_warnings = []
                 warnings.extend(f2_warnings)
 
-                summary = summarize(paragraphs, duration_s, llm_terms, llm)
+                summary = summarize(paragraphs, duration_s, llm_terms, fast_llm)
                 warnings.extend(summary.warnings)
             except Exception as exc:
                 _LOGGER.warning("LLM pipeline fallback triggered (%s)", type(exc).__name__)
                 processed = list(rule_segments)
-                paragraphs = [
-                    Paragraph(start=seg.start, end=seg.end, text=seg.text)
-                    for seg in processed
-                ]
+                paragraphs = segments_to_paragraphs(processed)
                 summary = Summary(overall="", sections=[], keywords=[], questions=[], warnings=[])
                 warnings.append(
                     "Không thể chạy hậu xử lý LLM; hệ thống đã giữ nguyên kết quả trước LLM."
@@ -633,6 +645,7 @@ class JobWorker:
                     "asr_backend": web_cfg.asr.backend,
                     "asr_model": web_cfg.asr.model,
                     "llm_model": web_cfg.llm.model,
+                    "fast_llm_model": fast_model_name,
                     "versions": {
                         "faster_whisper": _pkg_version("faster-whisper"),
                         "python_docx": _pkg_version("python-docx"),
