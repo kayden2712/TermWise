@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 import unicodedata
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from rapidfuzz import fuzz
@@ -18,8 +20,10 @@ from schemas import Paragraph, Segment, Term
 
 _BATCH_MAX_SEGMENTS = 20
 _BATCH_MAX_CHARS = 3500
+_MAX_BRIDGE_GAP = 2
 _MIN_FUZZY_TERM_LEN = 5
 _SELECT_TERM_THRESHOLD = 72.0
+_LOGGER = logging.getLogger(__name__)
 
 _EDGE_PUNCT = ".,!?;:\"'()[]{}«»…“”‘’"
 _FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)\s*```", re.IGNORECASE)
@@ -529,24 +533,113 @@ def validate_batch(
     return errors
 
 
-def _split_batches(segments: list[Segment]) -> list[list[Segment]]:
-    batches: list[list[Segment]] = []
-    current: list[Segment] = []
-    current_chars = 0
+@dataclass(frozen=True)
+class _Flow1Batch:
+    target_indices: list[int]
+    bridge_indices: list[int]
 
-    for seg in segments:
-        seg_len = len(seg.text)
-        if current and (
-            len(current) >= _BATCH_MAX_SEGMENTS or current_chars + seg_len > _BATCH_MAX_CHARS
+
+def _is_noisy_segment(seg: Segment, cfg: Config) -> bool:
+    """Xác định segment thuộc nhánh nhiễu/hallucination theo no_speech_prob và avg_logprob."""
+    return (
+        seg.no_speech_prob is not None
+        and seg.no_speech_prob > cfg.asr.high_no_speech_threshold
+        and seg.avg_logprob is not None
+        and seg.avg_logprob < cfg.asr.low_logprob_threshold
+    )
+
+
+def _is_suspect_segment(seg: Segment, cfg: Config) -> bool:
+    """Xác định segment nghi ngờ cần LLM sửa (từ xác suất thấp hoặc avg_logprob thấp)."""
+    if seg.words and any(
+        w.probability is not None and w.probability < cfg.asr.low_prob_threshold
+        for w in seg.words
+    ):
+        return True
+    return seg.avg_logprob is not None and seg.avg_logprob < cfg.asr.low_logprob_threshold
+
+
+def _split_oversized_cluster(
+    segments: list[Segment],
+    target_indices: list[int],
+) -> list[_Flow1Batch]:
+    """Tách cụm vượt ngưỡng batch thành các đơn vị nhỏ hơn, giữ cầu nối nằm gọn bên trong."""
+    sub_batches: list[_Flow1Batch] = []
+    cur_targets: list[int] = []
+    cur_bridges: list[int] = []
+    cur_chars = 0
+
+    for pos in target_indices:
+        new_bridges = list(range(cur_targets[-1] + 1, pos)) if cur_targets else []
+        added_chars = len(segments[pos].text) + sum(len(segments[b].text) for b in new_bridges)
+        if cur_targets and (
+            len(cur_targets) + 1 > _BATCH_MAX_SEGMENTS
+            or cur_chars + added_chars > _BATCH_MAX_CHARS
         ):
-            batches.append(current)
-            current = []
-            current_chars = 0
-        current.append(seg)
-        current_chars += seg_len
+            sub_batches.append(_Flow1Batch(target_indices=cur_targets, bridge_indices=cur_bridges))
+            cur_targets = [pos]
+            cur_bridges = []
+            cur_chars = len(segments[pos].text)
+        else:
+            cur_targets.append(pos)
+            cur_bridges.extend(new_bridges)
+            cur_chars += added_chars
 
-    if current:
-        batches.append(current)
+    if cur_targets:
+        sub_batches.append(_Flow1Batch(target_indices=cur_targets, bridge_indices=cur_bridges))
+    return sub_batches
+
+
+def _build_flow1_batches(
+    segments: list[Segment],
+    is_noisy: list[bool],
+    is_target: list[bool],
+) -> list[_Flow1Batch]:
+    """Gom cụm các segment nghi ngờ cách nhau 1–2 segment tin cậy cao rồi đóng gói theo batch."""
+    target_positions = [i for i, flag in enumerate(is_target) if flag]
+    if not target_positions:
+        return []
+
+    clusters: list[list[int]] = []
+    cur_cluster = [target_positions[0]]
+    for pos in target_positions[1:]:
+        prev_pos = cur_cluster[-1]
+        between = range(prev_pos + 1, pos)
+        if (pos - prev_pos - 1) <= _MAX_BRIDGE_GAP and all(not is_noisy[k] for k in between):
+            cur_cluster.append(pos)
+        else:
+            clusters.append(cur_cluster)
+            cur_cluster = [pos]
+    clusters.append(cur_cluster)
+
+    units: list[_Flow1Batch] = []
+    for cluster in clusters:
+        units.extend(_split_oversized_cluster(segments, cluster))
+
+    batches: list[_Flow1Batch] = []
+    cur_targets: list[int] = []
+    cur_bridges: list[int] = []
+    cur_chars = 0
+
+    for unit in units:
+        unit_chars = sum(len(segments[i].text) for i in unit.target_indices) + sum(
+            len(segments[i].text) for i in unit.bridge_indices
+        )
+        if cur_targets and (
+            len(cur_targets) + len(unit.target_indices) > _BATCH_MAX_SEGMENTS
+            or cur_chars + unit_chars > _BATCH_MAX_CHARS
+        ):
+            batches.append(_Flow1Batch(target_indices=cur_targets, bridge_indices=cur_bridges))
+            cur_targets = []
+            cur_bridges = []
+            cur_chars = 0
+
+        cur_targets.extend(unit.target_indices)
+        cur_bridges.extend(unit.bridge_indices)
+        cur_chars += unit_chars
+
+    if cur_targets:
+        batches.append(_Flow1Batch(target_indices=cur_targets, bridge_indices=cur_bridges))
     return batches
 
 
@@ -565,14 +658,18 @@ def _parse_json_list(raw_response: str) -> list[dict]:
 def _build_system_prompt() -> str:
     return (
         "Bạn là chuyên gia hiệu đính bản chép lời bài giảng tiếng Việt cho phụ đề (Luồng 1).\n"
-        "Nhiệm vụ: sửa lỗi chính tả, thêm dấu câu hợp lý, sửa lỗi nhận dạng giọng nói theo ngữ cảnh "
-        "và có thể chuẩn hóa chữ số viết bằng chữ sang chữ số.\n"
+        "Nhiệm vụ: CHỈ sửa lỗi chính tả, dấu câu và thuật ngữ sai (hoặc lỗi nhận dạng giọng nói) theo ngữ cảnh "
+        "và danh sách thuật ngữ tham khảo; có thể chuẩn hóa chữ số viết bằng chữ sang chữ số.\n"
         "Quy tắc bắt buộc:\n"
         "1. CHỈ trả về một mảng JSON hợp lệ dạng [{\"id\": <int>, \"text\": \"<str>\"}], "
-        "giữ đúng đủ từng id đầu vào, không thêm bớt đoạn và không thêm giải thích.\n"
-        "2. KHÔNG bịa hoặc thêm thông tin mới; độ dài mỗi đoạn phải sát bản gốc "
+        "giữ đúng đủ từng id trong danh sách cần hiệu đính, không thêm bớt đoạn và không thêm giải thích.\n"
+        "2. KHÔNG được xóa từ đệm/từ nối khẩu ngữ (như: ờ, à, ừm, thì, là, mà, kiểu như...) "
+        "và KHÔNG viết lại câu hoặc thay đổi cấu trúc câu; giữ nguyên các từ gốc không sai.\n"
+        "3. KHÔNG bịa hoặc thêm thông tin mới; độ dài mỗi đoạn phải sát bản gốc "
         "(lệch tối đa max(2, ceil(10% số từ))).\n"
-        "3. KHÔNG dịch các thuật ngữ có keep_english=true sang tiếng Việt.\n"
+        "4. KHÔNG dịch các thuật ngữ có keep_english=true sang tiếng Việt.\n"
+        "5. Các đoạn trong phần ngữ cảnh chỉ đọc (kể cả đoạn cầu nối) KHÔNG thuộc đầu ra; "
+        "tuyệt đối KHÔNG đưa id của chúng vào mảng JSON.\n"
     )
 
 
@@ -582,19 +679,25 @@ def _build_user_prompt(
     include_glossary: bool,
     prev_summary: str,
     prev_tail: list[Segment],
+    bridge_segments: list[Segment] | None = None,
     retry_feedback: str | None = None,
 ) -> str:
     parts: list[str] = []
 
-    if prev_summary or prev_tail:
+    if prev_summary or prev_tail or bridge_segments:
         context_lines: list[str] = []
         if prev_summary:
             context_lines.append(f"Tóm tắt khối trước: {prev_summary}")
         if prev_tail:
-            tail_txt = " | ".join(_nfc(s.text) for s in prev_tail)
-            context_lines.append(f"Các câu liền trước: {tail_txt}")
+            tail_txt = "\n".join(f"- id={s.id}: {_nfc(s.text)}" for s in prev_tail)
+            context_lines.append(f"Các đoạn liền trước (chỉ đọc):\n{tail_txt}")
+        if bridge_segments:
+            bridge_txt = "\n".join(f"- id={s.id}: {_nfc(s.text)}" for s in bridge_segments)
+            context_lines.append(
+                f"Các đoạn cầu nối giữa các đoạn cần hiệu đính (chỉ đọc, giữ đúng thứ tự theo id):\n{bridge_txt}"
+            )
         parts.append(
-            "Ngữ cảnh khối trước (chỉ để giữ mạch nhất quán, KHÔNG đưa vào JSON kết quả):\n"
+            "Ngữ cảnh chỉ đọc (chỉ để giữ mạch nhất quán theo thứ tự id, TUYỆT ĐỐI KHÔNG đưa vào JSON kết quả):\n"
             + "\n".join(context_lines)
         )
 
@@ -611,7 +714,7 @@ def _build_user_prompt(
 
     input_items = [{"id": seg.id, "text": _nfc(seg.text)} for seg in batch]
     parts.append(
-        "Các đoạn cần hiệu đính (trả về đúng mảng JSON [{\"id\": int, \"text\": str}]):\n"
+        "Các đoạn cần hiệu đính (trả về đúng mảng JSON theo các id dưới đây):\n"
         + json.dumps(input_items, ensure_ascii=False)
     )
     return "\n\n".join(parts)
@@ -631,7 +734,64 @@ def _clone_segment(seg: Segment, new_text: str) -> Segment:
         end=seg.end,
         text=_nfc(new_text),
         words=seg.words,
+        avg_logprob=seg.avg_logprob,
+        no_speech_prob=seg.no_speech_prob,
     )
+
+
+def _classify_flow1_segments(
+    segments: list[Segment],
+    cfg: Config,
+) -> tuple[list[bool], list[bool], list[str]]:
+    """Phân loại segment thành (is_noisy, is_target, warnings) và ghi log an toàn cho đoạn nhiễu."""
+    is_noisy: list[bool] = []
+    is_target: list[bool] = []
+    warnings: list[str] = []
+    filter_low_conf = bool(cfg.llm.filter_low_confidence)
+
+    for seg in segments:
+        noisy = _is_noisy_segment(seg, cfg)
+        is_noisy.append(noisy)
+        if noisy:
+            warnings.append(
+                f"Đoạn id={seg.id} ({seg.start:.2f}s–{seg.end:.2f}s) nghi nhiễu/hallucination "
+                "(no_speech_prob cao, avg_logprob thấp); đã giữ nguyên văn bản ASR."
+            )
+            _LOGGER.warning(
+                "Flow1 skipped noisy segment id=%d (start=%.2f, end=%.2f, no_speech_prob=%.3f, avg_logprob=%.3f)",
+                seg.id,
+                seg.start,
+                seg.end,
+                seg.no_speech_prob,
+                seg.avg_logprob,
+            )
+            is_target.append(False)
+        elif not filter_low_conf:
+            is_target.append(True)
+        else:
+            is_target.append(_is_suspect_segment(seg, cfg))
+
+    return (is_noisy, is_target, warnings)
+
+
+def _next_prev_tail(
+    batch_idx: int,
+    batches: list[_Flow1Batch],
+    batch_output: list[Segment],
+    result_segments: list[Segment],
+    is_noisy: list[bool],
+) -> list[Segment]:
+    if batch_idx + 1 >= len(batches):
+        return batch_output[-2:]
+    last_pos = batches[batch_idx].target_indices[-1]
+    next_first_pos = batches[batch_idx + 1].target_indices[0]
+    gap_range = range(last_pos + 1, next_first_pos)
+    if (next_first_pos - last_pos - 1) <= _MAX_BRIDGE_GAP and all(
+        not is_noisy[k] for k in gap_range
+    ):
+        between_tail = [result_segments[k] for k in gap_range]
+        return (batch_output[-1:] + between_tail)[-2:]
+    return batch_output[-2:]
 
 
 def run_flow1(
@@ -644,17 +804,29 @@ def run_flow1(
     if not segments:
         return ([], [])
 
+    result_segments = [_clone_segment(seg, seg.text) for seg in segments]
+    is_noisy, is_target, warnings = _classify_flow1_segments(segments, cfg)
+
+    if not cfg.llm.enable_flow1:
+        return (result_segments, warnings)
+
+    batches = _build_flow1_batches(segments, is_noisy, is_target)
+    if not batches:
+        return (result_segments, warnings)
+
     system_prompt = _build_system_prompt()
-    batches = _split_batches(segments)
     max_retries = max(0, cfg.llm.max_retries)
     include_glossary = bool(cfg.glossary.use_llm)
 
-    result_segments: list[Segment] = []
-    warnings: list[str] = []
     prev_summary = ""
     prev_tail: list[Segment] = []
 
-    for batch_idx, batch in enumerate(batches):
+    for batch_idx, batch_plan in enumerate(batches):
+        batch = [segments[idx] for idx in batch_plan.target_indices]
+        bridge_segments = [segments[idx] for idx in batch_plan.bridge_indices]
+        target_ids = {s.id for s in batch}
+        read_only_context_ids = {s.id for s in bridge_segments} | {s.id for s in prev_tail}
+
         batch_text = " ".join(_nfc(s.text) for s in batch)
         selected_terms = (
             select_terms(batch_text, terms, limit=cfg.llm.max_terms)
@@ -674,6 +846,7 @@ def run_flow1(
                 include_glossary=include_glossary,
                 prev_summary=prev_summary,
                 prev_tail=prev_tail,
+                bridge_segments=bridge_segments,
                 retry_feedback=retry_feedback if attempt > 0 else None,
             )
 
@@ -686,8 +859,8 @@ def run_flow1(
             try:
                 parsed = _parse_json_list(raw_reply)
             except (ValueError, TypeError):
-                last_parsed = None
-                last_errors = {seg.id: "Phản hồi LLM không phải JSON hợp lệ." for seg in batch}
+                if last_parsed is None:
+                    last_errors = {seg.id: "Phản hồi LLM không phải JSON hợp lệ." for seg in batch}
                 retry_feedback = (
                     "Phản hồi trước không đúng định dạng mảng JSON [{\"id\": int, \"text\": str}]."
                 )
@@ -696,14 +869,18 @@ def run_flow1(
             validation_errors = validate_batch(batch, parsed, terms)
             last_parsed = parsed
             last_errors = validation_errors
-            if not validation_errors:
+            target_errors = {k: v for k, v in validation_errors.items() if k in target_ids}
+            if not target_errors:
                 break
 
-            reasons = "; ".join(f"id={k}: {v}" for k, v in sorted(validation_errors.items())[:5])
-            retry_feedback = f"Kết quả trước vi phạm ràng buộc ({reasons}). Hãy trả lại đúng JSON hợp lệ."
+            reasons = "; ".join(f"id={k}: {v}" for k, v in sorted(target_errors.items())[:5])
+            retry_feedback = (
+                f"Kết quả trước vi phạm ràng buộc ({reasons}). "
+                "Hãy trả lại đúng JSON hợp lệ cho các id cần hiệu đính."
+            )
 
         batch_output: list[Segment] = []
-        if call_failed_exc is not None:
+        if call_failed_exc is not None and last_parsed is None:
             warn_msg = (
                 f"Không thể gọi dịch vụ LLM ở khối {batch_idx + 1} ({call_failed_exc}); "
                 "đã giữ nguyên văn bản ASR trước LLM."
@@ -718,6 +895,14 @@ def run_flow1(
             )
             batch_output = [_clone_segment(seg, seg.text) for seg in batch]
         else:
+            if call_failed_exc is not None:
+                warn_msg = (
+                    f"Không thể gọi dịch vụ LLM khi thử lại ở khối {batch_idx + 1} ({call_failed_exc}); "
+                    "chỉ áp dụng các đoạn hợp lệ trước đó."
+                )
+                if warn_msg not in warnings:
+                    warnings.append(warn_msg)
+
             parsed_by_id: dict[int, str] = {}
             for item in last_parsed:
                 if (
@@ -726,25 +911,32 @@ def run_flow1(
                     and isinstance(item.get("id"), int)
                     and isinstance(item.get("text"), str)
                 ):
-                    parsed_by_id[item["id"]] = _nfc(item["text"]).strip()
+                    item_id = item["id"]
+                    if item_id in target_ids:
+                        parsed_by_id[item_id] = _nfc(item["text"]).strip()
 
-            extra_ids = sorted(k for k in last_errors if k not in {s.id for s in batch})
-            if extra_ids:
+            unexpected_extra_ids = sorted(
+                k
+                for k in last_errors
+                if k not in target_ids and k not in read_only_context_ids and k != -1
+            )
+            if unexpected_extra_ids:
                 warnings.append(
-                    f"Khối {batch_idx + 1} có ID không khớp trong đầu ra LLM ({extra_ids}); đã bỏ qua."
+                    f"Khối {batch_idx + 1} có ID không khớp trong đầu ra LLM ({unexpected_extra_ids}); đã bỏ qua."
                 )
 
-            for seg in batch:
+            for seg_pos, seg in zip(batch_plan.target_indices, batch):
                 if seg.id in last_errors or seg.id not in parsed_by_id:
                     reason = last_errors.get(seg.id, f"Thiếu đoạn id={seg.id} trong phản hồi LLM.")
                     warnings.append(f"Đoạn id={seg.id} quay về bản trước LLM: {reason}")
-                    batch_output.append(_clone_segment(seg, seg.text))
+                    cloned = _clone_segment(seg, seg.text)
                 else:
-                    batch_output.append(_clone_segment(seg, parsed_by_id[seg.id]))
+                    cloned = _clone_segment(seg, parsed_by_id[seg.id])
+                result_segments[seg_pos] = cloned
+                batch_output.append(cloned)
 
-        result_segments.extend(batch_output)
         prev_summary = _summarize_batch(batch_output)
-        prev_tail = batch_output[-2:]
+        prev_tail = _next_prev_tail(batch_idx, batches, batch_output, result_segments, is_noisy)
 
     return (result_segments, warnings)
 
