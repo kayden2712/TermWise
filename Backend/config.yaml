@@ -4,13 +4,14 @@ max_duration_min: 120
 loudness_lufs: -16
 
 asr:
-  model: small
+  model: large-v3-turbo
   backend: faster-whisper
   bias: hotwords
   prompt_max_chars: 400
   hotwords_max_chars: 200
   hotwords_max_terms: 30
   low_prob_threshold: 0.5
+  low_prob_min_ratio: 0.10
   low_logprob_threshold: -0.7
   high_no_speech_threshold: 0.6
   raw_pipeline: batched

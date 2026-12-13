@@ -154,6 +154,24 @@ def _norm_for_dedup(text: str) -> str:
     return " ".join(cleaned.split())
 
 
+def _find_nvidia_venv_lib_dirs() -> list[Path]:
+    """Tìm các thư mục thư viện CUDA do pip/uv cài trong site-packages/nvidia/*/lib."""
+    dirs: list[Path] = []
+    seen: set[Path] = set()
+    for base in sys.path:
+        if not base:
+            continue
+        nvidia_root = Path(base) / "nvidia"
+        if not nvidia_root.is_dir():
+            continue
+        for lib_dir in sorted(nvidia_root.glob("*/lib")):
+            resolved = lib_dir.resolve()
+            if lib_dir.is_dir() and resolved not in seen:
+                seen.add(resolved)
+                dirs.append(lib_dir)
+    return dirs
+
+
 def _can_load_any_library(candidates: tuple[str, ...]) -> bool:
     for lib_name in candidates:
         try:
@@ -161,6 +179,16 @@ def _can_load_any_library(candidates: tuple[str, ...]) -> bool:
             return True
         except OSError:
             continue
+    for lib_dir in _find_nvidia_venv_lib_dirs():
+        for lib_name in candidates:
+            candidate_path = lib_dir / lib_name
+            if not candidate_path.is_file():
+                continue
+            try:
+                ctypes.CDLL(str(candidate_path), mode=ctypes.RTLD_GLOBAL)
+                return True
+            except OSError:
+                continue
     return False
 
 
@@ -181,7 +209,15 @@ def _is_cuda_runtime_available() -> bool:
         cublas_libs = ("libcublas.so.12",)
         cudnn_libs = ("libcudnn_ops.so.9", "libcudnn_ops_infer.so.8")
 
-    return _can_load_any_library(cublas_libs) and _can_load_any_library(cudnn_libs)
+    ok = _can_load_any_library(cublas_libs) and _can_load_any_library(cudnn_libs)
+    if not ok:
+        _LOGGER.warning(
+            "Phát hiện GPU CUDA nhưng không nạp được thư viện cuBLAS/cuDNN (%s, %s); "
+            "đang fallback về CPU int8. Cài nvidia-cublas-cu12 và nvidia-cudnn-cu12 vào .venv để bật GPU.",
+            cublas_libs[0],
+            cudnn_libs[0],
+        )
+    return ok
 
 
 class FasterWhisperBackend:
@@ -229,11 +265,15 @@ class FasterWhisperBackend:
 
         if _is_cuda_runtime_available():
             try:
-                self._model = WhisperModel(self.model_name, device="cuda", compute_type="default")
+                self._model = WhisperModel(self.model_name, device="cuda", compute_type="int8_float16")
                 self._device = "cuda"
                 return self._model
-            except Exception:
-                pass
+            except Exception as exc:
+                _LOGGER.warning(
+                    "Không thể nạp mô hình ASR '%s' trên CUDA (%s); đang fallback về CPU int8.",
+                    self.model_name,
+                    type(exc).__name__,
+                )
 
         try:
             self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")

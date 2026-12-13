@@ -204,6 +204,7 @@ def test_asr_and_llm_reduction_defaults_and_both_bias(tmp_path: Path) -> None:
     cfg = load_config()
     assert cfg.asr.bias == "hotwords"
     assert cfg.asr.low_logprob_threshold == -0.7
+    assert cfg.asr.low_prob_min_ratio == 0.10
     assert cfg.asr.high_no_speech_threshold == 0.6
     assert cfg.llm.enable_flow1 is True
     assert cfg.llm.filter_low_confidence is True

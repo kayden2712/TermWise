@@ -20,13 +20,14 @@ _VALID_ASR_PIPELINES = {"batched", "standard"}
 
 @dataclass
 class ASRConfig:
-    model: str = "small"
+    model: str = "large-v3-turbo"
     backend: str = "faster-whisper"
     bias: str = "hotwords"
     prompt_max_chars: int = 400
     hotwords_max_chars: int = 200
     hotwords_max_terms: int = 30
     low_prob_threshold: float = 0.5
+    low_prob_min_ratio: float = 0.10
     low_logprob_threshold: float = -0.7
     high_no_speech_threshold: float = 0.6
     raw_pipeline: str = "batched"
@@ -248,6 +249,16 @@ def _validate_config_values(cfg: Config) -> None:
         raise UserError(
             message_vi=f"Ngưỡng asr.low_prob_threshold={cfg.asr.low_prob_threshold} phải nằm trong đoạn [0.0, 1.0].",
             hint_vi="Đặt asr.low_prob_threshold trong khoảng 0.0 đến 1.0 (mặc định 0.5).",
+        )
+    if (
+        isinstance(cfg.asr.low_prob_min_ratio, bool)
+        or not isinstance(cfg.asr.low_prob_min_ratio, (int, float))
+        or not math.isfinite(cfg.asr.low_prob_min_ratio)
+        or not (0.0 <= cfg.asr.low_prob_min_ratio <= 1.0)
+    ):
+        raise UserError(
+            message_vi=f"Ngưỡng asr.low_prob_min_ratio={cfg.asr.low_prob_min_ratio} phải nằm trong đoạn [0.0, 1.0].",
+            hint_vi="Đặt asr.low_prob_min_ratio trong khoảng 0.0 đến 1.0 (mặc định 0.10).",
         )
     if (
         isinstance(cfg.asr.low_logprob_threshold, bool)

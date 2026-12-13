@@ -1191,3 +1191,28 @@ def test_flow1_oversized_bridged_cluster_splits_cleanly_across_batches() -> None
             assert out[i].text == f"Đoạn {i} đã sửa."
         else:
             assert out[i].text == f"Đoạn {i} cầu nối."
+
+
+def test_low_prob_min_ratio_filters_isolated_filler_word() -> None:
+    from llm_postprocess import _is_suspect_segment
+    from schemas import Word
+
+    cfg = load_config()
+    cfg.asr.low_prob_threshold = 0.5
+    cfg.asr.low_prob_min_ratio = 0.10
+
+    # 1 weak word out of 12 (8.3% < 10%) with good avg_logprob -> NOT suspect
+    words_one_weak = [Word(text=f"w{i}", start=i * 0.2, end=(i + 1) * 0.2, probability=0.95) for i in range(12)]
+    words_one_weak[3] = Word(text="thì", start=0.6, end=0.8, probability=0.3)
+    seg_good = Segment(id=0, start=0.0, end=2.4, text=" ".join(w.text for w in words_one_weak), words=words_one_weak, avg_logprob=-0.2)
+    assert _is_suspect_segment(seg_good, cfg) is False
+
+    # 2 weak words out of 12 (16.7% >= 10%) -> suspect
+    words_two_weak = list(words_one_weak)
+    words_two_weak[7] = Word(text="cái", start=1.4, end=1.6, probability=0.2)
+    seg_bad = Segment(id=1, start=2.4, end=4.8, text=" ".join(w.text for w in words_two_weak), words=words_two_weak, avg_logprob=-0.2)
+    assert _is_suspect_segment(seg_bad, cfg) is True
+
+    # ratio 0.0 keeps legacy any-single-word behavior
+    cfg.asr.low_prob_min_ratio = 0.0
+    assert _is_suspect_segment(seg_good, cfg) is True

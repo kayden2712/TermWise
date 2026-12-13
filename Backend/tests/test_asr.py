@@ -316,7 +316,7 @@ def test_faster_whisper_uses_cuda_then_falls_back_to_cpu_on_load_error(
     backend = FasterWhisperBackend(model_name="small")
     backend._load_model()
 
-    assert recorded == [("small", "cuda", "default"), ("small", "cpu", "int8")]
+    assert recorded == [("small", "cuda", "int8_float16"), ("small", "cpu", "int8")]
 
 
 class FakeHotwordsASR:

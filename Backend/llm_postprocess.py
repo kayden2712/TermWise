@@ -550,13 +550,21 @@ def _is_noisy_segment(seg: Segment, cfg: Config) -> bool:
 
 
 def _is_suspect_segment(seg: Segment, cfg: Config) -> bool:
-    """Xác định segment nghi ngờ cần LLM sửa (từ xác suất thấp hoặc avg_logprob thấp)."""
-    if seg.words and any(
-        w.probability is not None and w.probability < cfg.asr.low_prob_threshold
-        for w in seg.words
-    ):
+    """Xác định segment nghi ngờ cần LLM sửa (tỷ lệ từ xác suất thấp hoặc avg_logprob thấp)."""
+    if seg.avg_logprob is not None and seg.avg_logprob < cfg.asr.low_logprob_threshold:
         return True
-    return seg.avg_logprob is not None and seg.avg_logprob < cfg.asr.low_logprob_threshold
+    if not seg.words:
+        return False
+    scored_words = [w for w in seg.words if w.probability is not None]
+    if not scored_words:
+        return False
+    bad_count = sum(1 for w in scored_words if w.probability is not None and w.probability < cfg.asr.low_prob_threshold)
+    if bad_count == 0:
+        return False
+    min_ratio = float(cfg.asr.low_prob_min_ratio)
+    if min_ratio <= 0.0:
+        return True
+    return (bad_count / len(scored_words)) >= min_ratio
 
 
 def _split_oversized_cluster(
