@@ -230,6 +230,9 @@ describe("createApiClient — fetch endpoints & download URL", () => {
           rtf: {},
         });
       }
+      if (url.endsWith("/edits") && init?.method === "PUT") {
+        return jsonResponse({ segments: [], paragraphs: [], updated: true });
+      }
       if (init?.method === "DELETE") {
         return jsonResponse({ deleted: true, session_id: "s1" });
       }
@@ -278,7 +281,12 @@ describe("createApiClient — fetch endpoints & download URL", () => {
     });
     await client.getStatus("s1", controller.signal);
     await client.getResult("s1", controller.signal);
+    await client.updateEdits("s1", {
+      segments: [{ id: 0, start: 0, end: 2, text: nfdTopic, words: null }],
+      paragraphs: [{ start: 0, end: 2, text: nfdDomain }],
+    });
     await client.deleteSession("s1");
+    expect(client.getAudioUrl("s1")).toBe("/api/sessions/s1/audio");
 
     expect(calls.map((c) => `${c.init?.method ?? "GET"} ${c.url}`)).toEqual([
       "GET /api/domains",
@@ -291,8 +299,13 @@ describe("createApiClient — fetch endpoints & download URL", () => {
       "POST /api/sessions/s1/run",
       "GET /api/sessions/s1/status",
       "GET /api/sessions/s1/result",
+      "PUT /api/sessions/s1/edits",
       "DELETE /api/sessions/s1",
     ]);
+
+    const editsBody = JSON.parse(String(calls[10].init?.body));
+    expect(editsBody.segments[0].text).toBe(nfdTopic.normalize("NFC"));
+    expect(editsBody.paragraphs[0].text).toBe(nfdDomain.normalize("NFC"));
 
     // Check multipart FormData field "file" for terms and doc uploads
     expect(calls[2].init?.body).toBeInstanceOf(FormData);

@@ -1,35 +1,59 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif: "Lora", Georgia, "Times New Roman", serif;
+  /* Typography — Stitch Termwise Dark Studio (bundled offline via @fontsource) */
   --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-headline: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --color-bg: #FAFAF9;
-  --color-surface: #FFFFFF;
-  --color-surface-muted: #F5F5F4;
-  --color-border: #E7E5E4;
-  --color-ink: #1C1917;
-  --color-ink-muted: #57534E;
+  /* Stitch Termwise Dark Studio Palette */
+  --color-canvas-bg: #0E0D0C;
+  --color-surface: #141311;
+  --color-card-surface: #191715;
+  --color-surface-elevated: #211E1B;
+  --color-card-border: #292622;
+  --color-outline: #3D3832;
+  --color-on-surface: #F5F4F2;
+  --color-on-surface-variant: #9E9A93;
 
-  --color-primary: #4338CA;
-  --color-primary-hover: #3730A3;
-  --color-primary-soft: #EEF2FF;
+  --color-primary: #E8A23B;
+  --color-primary-hover: #D6912C;
+  --color-on-primary: #121110;
 
-  --color-verified: #0F766E;
-  --color-verified-soft: #F0FDFA;
+  --color-amber-tint: #282014;
+  --color-on-amber-tint: #F6C16E;
+  --color-amber-border: #59411D;
 
-  --color-warning: #B45309;
-  --color-warning-soft: #FFFBEB;
+  --color-secondary-blue: #5B88C7;
+  --color-secondary-blue-soft: #141E2B;
+  --color-secondary-blue-border: #2A4365;
 
-  --color-danger: #BE123C;
-  --color-danger-soft: #FFF1F2;
+  --color-error: #F87171;
+  --color-error-container: #2B1616;
+  --color-on-error-container: #FCA5A5;
+
+  /* Semantic aliases (keep full compatibility across components) */
+  --color-bg: #0E0D0C;
+  --color-surface-muted: #211E1B;
+  --color-border: #292622;
+  --color-ink: #F5F4F2;
+  --color-ink-muted: #9E9A93;
+  --color-primary-soft: #282014;
+  --color-verified: #5B88C7;
+  --color-verified-soft: #141E2B;
+  --color-warning: #F6C16E;
+  --color-warning-soft: #282014;
+  --color-danger: #F87171;
+  --color-danger-soft: #2B1616;
 }
 
 @layer base {
   html {
     font-size: 16px;
-    background-color: var(--color-bg);
-    color: var(--color-ink);
+    color-scheme: dark;
+    background-color: var(--color-canvas-bg);
+    color: var(--color-on-surface);
   }
 
   body {
@@ -37,14 +61,19 @@
     min-height: 100dvh;
     line-height: 1.55;
     overflow-x: clip;
+    background-color: var(--color-canvas-bg);
+    color: var(--color-on-surface);
   }
 
   button,
   a,
   [role="button"],
   [role="radio"],
+  [role="switch"],
+  [role="tab"],
   input[type="checkbox"],
   input[type="radio"],
+  select,
   summary {
     touch-action: manipulation;
   }
@@ -53,6 +82,10 @@
   a[href],
   summary {
     cursor: pointer;
+  }
+
+  details > summary::-webkit-details-marker {
+    display: none;
   }
 
   :focus-visible {

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { ChangeEvent, DragEvent, RefObject } from "react";
+import type { ChangeEvent, DragEvent, KeyboardEvent, MouseEvent, RefObject } from "react";
 import {
+  ArrowLeftRight,
   ArrowRight,
   CheckCircle2,
   FileAudio,
   FolderOpen,
   Loader2,
-  RefreshCw,
   UploadCloud,
 } from "lucide-react";
 import { toApiClientError } from "../api/client";
@@ -159,6 +159,23 @@ export function StepUpload({
     }
   };
 
+  const handleDropzoneClick = (event: MouseEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest("button")) {
+      return;
+    }
+    triggerFilePicker();
+  };
+
+  const handleDropzoneKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      triggerFilePicker();
+    }
+  };
+
   const handleFileInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0];
     event.target.value = "";
@@ -197,22 +214,10 @@ export function StepUpload({
   const canContinue = uploadedFile !== null && !isUploading;
 
   return (
-    <section className="space-y-6 font-sans" aria-labelledby="step-upload-title">
-      <header className="space-y-1.5">
-        <h1
-          id="step-upload-title"
-          ref={headingRef}
-          tabIndex={-1}
-          className="font-serif text-2xl font-semibold tracking-tight text-[var(--color-ink)] outline-none sm:text-3xl"
-        >
-          Tải tệp bài giảng
-        </h1>
-        <p className="text-sm text-[var(--color-ink-muted)] sm:text-base">
-          Chọn bản ghi âm hoặc video bài giảng để bắt đầu nhận dạng và chuẩn hóa
-          thuật ngữ chuyên ngành.
-        </p>
-      </header>
-
+    <section
+      className="flex flex-col gap-6 font-sans"
+      aria-labelledby="step-upload-title"
+    >
       <PrivacyBanner />
 
       <input
@@ -226,138 +231,184 @@ export function StepUpload({
         aria-label="Tệp bài giảng âm thanh hoặc video"
       />
 
-      <div
-        data-dropzone="true"
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        className={`rounded-2xl border-2 transition-colors ${
-          isUploading
-            ? "border-[var(--color-primary)] bg-[var(--color-surface)] p-6 sm:p-8"
-            : uploadedFile
-              ? isDragOver
-                ? "border-dashed border-[var(--color-primary)] bg-[var(--color-primary-soft)] p-6"
-                : "border-solid border-teal-200 bg-[var(--color-surface)] p-6"
+      {/* Main Stitch Upload Card */}
+      <div className="flex flex-col gap-5 rounded-xl border border-card-border bg-card-surface p-6">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <h1
+              id="step-upload-title"
+              ref={headingRef}
+              tabIndex={-1}
+              className="text-[18px] leading-[26px] font-semibold tracking-tight text-on-surface outline-none sm:text-[20px]"
+            >
+              Tải tệp bài giảng
+            </h1>
+            <p className="text-xs leading-relaxed text-on-surface-variant sm:text-[13px]">
+              Chọn hoặc kéo thả bản ghi âm thanh hoặc video bài giảng để bắt đầu
+              tách lời và chuẩn hóa thuật ngữ.
+            </p>
+          </div>
+          <span className="shrink-0 rounded-md border border-card-border bg-surface-elevated px-2.5 py-1 font-mono text-xs font-medium text-on-surface-variant">
+            Local Whisper
+          </span>
+        </header>
+
+        {/* Dashed Dropzone */}
+        <div
+          data-dropzone="true"
+          tabIndex={isUploading ? -1 : 0}
+          aria-label="Kéo thả tệp bài giảng hoặc nhấn Enter để chọn tệp từ máy"
+          onClick={handleDropzoneClick}
+          onKeyDown={handleDropzoneKeyDown}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`flex flex-col items-center justify-between gap-4 rounded-xl border-2 border-dashed px-6 py-8 transition-colors duration-150 sm:flex-row ${
+            isUploading
+              ? "cursor-wait border-amber-border bg-surface opacity-70"
               : isDragOver
-                ? "border-dashed border-[var(--color-primary)] bg-[var(--color-primary-soft)] p-8 text-center sm:p-10"
-                : "border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-8 text-center hover:border-stone-300 sm:p-10"
-        }`}
-      >
+                ? "cursor-pointer border-primary bg-amber-tint/50"
+                : "cursor-pointer border-outline bg-surface hover:border-primary"
+          }`}
+        >
+          <div className="flex items-center gap-4">
+            <div
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                isDragOver
+                  ? "border-primary bg-primary text-on-primary"
+                  : "border-amber-border bg-amber-tint text-primary"
+              }`}
+            >
+              <UploadCloud className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-sm font-semibold text-on-surface">
+                {isDragOver
+                  ? "Thả tệp bài giảng vào đây"
+                  : "Kéo thả tệp vào đây hoặc chọn từ máy tính"}
+              </span>
+              <span className="text-xs text-on-surface-variant tabular-nums">
+                Hỗ trợ{" "}
+                <span className="font-mono text-on-surface/90">
+                  .mp3, .wav, .m4a, .mp4
+                </span>{" "}
+                · Tối đa 500 MB / 120 phút
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={isUploading}
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerFilePicker();
+            }}
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-lg border border-card-border bg-surface-elevated px-4 py-2 text-[13px] font-medium text-on-surface transition-colors duration-150 hover:border-outline disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FolderOpen className="h-4 w-4 text-primary" aria-hidden="true" />
+            <span>
+              Chọn tệp<span className="sr-only"> từ máy tính</span>
+            </span>
+          </button>
+        </div>
+
+        {/* Active Upload Progress Bar */}
         {isUploading ? (
-          <div className="space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)]">
-                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+          <div className="flex flex-col gap-3 rounded-lg border border-amber-border bg-surface p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-border bg-amber-tint text-primary">
+                  <Loader2
+                    className="h-4 w-4 motion-safe:animate-spin"
+                    aria-hidden="true"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-on-surface">
+                    Đang tải tệp bài giảng lên máy chủ…
+                  </p>
+                  <p className="text-xs text-on-surface-variant wrap-anywhere">
+                    {uploadingName}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[var(--color-ink)]">
-                  Đang tải tệp bài giảng lên máy chủ…
-                </p>
-                <p className="mt-0.5 text-sm text-[var(--color-ink-muted)] wrap-anywhere">
-                  {uploadingName}
-                </p>
-              </div>
-              <span className="shrink-0 text-sm font-semibold text-[var(--color-primary)] tabular-nums">
+              <span className="shrink-0 font-mono text-sm font-bold text-primary tabular-nums">
                 {progress.percent}%
               </span>
             </div>
 
-            <div
-              role="progressbar"
-              aria-label="Tiến độ tải tệp lên"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progress.percent}
-              className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-muted)]"
-            >
+            <div className="flex items-center gap-3">
               <div
-                className="h-full w-full origin-left rounded-full bg-[var(--color-primary)] transition-transform duration-300"
-                style={{
-                  transform: `scaleX(${Math.max(0, Math.min(100, progress.percent)) / 100})`,
-                }}
-              />
-            </div>
-
-            <div className="flex items-center justify-between text-xs text-[var(--color-ink-muted)] tabular-nums">
-              <span>
+                role="progressbar"
+                aria-label="Tiến độ tải tệp lên"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress.percent}
+                className="h-2 flex-1 overflow-hidden rounded-full bg-surface-elevated"
+              >
+                <div
+                  className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-300 ease-out"
+                  style={{
+                    transform: `scaleX(${Math.max(0, Math.min(100, progress.percent)) / 100})`,
+                  }}
+                />
+              </div>
+              <span className="shrink-0 font-mono text-xs text-on-surface-variant tabular-nums">
                 {formatMegabytes(progress.loaded)} /{" "}
                 {formatMegabytes(progress.total)} MB
               </span>
-              <span>Vui lòng giữ tab này mở</span>
             </div>
           </div>
         ) : uploadedFile ? (
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-start gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--color-verified-soft)] text-[var(--color-verified)]">
-                <FileAudio className="h-6 w-6" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-verified)]">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Đã tải tệp sẵn sàng</span>
+          /* Active Uploaded File Confirmation Bar */
+          <div className="flex flex-col gap-3 rounded-lg border border-card-border bg-surface p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-border bg-amber-tint text-on-amber-tint">
+                  <FileAudio className="h-4 w-4" aria-hidden="true" />
                 </div>
-                <p className="text-base font-semibold text-[var(--color-ink)] wrap-anywhere">
-                  {uploadedFile.filename}
-                </p>
-                <p className="text-sm text-[var(--color-ink-muted)] tabular-nums">
-                  <span>{formatDuration(uploadedFile.duration)}</span>
-                  <span className="mx-2 text-stone-300" aria-hidden="true">
-                    ·
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-on-surface wrap-anywhere">
+                    {uploadedFile.filename}
                   </span>
-                  <span>{formatMegabytes(uploadedFile.sizeBytes)} MB</span>
-                </p>
+                  <span className="inline-flex shrink-0 items-center rounded-sm border border-card-border bg-surface-elevated px-2 py-0.5 font-mono text-xs text-on-surface-variant tabular-nums">
+                    {formatDuration(uploadedFile.duration)}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-secondary-blue-border bg-secondary-blue-soft px-2 py-0.5 text-xs font-medium text-secondary-blue">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Đã tải tệp sẵn sàng</span>
+                  </span>
+                </div>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={triggerFilePicker}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 text-sm font-semibold text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-muted)]"
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              <span>Đổi tệp khác</span>
-            </button>
-          </div>
-        ) : (
-          <div className="mx-auto flex max-w-md flex-col items-center space-y-4">
-            <div
-              className={`flex h-14 w-14 items-center justify-center rounded-2xl transition-colors ${
-                isDragOver
-                  ? "bg-[var(--color-primary)] text-white"
-                  : "bg-[var(--color-primary-soft)] text-[var(--color-primary)]"
-              }`}
-            >
-              <UploadCloud className="h-7 w-7" aria-hidden="true" />
-            </div>
-
-            <div className="space-y-1">
-              <p className="text-base font-semibold text-[var(--color-ink)]">
-                {isDragOver
-                  ? "Thả tệp bài giảng vào đây"
-                  : "Kéo thả tệp bài giảng vào đây"}
-              </p>
-              <p className="text-sm text-[var(--color-ink-muted)]">
-                Hỗ trợ{" "}
-                <span className="font-medium text-[var(--color-ink)]">
-                  .mp3, .wav, .m4a, .mp4
+              <button
+                type="button"
+                onClick={triggerFilePicker}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-on-surface-variant transition-colors duration-150 hover:bg-surface-elevated hover:text-on-surface"
+              >
+                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  Đổi tệp<span className="sr-only"> khác</span>
                 </span>
-              </p>
-              <p className="text-xs text-[var(--color-ink-muted)] tabular-nums">
-                Giới hạn tối đa 500 MB · 120 phút
-              </p>
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={triggerFilePicker}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-[var(--color-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--color-primary)] shadow-xs transition-colors hover:bg-[var(--color-primary-soft)]"
-            >
-              <FolderOpen className="h-4 w-4" aria-hidden="true" />
-              <span>Chọn tệp từ máy tính</span>
-            </button>
+            {/* Sleek 100% Amber Progress Bar */}
+            <div className="flex items-center gap-3">
+              <div
+                className="h-2 flex-1 overflow-hidden rounded-full bg-surface-elevated"
+                aria-hidden="true"
+              >
+                <div className="h-full w-full rounded-full bg-primary" />
+              </div>
+              <span className="shrink-0 font-mono text-xs text-on-surface-variant tabular-nums">
+                {formatMegabytes(uploadedFile.sizeBytes)} /{" "}
+                {formatMegabytes(uploadedFile.sizeBytes)} MB
+              </span>
+            </div>
           </div>
-        )}
+        ) : null}
       </div>
 
       {error && (
@@ -369,12 +420,13 @@ export function StepUpload({
         />
       )}
 
-      <footer className="flex items-center justify-end border-t border-[var(--color-border)] pt-5">
+      {/* Bottom Action Bar */}
+      <footer className="flex items-center justify-end border-t border-card-border pt-4">
         <button
           type="button"
           onClick={onNext}
           disabled={!canContinue}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-semibold text-on-primary transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-45"
         >
           <span>Tiếp tục chọn chủ đề</span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />

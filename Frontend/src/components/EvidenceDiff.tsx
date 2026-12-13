@@ -40,10 +40,10 @@ function highlightMatches(
 }
 
 const BEFORE_MARK_CLASS =
-  "rounded bg-[var(--color-warning-soft)] px-1 font-medium text-[var(--color-warning)] line-through decoration-[var(--color-warning)]";
+  "rounded-sm border border-amber-border/60 bg-amber-tint px-1 py-0.5 font-medium text-on-amber-tint line-through decoration-on-amber-tint";
 
 const AFTER_MARK_CLASS =
-  "rounded bg-[var(--color-verified-soft)] px-1 font-medium text-[var(--color-verified)]";
+  "rounded-sm border border-secondary-blue-border bg-secondary-blue-soft px-1 py-0.5 font-medium text-secondary-blue";
 
 export function EvidenceDiff({
   evidence,
@@ -74,23 +74,23 @@ export function EvidenceDiff({
           {visibleItems.map((ev, index) => (
             <li
               key={`${ev.segment_id}-${ev.variant}-${index}`}
-              className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-sm"
+              className="rounded-lg border border-card-border bg-surface p-3 text-sm"
             >
-              <div className="mb-2 flex items-center justify-between gap-2 text-xs text-[var(--color-ink-muted)]">
-                <span className="font-medium text-[var(--color-ink)]">
+              <div className="mb-2 flex items-center justify-between gap-2 text-xs text-on-surface-variant">
+                <span className="font-medium text-on-surface">
                   Biến thể: {ev.variant}
                 </span>
-                <span className="rounded bg-[var(--color-surface-muted)] px-2 py-0.5 font-medium text-[var(--color-ink-muted)] tabular-nums">
+                <span className="rounded-sm border border-card-border bg-surface-elevated px-2 py-0.5 font-mono text-xs font-medium text-on-surface-variant tabular-nums">
                   Khớp {ev.match_count} đoạn
                 </span>
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-baseline gap-2">
-                  <span className="w-12 shrink-0 text-xs font-semibold text-[var(--color-warning)]">
+                  <span className="w-12 shrink-0 text-xs font-semibold text-on-amber-tint">
                     Trước
                   </span>
-                  <p className="min-w-0 flex-1 leading-relaxed text-[var(--color-ink)] wrap-anywhere">
+                  <p className="min-w-0 flex-1 leading-relaxed text-on-surface wrap-anywhere">
                     {highlightMatches(
                       ev.sentence,
                       ev.variant,
@@ -100,10 +100,10 @@ export function EvidenceDiff({
                 </div>
 
                 <div className="flex items-baseline gap-2">
-                  <span className="w-12 shrink-0 text-xs font-semibold text-[var(--color-verified)]">
+                  <span className="w-12 shrink-0 text-xs font-semibold text-secondary-blue">
                     Sau
                   </span>
-                  <p className="min-w-0 flex-1 leading-relaxed text-[var(--color-ink)] wrap-anywhere">
+                  <p className="min-w-0 flex-1 leading-relaxed text-on-surface wrap-anywhere">
                     {highlightMatches(
                       ev.replaced,
                       canonicalTerm,
@@ -122,7 +122,7 @@ export function EvidenceDiff({
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((prev) => !prev)}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--color-primary)] transition-colors hover:bg-[var(--color-primary-soft)] tabular-nums"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-amber-tint tabular-nums"
         >
           {expanded ? (
             <>

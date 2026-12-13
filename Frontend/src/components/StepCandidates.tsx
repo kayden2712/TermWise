@@ -58,15 +58,14 @@ function getSourceMeta(source: TermSource): {
     return {
       label: "Wikipedia",
       badgeClass:
-        "border-indigo-200 bg-[var(--color-primary-soft)] text-[var(--color-primary)]",
+        "border-secondary-blue-border bg-secondary-blue-soft text-secondary-blue",
       icon: "wiki",
     };
   }
   if (source === "asr_raw") {
     return {
       label: "Bản ghi thô",
-      badgeClass:
-        "border-amber-200 bg-[var(--color-warning-soft)] text-[var(--color-warning)]",
+      badgeClass: "border-amber-border bg-amber-tint text-on-amber-tint",
       icon: "asr_raw",
     };
   }
@@ -74,14 +73,14 @@ function getSourceMeta(source: TermSource): {
     return {
       label: "Tài liệu",
       badgeClass:
-        "border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[var(--color-ink-muted)]",
+        "border-card-border bg-surface-elevated text-on-surface-variant",
       icon: "doc",
     };
   }
   return {
     label: source,
     badgeClass:
-      "border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[var(--color-ink-muted)]",
+      "border-card-border bg-surface-elevated text-on-surface-variant",
     icon: "other",
   };
 }
@@ -99,7 +98,10 @@ function SourceIcon({ kind }: { kind: "wiki" | "asr_raw" | "doc" | "other" }) {
   }
 }
 
-function matchesSearch(item: EditableCandidate, normalizedQuery: string): boolean {
+function matchesSearch(
+  item: EditableCandidate,
+  normalizedQuery: string
+): boolean {
   if (!normalizedQuery) {
     return true;
   }
@@ -214,17 +216,17 @@ export function StepCandidates({
   }
 
   return (
-    <div className="w-full space-y-6 pb-8 scroll-pb-32">
+    <div className="w-full space-y-6 pb-8 scroll-pb-32 font-sans text-on-surface">
       {/* Header */}
       <header className="space-y-2">
         <h1
           ref={headingRef}
           tabIndex={-1}
-          className="font-serif text-2xl font-semibold tracking-tight text-[var(--color-ink)] outline-none sm:text-3xl"
+          className="text-2xl font-bold tracking-tight text-on-surface outline-none sm:text-3xl"
         >
           Duyệt danh sách thuật ngữ
         </h1>
-        <p className="text-sm leading-relaxed text-[var(--color-ink-muted)] sm:text-base">
+        <p className="text-sm leading-relaxed text-on-surface-variant sm:text-base">
           Không có thuật ngữ nào tự động đi vào bộ từ điển nếu bạn chưa đánh dấu
           chọn. Hãy xem ví dụ thay thế và gỡ các biến thể sai trước khi bắt đầu
           chuyển đổi.
@@ -236,18 +238,18 @@ export function StepCandidates({
         <div
           role="region"
           aria-label="Cảnh báo từ bước chuẩn bị"
-          className="rounded-xl border border-amber-200 bg-[var(--color-warning-soft)] p-4"
+          className="rounded-xl border border-amber-border bg-amber-tint p-4"
         >
           <div className="flex items-start gap-3">
             <AlertTriangle
-              className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-warning)]"
+              className="mt-0.5 h-5 w-5 shrink-0 text-on-amber-tint"
               aria-hidden="true"
             />
             <div className="min-w-0 flex-1 space-y-1.5">
-              <p className="text-sm font-semibold text-[var(--color-warning)]">
+              <p className="text-sm font-semibold text-on-amber-tint">
                 Lưu ý khi chuẩn bị thuật ngữ
               </p>
-              <ul className="list-disc space-y-1 pl-4 text-sm text-[var(--color-ink)]">
+              <ul className="list-disc space-y-1 pl-4 text-sm text-on-surface">
                 {state.candidateWarnings.map((warning, idx) => (
                   <li key={idx} className="wrap-anywhere">
                     {warning}
@@ -272,7 +274,7 @@ export function StepCandidates({
       {/* Filter & Safe Bulk-Selection Toolbar */}
       <section
         aria-label="Bộ lọc và chọn nhanh thuật ngữ"
-        className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+        className="space-y-3 rounded-xl border border-card-border bg-card-surface p-4"
       >
         {/* Source filter pills */}
         <div
@@ -290,14 +292,14 @@ export function StepCandidates({
                 onClick={() => setSourceFilter(tab.key)}
                 className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors tabular-nums ${
                   active
-                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
-                    : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+                    ? "border-primary bg-primary text-on-primary"
+                    : "border-card-border bg-surface text-on-surface hover:bg-surface-elevated"
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
                   className={
-                    active ? "text-indigo-100" : "text-[var(--color-ink-muted)]"
+                    active ? "text-on-primary/80" : "text-on-surface-variant"
                   }
                 >
                   ({tab.count})
@@ -312,7 +314,7 @@ export function StepCandidates({
           {/* Search input */}
           <div className="relative min-w-0 flex-1 md:max-w-md">
             <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--color-ink-muted)]"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-on-surface-variant"
               aria-hidden="true"
             />
             <input
@@ -321,14 +323,14 @@ export function StepCandidates({
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Tìm thuật ngữ hoặc biến thể"
               placeholder="Tìm thuật ngữ, biến thể hoặc nghĩa tiếng Việt..."
-              className="min-h-[44px] w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] py-2 pr-10 pl-10 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:border-[var(--color-primary)] focus:bg-[var(--color-surface)]"
+              className="min-h-[44px] w-full rounded-lg border border-card-border bg-surface py-2 pr-10 pl-10 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
             />
             {searchQuery.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Xóa tìm kiếm"
-                className="absolute top-1/2 right-1.5 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
+                className="absolute top-1/2 right-1.5 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-elevated hover:text-on-surface"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -349,7 +351,7 @@ export function StepCandidates({
                       selected: true,
                     })
                   }
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-indigo-200 bg-[var(--color-primary-soft)] px-3.5 py-2 text-sm font-semibold text-[var(--color-primary)] transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50 tabular-nums"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-secondary-blue-border bg-secondary-blue-soft px-3.5 py-2 text-sm font-semibold text-secondary-blue transition-colors hover:bg-secondary-blue-soft/80 disabled:cursor-not-allowed disabled:opacity-50 tabular-nums"
                 >
                   <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Chọn tất cả Wikipedia ({sourceCounts.wiki})</span>
@@ -358,7 +360,7 @@ export function StepCandidates({
                   type="button"
                   disabled={selectedCount === 0 || isSubmitting}
                   onClick={handleDeselectAll}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-card-border bg-surface px-3.5 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span>Bỏ chọn tất cả</span>
                 </button>
@@ -375,7 +377,7 @@ export function StepCandidates({
                       selected: true,
                     })
                   }
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-indigo-200 bg-[var(--color-primary-soft)] px-3.5 py-2 text-sm font-semibold text-[var(--color-primary)] transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-amber-border bg-amber-tint px-3.5 py-2 text-sm font-semibold text-on-amber-tint transition-colors hover:bg-amber-tint/80 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span>Chọn tất cả {SOURCE_LABELS[sourceFilter]}</span>
                 </button>
@@ -391,7 +393,7 @@ export function StepCandidates({
                       selected: false,
                     })
                   }
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-card-border bg-surface px-3.5 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span>Bỏ chọn {SOURCE_LABELS[sourceFilter]}</span>
                 </button>
@@ -403,21 +405,21 @@ export function StepCandidates({
 
       {/* Candidate List */}
       {totalCount === 0 ? (
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-8 text-center">
-          <p className="font-serif text-lg font-semibold text-[var(--color-ink)]">
+        <div className="rounded-xl border border-card-border bg-card-surface p-8 text-center">
+          <p className="text-lg font-semibold text-on-surface">
             Không tìm thấy thuật ngữ ứng viên nào
           </p>
-          <p className="mt-1.5 text-sm text-[var(--color-ink-muted)]">
+          <p className="mt-1.5 text-sm text-on-surface-variant">
             Bạn có thể quay lại bước Chủ đề để điều chỉnh nguồn tìm kiếm hoặc
             tiếp tục chuyển đổi mà không dùng gói thuật ngữ.
           </p>
         </div>
       ) : filteredCandidates.length === 0 ? (
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-8 text-center">
-          <p className="font-serif text-lg font-semibold text-[var(--color-ink)]">
+        <div className="rounded-xl border border-card-border bg-card-surface p-8 text-center">
+          <p className="text-lg font-semibold text-on-surface">
             Không có thuật ngữ khớp bộ lọc
           </p>
-          <p className="mt-1.5 text-sm text-[var(--color-ink-muted)]">
+          <p className="mt-1.5 text-sm text-on-surface-variant">
             Thử đổi nguồn lọc hoặc xóa từ khóa tìm kiếm để xem lại toàn bộ danh
             sách.
           </p>
@@ -427,18 +429,18 @@ export function StepCandidates({
               setSourceFilter("all");
               setSearchQuery("");
             }}
-            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-semibold text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-muted)]"
+            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-card-border bg-surface px-4 py-2 text-sm font-semibold text-on-surface transition-colors hover:bg-surface-elevated"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span>Xóa bộ lọc</span>
           </button>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
+        <div className="overflow-hidden rounded-xl border border-card-border bg-card-surface">
           {/* Desktop table column header */}
           <div
             aria-hidden="true"
-            className="hidden border-b border-[var(--color-border)] bg-[var(--color-surface-muted)] px-4 py-3 text-xs font-semibold tracking-wide text-[var(--color-ink-muted)] uppercase md:grid md:grid-cols-[44px_minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1.5fr)_minmax(0,0.95fr)] md:items-center md:gap-4"
+            className="hidden border-b border-card-border bg-surface px-4 py-3 text-xs font-semibold tracking-wide text-on-surface-variant uppercase md:grid md:grid-cols-[44px_minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1.5fr)_minmax(0,0.95fr)] md:items-center md:gap-4"
           >
             <span className="sr-only">Chọn</span>
             <span>Thuật ngữ</span>
@@ -449,7 +451,7 @@ export function StepCandidates({
 
           <ul
             aria-label="Danh sách thuật ngữ ứng viên"
-            className="divide-y divide-[var(--color-border)]"
+            className="divide-y divide-card-border"
           >
             {filteredCandidates.map((item) => {
               const sourceMeta = getSourceMeta(item.candidate.term.source);
@@ -462,8 +464,8 @@ export function StepCandidates({
                   key={item.id}
                   className={`scroll-mb-40 p-4 transition-colors ${
                     item.selected
-                      ? "bg-[var(--color-verified-soft)]/45"
-                      : "bg-[var(--color-surface)]"
+                      ? "bg-amber-tint/40 hover:bg-amber-tint/55"
+                      : "bg-card-surface hover:bg-surface-elevated"
                   }`}
                 >
                   <div className="flex flex-col gap-3 md:grid md:grid-cols-[44px_minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1.5fr)_minmax(0,0.95fr)] md:items-start md:gap-4">
@@ -471,7 +473,7 @@ export function StepCandidates({
                     <div className="flex items-start gap-2 md:contents">
                       {/* Col 1: Checkbox */}
                       <div className="shrink-0">
-                        <label className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--color-surface-muted)]">
+                        <label className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg hover:bg-surface-elevated">
                           <input
                             type="checkbox"
                             checked={item.selected}
@@ -480,7 +482,7 @@ export function StepCandidates({
                               dispatch({ type: "TOGGLE_CANDIDATE", id: item.id })
                             }
                             aria-label={`Chọn thuật ngữ ${item.candidate.term.term}`}
-                            className="scroll-mb-40 h-5 w-5 cursor-pointer rounded border-[var(--color-border)] accent-[var(--color-verified)] disabled:cursor-not-allowed"
+                            className="scroll-mb-40 h-5 w-5 cursor-pointer rounded border-card-border bg-surface accent-primary disabled:cursor-not-allowed"
                           />
                         </label>
                       </div>
@@ -488,11 +490,11 @@ export function StepCandidates({
                       {/* Col 2: Term + vi_equivalent + Keep English toggle */}
                       <div className="min-w-0 flex-1 space-y-2 pt-1.5 md:pt-1">
                         <div>
-                          <p className="text-base font-semibold text-[var(--color-ink)] wrap-anywhere">
+                          <p className="text-base font-semibold text-on-surface wrap-anywhere">
                             {item.candidate.term.term}
                           </p>
                           {item.candidate.term.vi_equivalent && (
-                            <p className="mt-0.5 text-xs text-[var(--color-ink-muted)] wrap-anywhere">
+                            <p className="mt-0.5 text-xs text-on-surface-variant wrap-anywhere">
                               {item.candidate.term.vi_equivalent}
                             </p>
                           )}
@@ -509,8 +511,8 @@ export function StepCandidates({
                           }
                           className={`scroll-mb-40 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                             item.keepEnglish
-                              ? "border-indigo-200 bg-[var(--color-primary-soft)] text-[var(--color-primary)]"
-                              : "border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
+                              ? "border-amber-border bg-amber-tint text-on-amber-tint"
+                              : "border-card-border bg-surface-elevated text-on-surface-variant hover:text-on-surface"
                           }`}
                         >
                           {item.keepEnglish ? (
@@ -538,7 +540,7 @@ export function StepCandidates({
                         <span>{sourceMeta.label}</span>
                       </span>
                       {item.candidate.term.source_title && (
-                        <p className="text-xs text-[var(--color-ink-muted)] wrap-anywhere">
+                        <p className="text-xs text-on-surface-variant wrap-anywhere">
                           {item.candidate.term.source_title}
                         </p>
                       )}
@@ -546,16 +548,16 @@ export function StepCandidates({
 
                     {/* Col 4: Variants chips + inline Undo */}
                     <div className="min-w-0 space-y-1.5 pl-11 md:pt-1 md:pl-0">
-                      <span className="block text-xs font-medium text-[var(--color-ink-muted)] md:hidden">
+                      <span className="block text-xs font-medium text-on-surface-variant md:hidden">
                         Biến thể
                       </span>
                       <div className="flex flex-wrap items-center gap-2">
                         {item.variants.map((variant) => (
                           <span
                             key={variant}
-                            className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-muted)] py-0.5 pr-1 pl-2.5 text-xs font-medium text-[var(--color-ink)]"
+                            className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-card-border bg-surface-elevated py-0.5 pr-1 pl-2.5 text-xs font-medium text-on-surface"
                           >
-                            <span className="min-w-0 whitespace-nowrap truncate">
+                            <span className="min-w-0 truncate whitespace-nowrap">
                               {variant}
                             </span>
                             <button
@@ -569,7 +571,7 @@ export function StepCandidates({
                                 })
                               }
                               aria-label={`Gỡ biến thể ${variant}`}
-                              className="scroll-mb-40 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] disabled:cursor-not-allowed disabled:opacity-50"
+                              className="scroll-mb-40 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-error-container hover:text-error disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <X className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -578,7 +580,7 @@ export function StepCandidates({
 
                         {item.variants.length === 0 &&
                           item.removedVariants.length === 0 && (
-                            <span className="text-xs italic text-[var(--color-ink-muted)]">
+                            <span className="text-xs italic text-on-surface-variant">
                               Không có biến thể
                             </span>
                           )}
@@ -593,7 +595,7 @@ export function StepCandidates({
                                 id: item.id,
                               })
                             }
-                            className="scroll-mb-40 inline-flex min-h-[32px] items-center gap-1 rounded-full border border-indigo-200 bg-[var(--color-primary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--color-primary)] transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="scroll-mb-40 inline-flex min-h-[32px] items-center gap-1 rounded-full border border-amber-border bg-amber-tint px-2.5 py-1 text-xs font-semibold text-on-amber-tint transition-colors hover:bg-amber-tint/80 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <RotateCcw
                               className="h-3 w-3 shrink-0"
@@ -609,7 +611,7 @@ export function StepCandidates({
                     <div className="min-w-0 space-y-1.5 pl-11 md:pt-1.5 md:pl-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {item.selected ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-[var(--color-verified-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-verified)]">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-secondary-blue-border bg-secondary-blue-soft px-2.5 py-0.5 text-xs font-semibold text-secondary-blue">
                             <CheckCircle2
                               className="h-3.5 w-3.5 shrink-0"
                               aria-hidden="true"
@@ -617,7 +619,7 @@ export function StepCandidates({
                             <span>Đã chọn</span>
                           </span>
                         ) : isUnverified ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-[var(--color-warning-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-warning)]">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-border bg-amber-tint px-2.5 py-0.5 text-xs font-semibold text-on-amber-tint">
                             <ShieldAlert
                               className="h-3.5 w-3.5 shrink-0"
                               aria-hidden="true"
@@ -625,7 +627,7 @@ export function StepCandidates({
                             <span>Chưa xác thực</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-ink-muted)]">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-card-border bg-surface-elevated px-2.5 py-0.5 text-xs font-medium text-on-surface-variant">
                             <Circle
                               className="h-3.5 w-3.5 shrink-0"
                               aria-hidden="true"
@@ -637,7 +639,7 @@ export function StepCandidates({
                         {item.candidate.flags.map((flag) => (
                           <span
                             key={flag}
-                            className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-[var(--color-warning-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-warning)]"
+                            className="inline-flex items-center gap-1 rounded-full border border-amber-border bg-amber-tint px-2.5 py-0.5 text-xs font-medium text-on-amber-tint"
                           >
                             <AlertTriangle
                               className="h-3.5 w-3.5 shrink-0"
@@ -669,9 +671,9 @@ export function StepCandidates({
 
       {/* 0-Selected Notice for new_topic */}
       {isNoGlossaryFallback && (
-        <div className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-4 text-sm text-[var(--color-ink)]">
+        <div className="flex items-start gap-3 rounded-xl border border-card-border bg-surface-elevated p-4 text-sm text-on-surface">
           <Info
-            className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-primary)]"
+            className="mt-0.5 h-5 w-5 shrink-0 text-primary"
             aria-hidden="true"
           />
           <p className="leading-relaxed">
@@ -682,14 +684,14 @@ export function StepCandidates({
       )}
 
       {/* Sticky Bottom Action Bar */}
-      <div className="sticky bottom-0 z-20 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]/95 p-4 shadow-[0_-6px_20px_-10px_rgba(28,25,23,0.14)] backdrop-blur-sm">
+      <div className="sticky bottom-0 z-20 rounded-xl border border-card-border bg-card-surface/95 p-4 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.65)] backdrop-blur-sm">
         <div className="flex flex-col gap-4">
           {/* Status + Save Glossary */}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <span
               role="status"
               aria-atomic="true"
-              className="text-sm font-semibold text-[var(--color-ink)] tabular-nums"
+              className="text-sm font-semibold text-on-surface tabular-nums"
             >
               Đã chọn {selectedCount} trên {totalCount} thuật ngữ
             </span>
@@ -698,8 +700,8 @@ export function StepCandidates({
               <label
                 className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-medium ${
                   selectedCount === 0 || isSubmitting
-                    ? "cursor-not-allowed text-[var(--color-ink-muted)] opacity-60"
-                    : "cursor-pointer text-[var(--color-ink)]"
+                    ? "cursor-not-allowed text-on-surface-variant opacity-60"
+                    : "cursor-pointer text-on-surface"
                 }`}
               >
                 <input
@@ -712,7 +714,7 @@ export function StepCandidates({
                       value: e.target.checked,
                     })
                   }
-                  className="h-4 w-4 rounded border-[var(--color-border)] accent-[var(--color-primary)] disabled:cursor-not-allowed"
+                  className="h-4 w-4 rounded border-card-border bg-surface accent-primary disabled:cursor-not-allowed"
                 />
                 <span>Lưu thành gói để dùng lại</span>
               </label>
@@ -721,7 +723,7 @@ export function StepCandidates({
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                   <label
                     htmlFor="glossary-name-input"
-                    className="text-xs font-medium text-[var(--color-ink-muted)]"
+                    className="text-xs font-medium text-on-surface-variant"
                   >
                     Tên gói
                   </label>
@@ -737,10 +739,10 @@ export function StepCandidates({
                       })
                     }
                     placeholder="Tên gói (vd: kinh_te)"
-                    className="min-h-[44px] w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:border-[var(--color-primary)] focus:bg-[var(--color-surface)] sm:w-56"
+                    className="min-h-[44px] w-full rounded-lg border border-card-border bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary sm:w-56"
                   />
                   {needsGlossaryName && (
-                    <span className="text-xs font-medium text-[var(--color-warning)]">
+                    <span className="text-xs font-medium text-on-amber-tint">
                       Nhập tên gói để lưu
                     </span>
                   )}
@@ -755,7 +757,7 @@ export function StepCandidates({
               type="button"
               disabled={isSubmitting}
               onClick={onBack}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 text-sm font-semibold text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-card-border bg-surface px-4 py-2.5 text-sm font-semibold text-on-surface transition-colors hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Quay lại Chủ đề</span>
@@ -766,7 +768,7 @@ export function StepCandidates({
               disabled={isPrimaryDisabled}
               aria-busy={isSubmitting}
               onClick={onStartConvert}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[var(--color-primary)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>

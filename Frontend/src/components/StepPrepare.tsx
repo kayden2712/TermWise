@@ -1,9 +1,10 @@
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Cpu, Film, Info } from "lucide-react";
 import { ApiClientError, toApiClientError } from "../api/client";
 import type { ApiClient, CandidatesResponse } from "../api/types";
 import { useStatusPolling } from "../hooks/useStatusPolling";
+import { formatAudioTime } from "./AudioWaveformPlayer";
 import { ErrorAlert } from "./ErrorAlert";
 import { StageTimeline } from "./StageTimeline";
 
@@ -12,6 +13,8 @@ export interface StepPrepareProps {
   sessionId: string;
   useWiki: boolean;
   useTranscript: boolean;
+  filename?: string;
+  duration?: number;
   pollIntervalMs?: number;
   onPrepared: (data: CandidatesResponse) => void;
   onRetryPrepare: () => void | Promise<void>;
@@ -38,6 +41,8 @@ export function StepPrepare({
   sessionId,
   useWiki,
   useTranscript,
+  filename,
+  duration,
   pollIntervalMs = 1000,
   onPrepared,
   onRetryPrepare,
@@ -165,23 +170,23 @@ export function StepPrepare({
   }, [isRetrying, restart]);
 
   return (
-    <div className="space-y-6 font-sans text-[var(--color-ink)]">
+    <div className="mx-auto w-full max-w-[680px] space-y-6 font-sans text-on-surface">
       <header className="space-y-2">
         <h1
           ref={headingRef}
           tabIndex={-1}
-          className="font-serif text-2xl font-semibold tracking-tight text-[var(--color-ink)] outline-none sm:text-3xl"
+          className="text-2xl font-bold tracking-tight text-on-surface outline-none sm:text-3xl"
         >
           Đang chuẩn bị thuật ngữ
         </h1>
-        <p className="text-sm leading-relaxed text-[var(--color-ink-muted)]">
+        <p className="text-sm leading-relaxed text-on-surface-variant">
           Hệ thống đang thu thập và lọc danh sách thuật ngữ ứng viên để bạn kiểm
           duyệt trước khi chuyển đổi toàn bộ bài giảng.
         </p>
       </header>
 
       {activeError ? (
-        <div className="space-y-4">
+        <div className="space-y-4 rounded-xl border border-card-border bg-card-surface p-5">
           <ErrorAlert
             message_vi={activeError.message_vi}
             hint_vi={activeError.hint_vi}
@@ -192,11 +197,11 @@ export function StepPrepare({
             retryLabel="Thử lại bước chuẩn bị"
           />
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-card-border pt-4">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-muted)]"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-card-border bg-card-surface px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Quay lại bước Chủ đề</span>
@@ -204,17 +209,52 @@ export function StepPrepare({
           </div>
         </div>
       ) : (
-        <StageTimeline
-          title="Tiến độ chuẩn bị"
-          stage={status?.stage ?? "đang chờ"}
-          progress={percent}
-          milestones={milestones}
-          subtitle={
-            isFetchingCandidates
-              ? "Đang tải danh sách thuật ngữ đề xuất..."
-              : "Vui lòng giữ tab trình duyệt mở trong khi quá trình chuẩn bị diễn ra."
-          }
-        />
+        <div className="flex flex-col gap-5 rounded-xl border border-card-border bg-card-surface p-5 sm:p-6">
+          {/* File Summary Header (Stitch Screen 3) */}
+          <div className="flex items-center justify-between gap-4 border-b border-card-border pb-4">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-border bg-amber-tint text-on-amber-tint">
+                <Film className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <p className="truncate text-sm font-medium text-on-surface">
+                {filename ?? "Chuẩn bị danh sách thuật ngữ"}
+                {typeof duration === "number" && duration > 0 && (
+                  <>
+                    <span className="mx-1.5 text-on-surface-variant">·</span>
+                    <span className="font-mono text-xs text-on-surface-variant tabular-nums">
+                      {formatAudioTime(duration)}
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
+
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-border bg-amber-tint px-2 py-0.5 text-xs font-medium text-on-amber-tint">
+              <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Offline</span>
+            </span>
+          </div>
+
+          <StageTimeline
+            title="Tiến độ chuẩn bị"
+            stage={status?.stage ?? "đang chờ"}
+            progress={percent}
+            milestones={milestones}
+            subtitle={
+              isFetchingCandidates
+                ? "Đang tải danh sách thuật ngữ đề xuất..."
+                : "Hệ thống đang tổng hợp các ứng viên thuật ngữ chuyên ngành."
+            }
+          />
+
+          <footer className="flex items-center gap-2 border-t border-card-border pt-3 text-xs text-on-surface-variant">
+            <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <p>
+              Vui lòng giữ tab này mở. Bảng duyệt thuật ngữ sẽ hiển thị ngay khi
+              hoàn tất.
+            </p>
+          </footer>
+        </div>
       )}
     </div>
   );

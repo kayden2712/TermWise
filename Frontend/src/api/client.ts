@@ -5,6 +5,8 @@ import type {
   DocUploadResponse,
   DomainsResponse,
   DownloadFormat,
+  EditsRequest,
+  EditsResponse,
   FileUploadResponse,
   JobQueuedResponse,
   PrepareRequest,
@@ -330,10 +332,35 @@ export function createApiClient(options?: CreateApiClientOptions): ApiClient {
       });
     },
 
+    updateEdits(
+      sessionId: string,
+      body: EditsRequest
+    ): Promise<EditsResponse> {
+      const normalized: EditsRequest = {
+        segments: body.segments.map((s) => ({
+          ...s,
+          text: normalizeNfc(s.text),
+        })),
+        paragraphs: body.paragraphs.map((p) => ({
+          ...p,
+          text: normalizeNfc(p.text),
+        })),
+      };
+      return requestJson<EditsResponse>(sessionPath(sessionId, "/edits"), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(normalized),
+      });
+    },
+
     deleteSession(sessionId: string): Promise<DeleteSessionResponse> {
       return requestJson<DeleteSessionResponse>(sessionPath(sessionId), {
         method: "DELETE",
       });
+    },
+
+    getAudioUrl(sessionId: string): string {
+      return sessionPath(sessionId, "/audio");
     },
 
     getDownloadUrl(sessionId: string, format: DownloadFormat): string {

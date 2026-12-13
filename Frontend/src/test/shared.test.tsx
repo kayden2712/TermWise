@@ -492,6 +492,8 @@ describe("ErrorAlert", () => {
 
     const alertEl = screen.getByRole("alert");
     expect(alertEl).toHaveFocus();
+    expect(screen.getByText("Nguyên nhân")).toBeInTheDocument();
+    expect(screen.getByText("Hướng xử lý")).toBeInTheDocument();
     expect(
       screen.getByText("Không thể tải tệp âm thanh lên máy chủ.")
     ).toBeInTheDocument();
@@ -523,6 +525,28 @@ describe("Stepper", () => {
     const completedSrLabels = within(nav).getAllByText("(Đã hoàn thành)");
     expect(completedSrLabels).toHaveLength(2);
   });
+
+  it("supports locked state and header variant without breaking navigation semantics", () => {
+    render(
+      <Stepper
+        currentStep={3}
+        skipPrepareSteps={false}
+        locked={true}
+        variant="header"
+      />
+    );
+
+    const nav = screen.getByRole("navigation", {
+      name: "Tiến trình các bước",
+    });
+    expect(nav.querySelector('[aria-current="step"]')).toHaveTextContent(
+      "Chuẩn bị"
+    );
+    expect(
+      nav.querySelectorAll('[title="Đã khóa trong khi đang xử lý"]')
+    ).toHaveLength(2);
+    expect(nav.querySelectorAll('[title="Chưa mở khóa"]')).toHaveLength(2);
+  });
 });
 
 describe("PrivacyBanner", () => {
@@ -549,6 +573,7 @@ describe("StageTimeline", () => {
           "Nhận dạng giọng nói",
           "Hiệu đính thuật ngữ",
         ]}
+        fileMeta={{ filename: "bai-giang.mp4", duration: 4460 }}
       />
     );
 
@@ -560,5 +585,7 @@ describe("StageTimeline", () => {
       "Giai đoạn hiện tại: Nhận dạng giọng nói"
     );
     expect(screen.getByText("42%")).toBeInTheDocument();
+    expect(screen.getByText(/bai-giang\.mp4/)).toBeInTheDocument();
+    expect(screen.getByText("01:14:20")).toBeInTheDocument();
   });
 });

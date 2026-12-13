@@ -8,33 +8,33 @@ export function PrivacyBanner({ className = "" }: PrivacyBannerProps) {
   return (
     <aside
       aria-label="Thông tin quyền riêng tư"
-      className={`rounded-xl border border-indigo-200 bg-[var(--color-primary-soft)] px-4 py-3.5 text-sm text-[var(--color-ink)] ${className}`.trim()}
+      className={`rounded-xl border border-amber-border bg-amber-tint px-4 py-3 text-sm text-on-amber-tint ${className}`.trim()}
     >
       <div className="flex items-start gap-3">
         <ShieldCheck
-          className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-primary)]"
+          className="mt-0.5 h-5 w-5 shrink-0 text-on-amber-tint"
           aria-hidden="true"
         />
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="leading-relaxed">
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="text-[14px] leading-relaxed text-on-amber-tint text-pretty">
             Âm thanh được nhận dạng cục bộ ngay trên máy này và tự động xóa khi
             phiên kết thúc hoặc hết hạn.
           </p>
-          <p className="leading-relaxed text-[var(--color-ink-muted)]">
+          <p className="text-xs leading-relaxed text-on-amber-tint/85 text-pretty">
             Khi bật phát hiện thuật ngữ hoặc hậu xử lý AI, nội dung bản ghi bài
             giảng và tài liệu tham khảo bạn tải lên sẽ được gửi tới dịch vụ LLM
             đã cấu hình.
           </p>
 
-          <details className="group pt-1">
-            <summary className="inline-flex min-h-[44px] list-none items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:text-[var(--color-primary-hover)]">
+          <details className="group pt-0.5">
+            <summary className="inline-flex min-h-[36px] list-none items-center gap-1 rounded text-xs font-semibold text-primary transition-colors hover:text-on-amber-tint">
               <span>Xem chi tiết quyền riêng tư</span>
               <ChevronDown
-                className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+                className="h-3.5 w-3.5 transition-transform duration-200 group-open:rotate-180"
                 aria-hidden="true"
               />
             </summary>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-[var(--color-ink-muted)]">
+            <ul className="mt-2 list-disc space-y-1 border-t border-amber-border/60 pt-2 pl-4 text-xs leading-relaxed text-on-amber-tint/85">
               <li>
                 Tệp âm thanh gốc chỉ được lưu tạm trong phiên hiện tại để nhận
                 dạng giọng nói cục bộ, không gửi trực tiếp ra ngoài.

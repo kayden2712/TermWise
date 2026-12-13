@@ -111,6 +111,7 @@ describe("StepUpload", () => {
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
 
+    expect(screen.getByText("Local Whisper")).toBeInTheDocument();
     expect(screen.getByText(/\.mp3, \.wav, \.m4a, \.mp4/i)).toBeInTheDocument();
     expect(screen.getByText(/500 MB/i)).toBeInTheDocument();
     expect(screen.getByText(/120 phút/i)).toBeInTheDocument();

@@ -167,6 +167,17 @@ export interface ResultResponse {
   rtf: Record<string, number>;
 }
 
+export interface EditsRequest {
+  segments: SegmentDTO[];
+  paragraphs: ParagraphDTO[];
+}
+
+export interface EditsResponse {
+  segments: SegmentDTO[];
+  paragraphs: ParagraphDTO[];
+  updated: boolean;
+}
+
 export interface DeleteSessionResponse {
   deleted: boolean;
   session_id: string;
@@ -194,7 +205,9 @@ export interface ApiClient {
   startRun: (sessionId: string, body: RunRequest) => Promise<JobQueuedResponse>;
   getStatus: (sessionId: string, signal?: AbortSignal) => Promise<StatusResponse>;
   getResult: (sessionId: string, signal?: AbortSignal) => Promise<ResultResponse>;
+  updateEdits: (sessionId: string, body: EditsRequest) => Promise<EditsResponse>;
   deleteSession: (sessionId: string) => Promise<DeleteSessionResponse>;
+  getAudioUrl: (sessionId: string) => string;
   getDownloadUrl: (sessionId: string, format: DownloadFormat) => string;
 }
 
@@ -214,6 +227,7 @@ export interface EditableCandidate {
 export interface WizardCompletePayload {
   sessionId: string;
   result: ResultResponse;
+  filename?: string;
 }
 
 export interface WizardState {

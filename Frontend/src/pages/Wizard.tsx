@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpenText, LogOut } from "lucide-react";
+import { AudioLines, LogOut } from "lucide-react";
 import { apiClient, toApiClientError } from "../api/client";
 import type { ApiClientError } from "../api/client";
 import type {
@@ -75,8 +75,15 @@ export function Wizard({
       state.topicMode !== null &&
       !computeNeedsPrepare(state));
 
-  const containerWidthClass =
-    state.step === 4 ? "max-w-5xl" : "max-w-3xl";
+  const isProcessingStep =
+    state.step === 3 || (state.step === 5 && state.result === null);
+
+  const mainContainerClass =
+    state.step === 4
+      ? "max-w-5xl"
+      : isProcessingStep
+        ? "max-w-[680px]"
+        : "max-w-[840px]";
 
   const handleEndSession = useCallback(async () => {
     if (isEndingSession) {
@@ -244,47 +251,63 @@ export function Wizard({
     await api.startRun(state.sessionId, payload);
   }, [api, state]);
 
+  const handleOpenReview = useCallback(
+    (payload: WizardCompletePayload) => {
+      onComplete?.({
+        ...payload,
+        filename: payload.filename ?? state.uploadedFile?.filename,
+      });
+    },
+    [onComplete, state.uploadedFile?.filename]
+  );
+
   const preparePayload = buildPreparePayload(state);
 
   return (
-    <div className="min-h-dvh bg-[var(--color-bg)] font-sans text-[var(--color-ink)]">
+    <div className="flex min-h-dvh flex-col bg-canvas-bg font-sans text-on-surface">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[var(--color-primary)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-md"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-primary focus:shadow-md"
       >
         Chuyển đến nội dung chính
       </a>
 
-      <header className="border-b border-[var(--color-border)] bg-[var(--color-surface)]/90 backdrop-blur-xs">
-        <div
-          className={`mx-auto flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 ${containerWidthClass}`}
-        >
-          <div className="flex min-w-0 items-center gap-3">
+      {/* Stitch Dark Studio Sticky Header */}
+      <header className="sticky top-0 z-20 border-b border-card-border bg-surface">
+        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+          {/* Brand Logo */}
+          <div className="flex shrink-0 items-center gap-2.5">
             <span
               aria-hidden="true"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-on-primary"
             >
-              <BookOpenText className="h-5 w-5" />
+              <AudioLines className="h-4.5 w-4.5" />
             </span>
-            <div className="min-w-0">
-              <p className="font-serif text-xl font-bold leading-tight tracking-tight text-[var(--color-ink)]">
-                Termwise
-              </p>
-              <p className="truncate text-xs text-[var(--color-ink-muted)] sm:text-sm">
-                Chuyển đổi bài giảng tiếng Việt chính xác thuật ngữ
-              </p>
-            </div>
+            <p className="font-sans text-lg font-semibold tracking-tight text-on-surface">
+              Termwise
+            </p>
           </div>
 
-          {state.sessionId !== null && (
-            <div className="flex shrink-0 items-center gap-2">
-              {confirmingHeaderEnd ? (
+          {/* Inline Horizontal Pill Stepper (desktop lg+) */}
+          <div className="hidden min-w-0 flex-1 justify-center lg:flex">
+            <Stepper
+              currentStep={state.step}
+              skipPrepareSteps={skipPrepareSteps}
+              locked={isProcessingStep}
+              variant="header"
+            />
+          </div>
+
+          {/* Isolated Secondary Action */}
+          <div className="flex shrink-0 items-center gap-2">
+            {state.sessionId !== null &&
+              (confirmingHeaderEnd ? (
                 <div
                   role="group"
                   aria-label="Xác nhận kết thúc phiên"
-                  className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-[var(--color-danger-soft)] px-3 py-1.5"
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-error bg-error-container px-3 py-1.5"
                 >
-                  <span className="text-xs font-medium text-[var(--color-ink)]">
+                  <span className="text-xs font-medium text-on-error-container">
                     Xóa phiên này?
                   </span>
                   <button
@@ -293,7 +316,7 @@ export function Wizard({
                     onClick={() => {
                       void handleEndSession();
                     }}
-                    className="inline-flex min-h-[36px] items-center justify-center rounded-lg bg-[var(--color-danger)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex min-h-[34px] items-center justify-center rounded-md bg-error px-3 py-1 text-xs font-semibold text-on-primary transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {isEndingSession ? "Đang kết thúc..." : "Xác nhận kết thúc"}
                   </button>
@@ -301,7 +324,7 @@ export function Wizard({
                     type="button"
                     disabled={isEndingSession}
                     onClick={() => setConfirmingHeaderEnd(false)}
-                    className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex min-h-[34px] items-center justify-center rounded-md border border-card-border bg-card-surface px-3 py-1 text-xs font-medium text-on-surface transition-colors hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     Hủy
                   </button>
@@ -310,29 +333,30 @@ export function Wizard({
                 <button
                   type="button"
                   onClick={() => setConfirmingHeaderEnd(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-xs font-medium text-[var(--color-ink-muted)] transition-colors hover:border-rose-300 hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] sm:text-sm"
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-card-border bg-card-surface px-3.5 py-2 text-xs font-medium text-on-surface transition-colors hover:border-outline hover:bg-surface-elevated sm:text-sm"
                 >
-                  <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <LogOut className="h-4 w-4 shrink-0 text-on-surface-variant" aria-hidden="true" />
                   <span>Kết thúc phiên</span>
                 </button>
-              )}
-            </div>
-          )}
+              ))}
+          </div>
         </div>
       </header>
 
-      <div
-        className={`mx-auto w-full px-4 pt-6 sm:px-6 ${containerWidthClass}`}
-      >
+      {/* Mobile / Tablet Stepper below header (< lg) */}
+      <div className={`mx-auto w-full px-4 pt-4 sm:px-6 lg:hidden ${mainContainerClass}`}>
         <Stepper
           currentStep={state.step}
           skipPrepareSteps={skipPrepareSteps}
+          locked={isProcessingStep}
+          variant="standalone"
         />
       </div>
 
+      {/* Main Content */}
       <main
         id="main-content"
-        className={`mx-auto w-full px-4 py-6 pb-12 sm:px-6 sm:py-8 ${containerWidthClass}`}
+        className={`mx-auto flex w-full flex-1 flex-col px-4 py-6 pb-12 sm:px-6 sm:py-8 ${mainContainerClass}`}
       >
         {state.step === 1 && (
           <StepUpload
@@ -372,6 +396,8 @@ export function Wizard({
             sessionId={state.sessionId}
             useWiki={preparePayload.use_wiki}
             useTranscript={preparePayload.use_transcript}
+            filename={state.uploadedFile?.filename}
+            duration={state.uploadedFile?.duration}
             pollIntervalMs={pollIntervalMs}
             onPrepared={handlePrepared}
             onRetryPrepare={handleRetryPrepare}
@@ -405,6 +431,8 @@ export function Wizard({
             sessionId={state.sessionId}
             result={state.result}
             usedPrepare={state.usedPrepare}
+            filename={state.uploadedFile?.filename}
+            duration={state.uploadedFile?.duration}
             pollIntervalMs={pollIntervalMs}
             onResultLoaded={handleResultLoaded}
             onRetryRun={handleRetryRun}
@@ -416,7 +444,7 @@ export function Wizard({
                 step: state.usedPrepare ? 4 : 2,
               });
             }}
-            onComplete={onComplete}
+            onComplete={onComplete ? handleOpenReview : undefined}
             onEndSession={handleEndSession}
             headingRef={headingRef}
           />

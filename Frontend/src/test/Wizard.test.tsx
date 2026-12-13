@@ -132,9 +132,19 @@ function createMockApi(overrides: Partial<ApiClient> = {}): ApiClient {
       job_type: "run",
     } satisfies StatusResponse),
     getResult: vi.fn().mockResolvedValue(SAMPLE_RESULT),
+    updateEdits: vi.fn().mockImplementation(async (_sid, body) => ({
+      segments: body.segments,
+      paragraphs: body.paragraphs,
+      updated: true,
+    })),
     deleteSession: vi
       .fn()
       .mockResolvedValue({ deleted: true, session_id: "sess-123" }),
+    getAudioUrl: vi
+      .fn()
+      .mockImplementation(
+        (sid) => `/api/sessions/${encodeURIComponent(sid)}/audio`
+      ),
     getDownloadUrl: vi
       .fn()
       .mockImplementation(
@@ -504,6 +514,7 @@ describe("Wizard E2E Integration", () => {
     expect(onComplete).toHaveBeenCalledWith({
       sessionId: "sess-123",
       result: SAMPLE_RESULT,
+      filename: "bai-giang.mp3",
     });
 
     // Clicking "Kết thúc phiên & chuyển tệp mới" + confirming calls deleteSession and resets to Step 1
@@ -963,5 +974,60 @@ describe("Wizard E2E Integration", () => {
     expect(
       screen.queryByRole("button", { name: /^Kết thúc phiên$/i })
     ).not.toBeInTheDocument();
+  });
+
+  it("App transitions from Step 5 completion into Review Studio, saves edits, and returns to Step 1 on end session", async () => {
+    const user = userEvent.setup();
+    const api = createMockApi();
+
+    render(<App api={api} pollIntervalMs={10} />);
+
+    await uploadAndProceedToTopic(user);
+    await user.click(screen.getByRole("radio", { name: /Bỏ qua chủ đề/i }));
+    await user.click(
+      screen.getByRole("button", { name: /Bắt đầu chuyển đổi/i })
+    );
+
+    await screen.findByRole("heading", { name: /Chuyển đổi hoàn tất/i });
+    await user.click(
+      screen.getByRole("button", { name: /Xem lại & chỉnh sửa chi tiết/i })
+    );
+
+    // Review Studio opens with filename, audio waveform, and tabs
+    await screen.findByRole("heading", { name: "bai-giang.mp3" });
+    expect(screen.getByRole("tab", { name: /Phụ đề/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /Thuật ngữ đã thay/i })
+    ).toBeInTheDocument();
+
+    // Edit subtitle and save
+    const editor = screen.getByDisplayValue("Hôm nay học GDP.");
+    await user.clear(editor);
+    await user.type(editor, "Hôm nay học GDP chuẩn.");
+    await user.click(screen.getByRole("button", { name: /Lưu chỉnh sửa/i }));
+
+    await waitFor(() => {
+      expect(api.updateEdits).toHaveBeenCalledWith("sess-123", {
+        segments: [
+          {
+            id: 0,
+            start: 0,
+            end: 5,
+            text: "Hôm nay học GDP chuẩn.",
+            words: null,
+          },
+        ],
+        paragraphs: [{ start: 0, end: 5, text: "Hôm nay học GDP." }],
+      });
+    });
+
+    // End session from Review Studio returns to Step 1
+    await user.click(screen.getByRole("button", { name: /Kết thúc phiên/i }));
+    await user.click(
+      screen.getByRole("button", { name: /Xác nhận kết thúc/i })
+    );
+
+    await screen.findByRole("heading", { name: /Tải tệp bài giảng/i });
+    expect(api.deleteSession).toHaveBeenCalledWith("sess-123");
   });
 });

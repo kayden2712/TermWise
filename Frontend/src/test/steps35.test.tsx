@@ -415,13 +415,13 @@ describe("StepConvert", () => {
     expect(screen.getByText("Thời lượng")).toBeInTheDocument();
     expect(screen.getByText("01:01:05")).toBeInTheDocument();
 
-    expect(screen.getByText("Đoạn phụ đề")).toBeInTheDocument();
+    expect(screen.getByText("Số câu")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
 
-    expect(screen.getByText("Đoạn bản đọc")).toBeInTheDocument();
+    expect(screen.getByText("Đoạn văn")).toBeInTheDocument();
     expect(screen.getByText("2")).toBeInTheDocument();
 
-    expect(screen.getByText("Thuật ngữ đã chuẩn hóa")).toBeInTheDocument();
+    expect(screen.getByText("Thuật ngữ chuẩn hóa")).toBeInTheDocument();
     expect(screen.getByText("1")).toBeInTheDocument();
 
     // Warnings
