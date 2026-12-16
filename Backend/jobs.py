@@ -13,12 +13,13 @@ import tempfile
 import threading
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from api_schemas import APIError, PrepareRequest, RunRequest, normalize_nfc
+from api_schemas import APIError, RunRequest, normalize_nfc
 from asr import ASRBackend, get_backend, run_asr
 from config import Config
 from errors import UserError
@@ -26,31 +27,22 @@ from export import export_docx, export_txt
 from glossary import (
     apply_rules,
     build_asr_bias_inputs,
-    can_reuse_raw_pass,
     load_domain_terms,
     merge_terms,
     save_replacements,
     strip_diacritics,
 )
-from llm_client import CachedLLM, LLMClient, OpenAICompatibleLLM
-from llm_postprocess import run_flow1, run_flow2
+from llm_client import CachedLLM, LLMClient, ModelCooldowns, OpenAICompatibleLLM
+from llm_postprocess import build_verbatim_paragraphs, run_flow1, run_flow2
 from preprocess import prepare_audio, validate_input
-from runner import run_raw_pass
-from schemas import Candidate, Paragraph, Replacement, Segment, Term
+from schemas import Paragraph, Replacement, Segment, Term
 from session import SessionData, SessionManager
 from subtitle import build_cues, to_srt, to_vtt
 from summarize import Summary, summarize
-from transcript_terms import extract_candidates
-from wiki_terms import fetch_candidates, merge_candidates
+from wiki_terms import fetch_candidates, save_domain_glossary
 
 _LOGGER = logging.getLogger(__name__)
 _SLUG_NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
-
-
-@dataclass
-class _PrepareJob:
-    session_id: str
-    request: PrepareRequest
 
 
 @dataclass
@@ -59,7 +51,7 @@ class _RunJob:
     request: RunRequest
 
 
-_Job = _PrepareJob | _RunJob
+_Job = _RunJob
 
 
 def _pkg_version(name: str) -> str:
@@ -88,26 +80,55 @@ def _domain_slug(domain: str) -> str:
     return _SLUG_NON_ALNUM_RE.sub("_", ascii_lower).strip("_")
 
 
-def _load_domain_glossary_safe(domain: str, glossaries_dir: Path) -> tuple[list[Term], list[str], str | None]:
-    normalized = normalize_nfc(domain).strip()
+def _load_existing_glossary_safe(topic: str, glossaries_dir: Path) -> tuple[list[Term], str | None]:
+    """Đọc gói thuật ngữ đã lưu nếu có (theo tên chính xác hoặc slug); không sinh cảnh báo nếu chưa có."""
+    normalized = normalize_nfc(topic).strip()
     if "/" in normalized or "\\" in normalized or ".." in normalized or "\x00" in normalized:
         raise UserError(
-            message_vi="Tên lĩnh vực chứa ký tự đường dẫn không hợp lệ.",
-            hint_vi="Không dùng '/', '\\\\' hoặc '..' trong tên lĩnh vực.",
+            message_vi="Tên đề tài chứa ký tự đường dẫn không hợp lệ.",
+            hint_vi="Không dùng '/', '\\\\' hoặc '..' trong tên đề tài.",
         )
 
     exact_file = glossaries_dir / f"{normalized}.json"
     if exact_file.exists():
-        terms, warns = load_domain_terms(normalized, glossaries_dir)
-        return terms, warns, exact_file.name
+        terms, _ = load_domain_terms(normalized, glossaries_dir)
+        return terms, exact_file.name
 
     slug = _domain_slug(normalized)
     if slug and (glossaries_dir / f"{slug}.json").exists():
-        terms, warns = load_domain_terms(slug, glossaries_dir)
-        return terms, warns, f"{slug}.json"
+        terms, _ = load_domain_terms(slug, glossaries_dir)
+        return terms, f"{slug}.json"
 
-    terms, warns = load_domain_terms(normalized, glossaries_dir)
-    return terms, warns, None
+    return [], None
+
+
+def _has_new_glossary_entries(existing: list[Term], merged: list[Term]) -> bool:
+    """Kiểm tra danh sách đã gộp có thêm thuật ngữ mới hoặc biến thể mới so với gói cũ hay không."""
+    existing_map: dict[str, set[str]] = {}
+    for item in existing:
+        key = normalize_nfc(item.term).strip().lower()
+        if not key:
+            continue
+        existing_map[key] = {
+            normalize_nfc(v).strip().lower()
+            for v in item.variants
+            if isinstance(v, str) and normalize_nfc(v).strip()
+        }
+
+    for item in merged:
+        key = normalize_nfc(item.term).strip().lower()
+        if not key:
+            continue
+        if key not in existing_map:
+            return True
+        merged_variants = {
+            normalize_nfc(v).strip().lower()
+            for v in item.variants
+            if isinstance(v, str) and normalize_nfc(v).strip()
+        }
+        if not merged_variants.issubset(existing_map[key]):
+            return True
+    return False
 
 
 def _clone_term_keep_flag(term: Term, keep_original: bool) -> Term:
@@ -151,6 +172,7 @@ class JobWorker:
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._running = False
+        self._model_cooldowns = ModelCooldowns()
 
     def start(self) -> None:
         with self._lock:
@@ -181,44 +203,21 @@ class JobWorker:
                 self.asr_backend = get_backend(cfg)
             return self.asr_backend
 
-    def _get_llm_client(self, web_cfg: Config) -> LLMClient:
+    def _get_llm_client(
+        self, web_cfg: Config, model_override: str | None = None
+    ) -> LLMClient:
+        model = model_override or web_cfg.llm.model
         inner: LLMClient = (
             self.llm_client
             if self.llm_client is not None
-            else OpenAICompatibleLLM(model=web_cfg.llm.model)
+            else OpenAICompatibleLLM(
+                model=model,
+                reasoning_effort=web_cfg.llm.reasoning_effort,
+                fallback_models=list(web_cfg.llm.fallback_models),
+                cooldowns=self._model_cooldowns,
+            )
         )
-        return CachedLLM(inner, model=web_cfg.llm.model, mode="web")
-
-    def enqueue_prepare(self, session_id: str, req: PrepareRequest) -> None:
-        self.start()
-        with self.session_manager.lock:
-            session = self.session_manager.get_session(session_id, touch=True)
-            if session.state in ("queued", "running"):
-                raise APIError(
-                    message_vi="Phiên hiện đang có tác vụ chờ hoặc đang chạy.",
-                    hint_vi="Vui lòng đợi tác vụ hiện tại hoàn tất trước khi gửi yêu cầu mới.",
-                    status_code=409,
-                )
-            if req.use_transcript and session.audio_path is None:
-                raise APIError(
-                    message_vi="Chưa có tệp âm thanh trong phiên để trích xuất thuật ngữ từ bản ghi.",
-                    hint_vi="Hãy tải lên tệp âm thanh/video trước khi bật phát hiện thuật ngữ từ bản ghi.",
-                    status_code=400,
-                )
-
-            session.active = True
-            session.state = "queued"
-            session.job_type = "prepare"
-            session.stage = "đang chờ"
-            session.progress = 0.0
-            session.error = None
-            session.prepare_done = False
-            session.candidates = []
-            session.candidate_warnings = []
-            session.last_accessed = time.time()
-
-        _LOGGER.info("Enqueued prepare job for session %s", session.session_id)
-        self._queue.put(_PrepareJob(session_id=session.session_id, request=req))
+        return CachedLLM(inner, model=model, mode="web")
 
     def enqueue_run(self, session_id: str, req: RunRequest) -> None:
         self.start()
@@ -234,15 +233,6 @@ class JobWorker:
                 raise APIError(
                     message_vi="Chưa tải tệp âm thanh lên phiên làm việc này.",
                     hint_vi="Hãy tải lên tệp .mp3, .wav, .m4a hoặc .mp4 trước khi chạy chuyển đổi.",
-                    status_code=400,
-                )
-
-            has_domain = bool(req.domain and req.domain.strip())
-            has_approved = bool(req.approved_terms)
-            if not has_domain and not has_approved and not req.skip:
-                raise APIError(
-                    message_vi="Chưa chọn lĩnh vực, chưa duyệt thuật ngữ và chưa bật chế độ bỏ qua.",
-                    hint_vi="Hãy chọn một lĩnh vực có sẵn, gửi approved_terms hoặc đặt skip=true để tiếp tục.",
                     status_code=400,
                 )
 
@@ -290,131 +280,11 @@ class JobWorker:
                 self._queue.task_done()
                 break
             try:
-                if isinstance(job, _PrepareJob):
-                    self._execute_prepare(job)
-                else:
-                    self._execute_run(job)
+                self._execute_run(job)
             except Exception as exc:
                 _LOGGER.error("Unhandled job worker exception (%s)", type(exc).__name__)
             finally:
                 self._queue.task_done()
-
-    def _execute_prepare(self, job: _PrepareJob) -> None:
-        try:
-            session = self.session_manager.get_session(job.session_id, touch=True)
-        except APIError:
-            return
-
-        req = job.request
-        web_cfg = copy.deepcopy(self.cfg)
-        web_cfg.mode = "web"
-
-        try:
-            topic = normalize_nfc(req.topic).strip() if req.topic else ""
-            wiki_terms: list[Term] = []
-            raw_candidates: list[Candidate] = []
-            warnings: list[str] = []
-
-            if req.use_wiki and topic:
-                if session.deleted:
-                    return
-                self._update_status(session, stage="tra cứu Wikipedia", progress=0.2)
-                fetched, wiki_warns = fetch_candidates(
-                    topic,
-                    web_cfg,
-                    session=self.wiki_session,
-                    cache_dir=self.wiki_cache_dir,
-                )
-                wiki_terms = fetched
-                warnings.extend(wiki_warns)
-
-            if req.use_transcript:
-                if session.deleted:
-                    return
-                with self.session_manager.lock:
-                    audio_path = session.audio_path
-                    doc_text = session.doc_text
-                    existing_user_terms = list(session.user_terms)
-                    duration_s = session.duration
-
-                if audio_path is None or not audio_path.exists():
-                    raise UserError(
-                        message_vi="Không tìm thấy tệp âm thanh trong phiên để chạy ASR thô.",
-                        hint_vi="Hãy tải lại tệp âm thanh/video và thử lại.",
-                    )
-
-                self._update_status(session, stage="ASR thô", progress=0.45)
-                t_raw = time.perf_counter()
-                raw_segments = run_raw_pass(
-                    audio_path,
-                    session.session_dir,
-                    web_cfg,
-                    asr_backend=self._get_asr_backend(web_cfg),
-                )
-                raw_rtf = _calc_rtf(time.perf_counter() - t_raw, duration_s)
-
-                with self.session_manager.lock:
-                    if session.deleted:
-                        return
-                    session.raw_segments = raw_segments
-                    session.raw_pass_rtf = raw_rtf
-
-                if session.deleted:
-                    return
-                self._update_status(session, stage="trích thuật ngữ", progress=0.75)
-                llm = self._get_llm_client(web_cfg)
-                extracted, ext_warns = extract_candidates(
-                    raw_segments,
-                    topic or None,
-                    doc_text,
-                    existing_user_terms,
-                    llm,
-                    web_cfg,
-                )
-                raw_candidates = extracted
-                warnings.extend(ext_warns)
-
-            merged = merge_candidates(wiki_terms, raw_candidates)
-
-            with self.session_manager.lock:
-                if session.deleted:
-                    return
-                session.candidates = merged
-                session.candidate_warnings = warnings
-                session.prepare_done = True
-                session.stage = "hoàn tất"
-                session.progress = 1.0
-                session.state = "done"
-                session.error = None
-                session.last_accessed = time.time()
-
-            _LOGGER.info(
-                "Prepare job finished for session %s (candidates=%d, warnings=%d)",
-                session.session_id,
-                len(merged),
-                len(warnings),
-            )
-        except UserError as exc:
-            _LOGGER.warning("Prepare job UserError for session %s", session.session_id)
-            self._mark_error(session, exc.message_vi, exc.hint_vi)
-        except Exception as exc:
-            _LOGGER.error(
-                "Prepare job failed for session %s (%s)",
-                session.session_id,
-                type(exc).__name__,
-            )
-            self._mark_error(
-                session,
-                "Đã xảy ra lỗi trong bước chuẩn bị thuật ngữ.",
-                "Vui lòng kiểm tra lại đầu vào và thử lại.",
-            )
-        finally:
-            with self.session_manager.lock:
-                session.active = False
-                deleted = session.deleted
-                sdir = session.session_dir
-            if deleted:
-                shutil.rmtree(sdir, ignore_errors=True)
 
     def _execute_run(self, job: _RunJob) -> None:
         try:
@@ -431,10 +301,6 @@ class JobWorker:
                 audio_path = session.audio_path
                 audio_filename = session.audio_filename
                 user_terms = list(session.user_terms)
-                precomputed_raw = (
-                    list(session.raw_segments) if session.raw_segments is not None else None
-                )
-                raw_pass_rtf = session.raw_pass_rtf
                 session_dir = session.session_dir
 
             if audio_path is None or not audio_path.exists():
@@ -445,84 +311,77 @@ class JobWorker:
 
             warnings: list[str] = []
             glossary_sources: list[str] = []
-            builtin_terms: list[Term] = []
-            approved_terms: list[Term] = []
+            topic = normalize_nfc(req.topic).strip() if req.topic else ""
+            domain_terms: list[Term] = []
 
-            if not req.skip:
-                if req.domain and req.domain.strip():
-                    dom_terms, dom_warns, dom_filename = _load_domain_glossary_safe(
-                        req.domain, self.glossaries_dir
-                    )
-                    builtin_terms = dom_terms
-                    warnings.extend(dom_warns)
-                    if dom_filename:
-                        glossary_sources.append(f"glossaries/{dom_filename}")
-
-                if req.approved_terms:
-                    approved_terms = [t.to_term() for t in req.approved_terms if t.term.strip()]
-                    if approved_terms:
-                        glossary_sources.append("approved_terms")
-
-                merged_raw_terms = merge_terms(
-                    user=user_terms,
-                    builtin=approved_terms,
-                    wiki=builtin_terms,
+            if topic:
+                existing_terms, existing_filename = _load_existing_glossary_safe(
+                    topic, self.glossaries_dir
                 )
-                active_terms = [
-                    _clone_term_keep_flag(t, req.keep_original) for t in merged_raw_terms
-                ]
-            else:
-                active_terms = [
-                    _clone_term_keep_flag(t, req.keep_original) for t in user_terms
-                ]
+                if existing_filename:
+                    glossary_sources.append(f"glossaries/{existing_filename}")
+
+                if session.deleted:
+                    return
+                self._update_status(session, stage="tra cứu thuật ngữ", progress=0.08)
+                wiki_terms, wiki_warns = fetch_candidates(
+                    topic,
+                    web_cfg,
+                    session=self.wiki_session,
+                    cache_dir=self.wiki_cache_dir,
+                )
+                warnings.extend(wiki_warns)
+
+                merged_domain = merge_terms(user=[], builtin=existing_terms, wiki=wiki_terms)
+                if merged_domain and (
+                    existing_filename is None
+                    or _has_new_glossary_entries(existing_terms, merged_domain)
+                ):
+                    saved_path = save_domain_glossary(topic, merged_domain, self.glossaries_dir)
+                    saved_ref = f"glossaries/{saved_path.name}"
+                    if saved_ref not in glossary_sources:
+                        glossary_sources.append(saved_ref)
+                    if wiki_terms:
+                        glossary_sources.append("wiki")
+                domain_terms = merged_domain
+
+            combined_terms = merge_terms(user=user_terms, builtin=domain_terms, wiki=[])
+            active_terms = [
+                _clone_term_keep_flag(t, req.keep_original) for t in combined_terms
+            ]
 
             if user_terms:
                 glossary_sources.append("user_terms")
 
             rtf: dict[str, float] = {}
-            if raw_pass_rtf is not None:
-                rtf["ASR thô"] = raw_pass_rtf
             t_total = time.perf_counter()
 
             # 1. Tiền xử lý
             if session.deleted:
                 return
-            self._update_status(session, stage="tiền xử lý", progress=0.15)
+            self._update_status(session, stage="tiền xử lý", progress=0.18)
             t0 = time.perf_counter()
             duration_s = validate_input(audio_path, web_cfg)
 
-            use_precomputed = precomputed_raw is not None and can_reuse_raw_pass(
-                web_cfg, active_terms
-            )
-
-            if use_precomputed:
-                assert precomputed_raw is not None
+            with tempfile.TemporaryDirectory(prefix="termwise_web_prep_") as prep_tmp:
+                wav_path = prepare_audio(audio_path, Path(prep_tmp), web_cfg)
                 rtf["preprocess"] = _calc_rtf(time.perf_counter() - t0, duration_s)
+
                 if session.deleted:
                     return
                 self._update_status(session, stage="ASR", progress=0.35)
-                raw = precomputed_raw
-                rtf["asr"] = 0.0
-            else:
-                with tempfile.TemporaryDirectory(prefix="termwise_web_prep_") as prep_tmp:
-                    wav_path = prepare_audio(audio_path, Path(prep_tmp), web_cfg)
-                    rtf["preprocess"] = _calc_rtf(time.perf_counter() - t0, duration_s)
+                t1 = time.perf_counter()
+                initial_prompt, hotwords = build_asr_bias_inputs(active_terms, web_cfg)
 
-                    if session.deleted:
-                        return
-                    self._update_status(session, stage="ASR", progress=0.35)
-                    t1 = time.perf_counter()
-                    initial_prompt, hotwords = build_asr_bias_inputs(active_terms, web_cfg)
-
-                    raw = run_asr(
-                        wav_path,
-                        web_cfg,
-                        initial_prompt=initial_prompt,
-                        hotwords=hotwords,
-                        pipeline=web_cfg.asr.main_pipeline,
-                        backend=self._get_asr_backend(web_cfg),
-                    )
-                    rtf["asr"] = _calc_rtf(time.perf_counter() - t1, duration_s)
+                raw = run_asr(
+                    wav_path,
+                    web_cfg,
+                    initial_prompt=initial_prompt,
+                    hotwords=hotwords,
+                    pipeline=web_cfg.asr.main_pipeline,
+                    backend=self._get_asr_backend(web_cfg),
+                )
+                rtf["asr"] = _calc_rtf(time.perf_counter() - t1, duration_s)
 
             # 3. Khớp luật
             if session.deleted:
@@ -557,17 +416,67 @@ class JobWorker:
             llm_terms = active_terms if web_cfg.glossary.use_llm else []
 
             try:
-                llm = self._get_llm_client(web_cfg)
-                processed, f1_warnings = run_flow1(rule_segments, active_terms, llm, web_cfg)
+                llm_flow1 = self._get_llm_client(
+                    web_cfg, model_override=web_cfg.llm.model_for("flow1")
+                )
+                processed, f1_warnings = run_flow1(
+                    rule_segments, active_terms, llm_flow1, web_cfg
+                )
                 warnings.extend(f1_warnings)
 
-                paragraphs, f2_warnings = run_flow2(
-                    processed, llm_terms, llm, mode=req.read_mode
-                )
-                warnings.extend(f2_warnings)
-
-                summary = summarize(paragraphs, duration_s, llm_terms, llm)
-                warnings.extend(summary.warnings)
+                if req.read_mode == "verbatim":
+                    paragraphs = build_verbatim_paragraphs(processed)
+                    if web_cfg.llm.use_summary:
+                        llm_summary = self._get_llm_client(
+                            web_cfg, model_override=web_cfg.llm.model_for("summary")
+                        )
+                        summary = summarize(paragraphs, duration_s, llm_terms, llm_summary)
+                        warnings.extend(summary.warnings)
+                    else:
+                        summary = Summary(
+                            overall="", sections=[], keywords=[], questions=[], warnings=[]
+                        )
+                else:
+                    llm_flow2 = self._get_llm_client(
+                        web_cfg, model_override=web_cfg.llm.model_for("flow2")
+                    )
+                    if web_cfg.llm.use_summary:
+                        llm_summary = self._get_llm_client(
+                            web_cfg, model_override=web_cfg.llm.model_for("summary")
+                        )
+                        verbatim_paragraphs = build_verbatim_paragraphs(processed)
+                        with ThreadPoolExecutor(max_workers=2) as pool:
+                            f2_future = pool.submit(
+                                run_flow2,
+                                processed,
+                                llm_terms,
+                                llm_flow2,
+                                mode="smooth",
+                                max_concurrency=web_cfg.llm.max_concurrency,
+                            )
+                            sum_future = pool.submit(
+                                summarize,
+                                verbatim_paragraphs,
+                                duration_s,
+                                llm_terms,
+                                llm_summary,
+                            )
+                            paragraphs, f2_warnings = f2_future.result()
+                            summary = sum_future.result()
+                        warnings.extend(f2_warnings)
+                        warnings.extend(summary.warnings)
+                    else:
+                        paragraphs, f2_warnings = run_flow2(
+                            processed,
+                            llm_terms,
+                            llm_flow2,
+                            mode="smooth",
+                            max_concurrency=web_cfg.llm.max_concurrency,
+                        )
+                        warnings.extend(f2_warnings)
+                        summary = Summary(
+                            overall="", sections=[], keywords=[], questions=[], warnings=[]
+                        )
             except Exception as exc:
                 _LOGGER.warning("LLM pipeline fallback triggered (%s)", type(exc).__name__)
                 processed = list(rule_segments)

@@ -7,11 +7,13 @@ import json
 import logging
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 
+import pytest
 from docx import Document
 from fastapi.testclient import TestClient
 
@@ -21,8 +23,11 @@ if str(BACKEND_DIR) not in sys.path:
 
 from config import load_config
 from glossary import load_glossary
+from jobs import JobWorker
+from llm_client import CachedLLM, ModelCooldowns, OpenAICompatibleLLM
 from main import create_app
 from schemas import Segment
+from session import SessionManager
 
 
 def _create_sample_wav(out_path: Path, duration_s: float = 2.5) -> Path:
@@ -82,22 +87,44 @@ class FakeLLM:
         *,
         extract_payload: list[dict[str, Any]] | None = None,
         fail: bool = False,
+        parallel_barrier: threading.Barrier | None = None,
     ) -> None:
         self.extract_payload = extract_payload or []
         self.fail = fail
+        self.parallel_barrier = parallel_barrier
+        self._lock = threading.Lock()
         self.calls: int = 0
+        self.calls_by_kind: dict[str, int] = {
+            "extract": 0,
+            "flow1": 0,
+            "flow2": 0,
+            "summary": 0,
+        }
+        self.barrier_passed: int = 0
+
+    def _record_call(self, kind: str) -> None:
+        with self._lock:
+            self.calls += 1
+            self.calls_by_kind[kind] += 1
 
     def complete(self, system: str, prompt: str) -> str:
-        self.calls += 1
         if self.fail:
+            with self._lock:
+                self.calls += 1
             raise RuntimeError("Simulated LLM outage")
 
         # 1. Trích xuất ứng viên từ bản thô (Task 13b)
         if "trích xuất thuật ngữ chuyên ngành" in system:
+            self._record_call("extract")
             return json.dumps(self.extract_payload, ensure_ascii=False)
 
         # 2. Tóm tắt & mục lục (Task 12)
         if "tóm tắt bài giảng tiếng Việt" in system:
+            self._record_call("summary")
+            if self.parallel_barrier is not None:
+                self.parallel_barrier.wait()
+                with self._lock:
+                    self.barrier_passed += 1
             return json.dumps(
                 {
                     "overall": "Bài giảng giới thiệu các khái niệm cốt lõi.",
@@ -121,9 +148,14 @@ class FakeLLM:
 
         # 3. Luồng 2 (bản đọc)
         if "Luồng 2" in system:
+            self._record_call("flow2")
+            if self.parallel_barrier is not None:
+                self.parallel_barrier.wait()
+                with self._lock:
+                    self.barrier_passed += 1
             marker = "Các đoạn cần biên tập"
             idx = prompt.find(marker)
-            json_start = prompt.find("[", idx)
+            json_start = prompt.find("\n[", idx) + 1
             items = json.loads(prompt[json_start:])
             joined = " ".join(it["text"] for it in items)
             return json.dumps(
@@ -138,9 +170,10 @@ class FakeLLM:
             )
 
         # 4. Luồng 1 (phụ đề)
+        self._record_call("flow1")
         marker = "Các đoạn cần hiệu đính"
         idx = prompt.find(marker)
-        json_start = prompt.find("[", idx)
+        json_start = prompt.find("\n[", idx) + 1
         items = json.loads(prompt[json_start:])
         return json.dumps(
             [{"id": it["id"], "text": it["text"]} for it in items],
@@ -289,11 +322,16 @@ def test_full_flow_to_downloads_srt_vtt_txt_docx(tmp_path: Path) -> None:
     )
     fake_llm = FakeLLM()
 
+    cfg = load_config()
+    cfg.llm.use_summary = True
+
     app = create_app(
+        cfg=cfg,
         sessions_dir=tmp_path / "sessions",
         glossaries_dir=glossaries_dir,
         asr_backend=fake_asr,
         llm_client=fake_llm,
+        wiki_session=FakeWikiSession(),
     )
 
     with TestClient(app) as client:
@@ -322,14 +360,12 @@ def test_full_flow_to_downloads_srt_vtt_txt_docx(tmp_path: Path) -> None:
         assert res_terms.status_code == 200
         assert res_terms.json()["count"] == 1
 
-        # 4. Chạy pipeline
+        # 4. Chạy pipeline trực tiếp với đề tài đã lưu
         res_run = client.post(
             f"/api/sessions/{session_id}/run",
             json={
-                "domain": "cntt",
-                "skip": False,
+                "topic": "cntt",
                 "keep_original": True,
-                "approved_terms": [],
                 "read_mode": "smooth",
             },
         )
@@ -374,33 +410,20 @@ def test_full_flow_to_downloads_srt_vtt_txt_docx(tmp_path: Path) -> None:
         assert "Python" in joined_docx
 
 
-def test_full_new_domain_flow_file_doc_prepare_candidates_glossary_run(tmp_path: Path) -> None:
-    """Đi trọn luồng lĩnh vực mới: file -> doc -> prepare (wiki+transcript) -> candidates -> glossary -> run."""
+def test_topic_uses_saved_glossary_and_auto_enriches_with_new_wiki_terms(tmp_path: Path) -> None:
+    """Khi nhập đề tài đã có gói lưu, hệ thống dùng gói đó và tự tra Wiki thêm từ mới vào gói."""
     wav_path = _create_sample_wav(tmp_path / "bio.wav", duration_s=2.0)
     sessions_dir = tmp_path / "sessions"
     glossaries_dir = tmp_path / "glossaries"
-    glossaries_dir.mkdir(parents=True, exist_ok=True)
+    _write_sample_glossary(glossaries_dir, "sinh_hoc")
 
     fake_asr = FakeASR(
         [
-            Segment(id=0, start=0.0, end=1.0, text="Công nghệ cơ rít pơ giúp chỉnh sửa gen chính xác."),
-            Segment(id=1, start=1.1, end=1.9, text="Enzyme pô li me ra dơ tổng hợp chuỗi ADN."),
+            Segment(id=0, start=0.0, end=1.0, text="Hôm nay học lập trình pai thon cơ bản."),
+            Segment(id=1, start=1.1, end=1.9, text="Công nghệ CRISPR giúp chỉnh sửa gen."),
         ]
     )
-    fake_llm = FakeLLM(
-        extract_payload=[
-            {
-                "term": "CRISPR",
-                "keep_english": True,
-                "variants": [{"text": "cơ rít pơ", "segment_id": 0}],
-            },
-            {
-                "term": "Polymerase",
-                "keep_english": True,
-                "variants": [{"text": "pô li me ra dơ", "segment_id": 1}],
-            },
-        ]
-    )
+    fake_llm = FakeLLM()
     fake_wiki = FakeWikiSession()
 
     app = create_app(
@@ -420,85 +443,81 @@ def test_full_new_domain_flow_file_doc_prepare_candidates_glossary_run(tmp_path:
                 files={"file": ("bio.wav", fh, "audio/wav")},
             ).status_code == 200
 
-        doc_bytes = "Tài liệu tham khảo về CRISPR và Polymerase trong chỉnh sửa gen.".encode("utf-8")
-        res_doc = client.post(
-            f"/api/sessions/{session_id}/doc",
-            files={"file": ("slides.txt", doc_bytes, "text/plain")},
-        )
-        assert res_doc.status_code == 200
-        assert res_doc.json()["chars"] == len(doc_bytes.decode("utf-8"))
-
-        # Chuẩn bị thống nhất (cả Wikipedia và trích bản thô)
-        res_prep = client.post(
-            f"/api/sessions/{session_id}/prepare",
-            json={"topic": "Sinh học phân tử", "use_wiki": True, "use_transcript": True},
-        )
-        assert res_prep.status_code in (200, 202)
-        prep_status = _poll_until_done(client, session_id)
-        assert prep_status["error"] is None
-        assert prep_status["progress"] == 1.0
-
-        # Kiểm tra tệp raw_pass lưu trong thư mục phiên
-        session_dir = sessions_dir / session_id
-        raw_pass_files = list(session_dir.glob("raw_pass_*.json"))
-        assert len(raw_pass_files) == 1
-
-        # Lấy danh sách ứng viên (có sentence và replaced)
-        res_cands = client.get(f"/api/sessions/{session_id}/candidates")
-        assert res_cands.status_code == 200
-        cands_data = res_cands.json()
-        assert "candidates" in cands_data and "warnings" in cands_data
-        by_term = {c["term"]["term"]: c for c in cands_data["candidates"]}
-        assert "CRISPR" in by_term
-        assert by_term["CRISPR"]["status"] == "unverified"
-        assert by_term["CRISPR"]["term"]["source_page"] is not None
-        assert len(by_term["CRISPR"]["evidence"]) == 1
-        ev = by_term["CRISPR"]["evidence"][0]
-        assert "cơ rít pơ" in ev["sentence"]
-        assert "CRISPR" in ev["replaced"]
-
-        # Lưu gói lĩnh vực mới vào glossaries_dir
-        approved_terms = [c["term"] for c in cands_data["candidates"]]
-        res_save = client.post(
-            f"/api/sessions/{session_id}/glossary",
-            json={"domain": "sinh_hoc", "approved_terms": approved_terms},
-        )
-        assert res_save.status_code == 200
-        saved_file = glossaries_dir / "sinh_hoc.json"
-        assert saved_file.exists()
-        saved_raw_text = saved_file.read_text(encoding="utf-8")
-        # NFR-08: tuyệt đối không ghi câu bài giảng (sentence/replaced) vào gói glossary
-        assert "giúp chỉnh sửa gen chính xác" not in saved_raw_text
-        assert "sentence" not in saved_raw_text
-        assert len(load_glossary(saved_file)) >= 2
-
-        # Chạy chuyển đổi chính
         res_run = client.post(
             f"/api/sessions/{session_id}/run",
             json={
-                "domain": "sinh_hoc",
-                "skip": False,
+                "topic": "sinh_hoc",
                 "keep_original": True,
-                "approved_terms": approved_terms,
                 "read_mode": "verbatim",
             },
         )
-        assert res_run.status_code in (200, 202)
+        assert res_run.status_code == 202
         run_status = _poll_until_done(client, session_id)
         assert run_status["error"] is None
 
+        # Gói sinh_hoc.json đã được bổ sung thuật ngữ mới từ Wikipedia (CRISPR) mà vẫn giữ Python/API
+        saved_file = glossaries_dir / "sinh_hoc.json"
+        assert saved_file.exists()
+        saved_terms = {t.term for t in load_glossary(saved_file)}
+        assert "Python" in saved_terms
+        assert "API" in saved_terms
+        assert "CRISPR" in saved_terms
+
         srt = client.get(f"/api/sessions/{session_id}/files/srt").text
+        assert "Python" in srt
         assert "CRISPR" in srt
-        assert "Polymerase" in srt
 
 
-def test_run_with_approved_terms_without_saving_glossary(tmp_path: Path) -> None:
-    """Chạy /run với approved_terms mà không gọi /glossary vẫn hợp lệ và không ghi đĩa glossary."""
-    wav_path = _create_sample_wav(tmp_path / "temp_terms.wav", duration_s=2.0)
+def test_new_topic_creates_glossary_from_wiki_automatically(tmp_path: Path) -> None:
+    """Khi nhập đề tài mới chưa có gói, hệ thống tự tra Wiki và tạo gói mới trong glossaries_dir."""
+    wav_path = _create_sample_wav(tmp_path / "new_topic.wav", duration_s=2.0)
     glossaries_dir = tmp_path / "glossaries"
     glossaries_dir.mkdir(parents=True, exist_ok=True)
 
-    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.8, text="Hệ thống dùng ku bơ nét để triển khai.")])
+    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.8, text="Công nghệ CRISPR rất hữu ích.")])
+    fake_llm = FakeLLM()
+    fake_wiki = FakeWikiSession()
+
+    app = create_app(
+        sessions_dir=tmp_path / "sessions",
+        glossaries_dir=glossaries_dir,
+        asr_backend=fake_asr,
+        llm_client=fake_llm,
+        wiki_session=fake_wiki,
+    )
+
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+        with wav_path.open("rb") as fh:
+            assert client.post(
+                f"/api/sessions/{session_id}/file",
+                files={"file": ("new_topic.wav", fh, "audio/wav")},
+            ).status_code == 200
+
+        res_run = client.post(
+            f"/api/sessions/{session_id}/run",
+            json={"topic": "Sinh học phân tử", "keep_original": True, "read_mode": "smooth"},
+        )
+        assert res_run.status_code == 202
+        assert _poll_until_done(client, session_id)["error"] is None
+
+        saved_file = glossaries_dir / "sinh_hoc_phan_tu.json"
+        assert saved_file.exists()
+        saved_terms = {t.term for t in load_glossary(saved_file)}
+        assert "CRISPR" in saved_terms
+
+        # Gói mới xuất hiện ngay trong /api/domains
+        domains = client.get("/api/domains").json()["domains"]
+        assert any(d["id"] == "sinh_hoc_phan_tu" for d in domains)
+
+
+def test_empty_topic_runs_directly_without_wiki_or_glossary(tmp_path: Path) -> None:
+    """Đề tài là tùy chọn: để trống vẫn chạy chuyển đổi trực tiếp và dùng thuật ngữ riêng nếu có."""
+    wav_path = _create_sample_wav(tmp_path / "no_topic.wav", duration_s=1.8)
+    glossaries_dir = tmp_path / "glossaries"
+    glossaries_dir.mkdir(parents=True, exist_ok=True)
+
+    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Hệ thống dùng ku bơ nét.")])
     fake_llm = FakeLLM()
 
     app = create_app(
@@ -510,95 +529,34 @@ def test_run_with_approved_terms_without_saving_glossary(tmp_path: Path) -> None
 
     with TestClient(app) as client:
         session_id = client.post("/api/sessions").json()["session_id"]
+
+        # Chưa tải âm thanh thì bị từ chối 400
+        res_no_audio = client.post(f"/api/sessions/{session_id}/run", json={})
+        assert res_no_audio.status_code == 400
+        assert "message_vi" in res_no_audio.json()
+
         with wav_path.open("rb") as fh:
             assert client.post(
                 f"/api/sessions/{session_id}/file",
-                files={"file": ("temp_terms.wav", fh, "audio/wav")},
+                files={"file": ("no_topic.wav", fh, "audio/wav")},
             ).status_code == 200
 
-        res_run = client.post(
+        csv_content = "term,variants,keep_english,vi_equivalent\nKubernetes,ku bơ nét,true,\n"
+        assert client.post(
+            f"/api/sessions/{session_id}/terms",
+            files={"file": ("user.csv", csv_content.encode("utf-8"), "text/csv")},
+        ).status_code == 200
+
+        res_ok = client.post(
             f"/api/sessions/{session_id}/run",
-            json={
-                "domain": None,
-                "skip": False,
-                "keep_original": True,
-                "approved_terms": [
-                    {
-                        "term": "Kubernetes",
-                        "variants": ["ku bơ nét"],
-                        "keep_english": True,
-                        "source": "asr_raw",
-                    }
-                ],
-                "read_mode": "smooth",
-            },
+            json={"topic": None, "keep_original": True, "read_mode": "smooth"},
         )
-        assert res_run.status_code in (200, 202)
-        status = _poll_until_done(client, session_id)
-        assert status["error"] is None
+        assert res_ok.status_code == 202
+        assert _poll_until_done(client, session_id)["error"] is None
 
         result = client.get(f"/api/sessions/{session_id}/result").json()
         assert "Kubernetes" in result["processed"][0]["text"]
         assert list(glossaries_dir.glob("*.json")) == []
-
-
-def test_candidates_before_prepare_returns_clear_vietnamese_error(tmp_path: Path) -> None:
-    app = create_app(sessions_dir=tmp_path / "sessions", glossaries_dir=tmp_path / "glossaries")
-    with TestClient(app) as client:
-        session_id = client.post("/api/sessions").json()["session_id"]
-        resp = client.get(f"/api/sessions/{session_id}/candidates")
-        assert resp.status_code == 409
-        body = resp.json()
-        assert "message_vi" in body and body["message_vi"]
-        assert "hint_vi" in body and body["hint_vi"]
-        assert "Traceback" not in resp.text
-
-
-def test_run_validation_rejects_missing_domain_approved_terms_and_skip(tmp_path: Path) -> None:
-    wav_path = _create_sample_wav(tmp_path / "val.wav", duration_s=1.5)
-    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.2, text="Nội dung bài giảng.")])
-    fake_llm = FakeLLM()
-
-    app = create_app(
-        sessions_dir=tmp_path / "sessions",
-        glossaries_dir=tmp_path / "glossaries",
-        asr_backend=fake_asr,
-        llm_client=fake_llm,
-    )
-    with TestClient(app) as client:
-        session_id = client.post("/api/sessions").json()["session_id"]
-
-        # Chưa tải âm thanh thì không cho chạy prepare với use_transcript=True
-        prep_no_audio = client.post(
-            f"/api/sessions/{session_id}/prepare",
-            json={"topic": "CNTT", "use_wiki": False, "use_transcript": True},
-        )
-        assert prep_no_audio.status_code == 400
-        assert "message_vi" in prep_no_audio.json()
-
-        # Tải âm thanh xong nhưng thiếu cả domain, approved_terms và skip=False -> bị từ chối
-        with wav_path.open("rb") as fh:
-            assert client.post(
-                f"/api/sessions/{session_id}/file",
-                files={"file": ("val.wav", fh, "audio/wav")},
-            ).status_code == 200
-
-        res_bad = client.post(
-            f"/api/sessions/{session_id}/run",
-            json={"domain": "", "skip": False, "approved_terms": []},
-        )
-        assert res_bad.status_code == 400
-        body = res_bad.json()
-        assert "message_vi" in body and body["message_vi"]
-        assert "hint_vi" in body and body["hint_vi"]
-
-        # Đặt skip=True thì hợp lệ
-        res_ok = client.post(
-            f"/api/sessions/{session_id}/run",
-            json={"domain": None, "skip": True, "approved_terms": []},
-        )
-        assert res_ok.status_code in (200, 202)
-        assert _poll_until_done(client, session_id)["error"] is None
 
 
 def test_audio_endpoint_http_range_206_and_416(tmp_path: Path) -> None:
@@ -675,7 +633,7 @@ def test_edits_updates_outputs_and_preserves_timestamps(tmp_path: Path) -> None:
                 files={"file": ("edit_demo.wav", fh, "audio/wav")},
             ).status_code == 200
 
-        client.post(f"/api/sessions/{session_id}/run", json={"skip": True})
+        client.post(f"/api/sessions/{session_id}/run", json={"topic": None})
         assert _poll_until_done(client, session_id)["error"] is None
 
         edit_resp = client.put(
@@ -721,11 +679,7 @@ def test_delete_session_removes_entire_directory_and_new_file_clears_old_artifac
     wav_path = _create_sample_wav(tmp_path / "del.wav", duration_s=2.0)
     sessions_dir = tmp_path / "sessions"
     fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Bài giảng về pai thon.")])
-    fake_llm = FakeLLM(
-        extract_payload=[
-            {"term": "Python", "keep_english": True, "variants": [{"text": "pai thon", "segment_id": 0}]}
-        ]
-    )
+    fake_llm = FakeLLM()
 
     app = create_app(
         sessions_dir=sessions_dir,
@@ -741,40 +695,26 @@ def test_delete_session_removes_entire_directory_and_new_file_clears_old_artifac
                 files={"file": ("del.wav", fh, "audio/wav")},
             ).status_code == 200
 
-        assert client.post(
-            f"/api/sessions/{session_id}/doc",
-            files={"file": ("notes.txt", "Tài liệu Python".encode("utf-8"), "text/plain")},
-        ).status_code == 200
-
-        client.post(
-            f"/api/sessions/{session_id}/prepare",
-            json={"topic": "", "use_wiki": False, "use_transcript": True},
-        )
+        client.post(f"/api/sessions/{session_id}/run", json={"topic": None})
         assert _poll_until_done(client, session_id)["error"] is None
 
         session_dir = sessions_dir / session_id
-        assert list(session_dir.glob("raw_pass_*.json"))
+        assert (session_dir / "outputs").exists()
+        assert client.get(f"/api/sessions/{session_id}/result").status_code == 200
 
-        # Tải tệp âm thanh mới vào cùng phiên phải xóa lượt ASR thô và đặt lại prepare_done
+        # Tải tệp âm thanh mới vào cùng phiên phải xóa kết quả cũ và đặt lại run_done
         with wav_path.open("rb") as fh:
             assert client.post(
                 f"/api/sessions/{session_id}/file",
                 files={"file": ("del2.wav", fh, "audio/wav")},
             ).status_code == 200
-        assert list(session_dir.glob("raw_pass_*.json")) == []
-        assert client.get(f"/api/sessions/{session_id}/candidates").status_code == 409
+        assert not (session_dir / "outputs").exists()
+        assert client.get(f"/api/sessions/{session_id}/result").status_code == 409
 
-        # Chạy lại prepare + run rồi DELETE
-        client.post(
-            f"/api/sessions/{session_id}/prepare",
-            json={"topic": "", "use_wiki": False, "use_transcript": True},
-        )
+        # Chạy lại run rồi DELETE
+        client.post(f"/api/sessions/{session_id}/run", json={"topic": None})
         assert _poll_until_done(client, session_id)["error"] is None
-        client.post(f"/api/sessions/{session_id}/run", json={"skip": True})
-        assert _poll_until_done(client, session_id)["error"] is None
-
         assert session_dir.exists()
-        assert list(session_dir.glob("raw_pass_*.json"))
 
         del_resp = client.delete(f"/api/sessions/{session_id}")
         assert del_resp.status_code == 200
@@ -805,14 +745,14 @@ def test_upload_size_limit_enforcement_returns_413(tmp_path: Path) -> None:
         body_f = res_file.json()
         assert "message_vi" in body_f and "hint_vi" in body_f
 
-        oversized_doc = ("A" * (15 * 1024)).encode("utf-8")
-        res_doc = client.post(
-            f"/api/sessions/{session_id}/doc",
-            files={"file": ("big.txt", oversized_doc, "text/plain")},
+        oversized_terms = ("A" * (15 * 1024)).encode("utf-8")
+        res_terms = client.post(
+            f"/api/sessions/{session_id}/terms",
+            files={"file": ("big.txt", oversized_terms, "text/plain")},
         )
-        assert res_doc.status_code == 413
-        body_d = res_doc.json()
-        assert "message_vi" in body_d and "hint_vi" in body_d
+        assert res_terms.status_code == 413
+        body_t = res_terms.json()
+        assert "message_vi" in body_t and "hint_vi" in body_t
 
         # Đảm bảo không còn tệp rác một phần trong thư mục phiên
         session_dir = sessions_dir / session_id
@@ -853,24 +793,15 @@ def test_cleanup_expired_preserves_active_and_fresh_sessions(tmp_path: Path) -> 
         assert client.get(f"/api/sessions/{s_fresh}/status").status_code == 200
 
 
-def test_privacy_no_lecture_or_doc_text_in_application_logs(tmp_path: Path, caplog) -> None:
-    """NFR-08: log ứng dụng tuyệt đối không chứa văn bản bài giảng, tài liệu hay bằng chứng."""
+def test_privacy_no_lecture_text_in_application_logs(tmp_path: Path, caplog) -> None:
+    """NFR-08: log ứng dụng tuyệt đối không chứa văn bản bài giảng."""
     wav_path = _create_sample_wav(tmp_path / "secret.wav", duration_s=2.0)
     lecture_secret = "NOI_DUNG_BAI_GIANG_BI_MAT_88421"
-    doc_secret = "TAI_LIEU_THAM_KHAO_BI_MAT_99317"
 
     fake_asr = FakeASR(
         [Segment(id=0, start=0.0, end=1.8, text=f"{lecture_secret} dùng pai thon.")]
     )
-    fake_llm = FakeLLM(
-        extract_payload=[
-            {
-                "term": "Python",
-                "keep_english": True,
-                "variants": [{"text": "pai thon", "segment_id": 0}],
-            }
-        ]
-    )
+    fake_llm = FakeLLM()
 
     app = create_app(
         sessions_dir=tmp_path / "sessions",
@@ -887,30 +818,27 @@ def test_privacy_no_lecture_or_doc_text_in_application_logs(tmp_path: Path, capl
                     f"/api/sessions/{session_id}/file",
                     files={"file": ("secret.wav", fh, "audio/wav")},
                 )
+            csv_content = "term,variants,keep_english,vi_equivalent\nPython,pai thon,true,\n"
             client.post(
-                f"/api/sessions/{session_id}/doc",
-                files={"file": ("secret.txt", f"{doc_secret} Python".encode("utf-8"), "text/plain")},
+                f"/api/sessions/{session_id}/terms",
+                files={"file": ("secret_terms.csv", csv_content.encode("utf-8"), "text/csv")},
             )
-            client.post(
-                f"/api/sessions/{session_id}/prepare",
-                json={"topic": "", "use_wiki": False, "use_transcript": True},
-            )
-            _poll_until_done(client, session_id)
-            cands = client.get(f"/api/sessions/{session_id}/candidates").json()["candidates"]
-            client.post(
-                f"/api/sessions/{session_id}/run",
-                json={"skip": False, "approved_terms": [c["term"] for c in cands]},
-            )
+            client.post(f"/api/sessions/{session_id}/run", json={"topic": None})
             _poll_until_done(client, session_id)
             client.get(f"/api/sessions/{session_id}/result")
             client.delete(f"/api/sessions/{session_id}")
 
     assert lecture_secret not in caplog.text
-    assert doc_secret not in caplog.text
 
 
 def test_invalid_session_id_and_path_traversal_blocked(tmp_path: Path) -> None:
-    app = create_app(sessions_dir=tmp_path / "sessions", glossaries_dir=tmp_path / "glossaries")
+    wav_path = _create_sample_wav(tmp_path / "trav.wav", duration_s=1.5)
+    app = create_app(
+        sessions_dir=tmp_path / "sessions",
+        glossaries_dir=tmp_path / "glossaries",
+        asr_backend=FakeASR([Segment(id=0, start=0.0, end=1.0, text="Test.")]),
+        llm_client=FakeLLM(),
+    )
     with TestClient(app) as client:
         r1 = client.get("/api/sessions/not-a-valid-uuid/status")
         assert r1.status_code == 404
@@ -918,15 +846,21 @@ def test_invalid_session_id_and_path_traversal_blocked(tmp_path: Path) -> None:
         assert "Traceback" not in r1.text
 
         session_id = client.post("/api/sessions").json()["session_id"]
-        r2 = client.post(
-            f"/api/sessions/{session_id}/glossary",
-            json={
-                "domain": "../escape",
-                "approved_terms": [{"term": "Python", "variants": [], "keep_english": True}],
-            },
+        with wav_path.open("rb") as fh:
+            assert client.post(
+                f"/api/sessions/{session_id}/file",
+                files={"file": ("trav.wav", fh, "audio/wav")},
+            ).status_code == 200
+
+        res = client.post(
+            f"/api/sessions/{session_id}/run",
+            json={"topic": "../escape"},
         )
-        assert r2.status_code == 400
-        assert "message_vi" in r2.json()
+        assert res.status_code == 202
+        final_status = _poll_until_done(client, session_id)
+        assert final_status["state"] == "error"
+        assert final_status["error"] is not None
+        assert "message_vi" in final_status["error"]
 
 
 def test_llm_outage_falls_back_gracefully_and_web_mode_enforced(tmp_path: Path) -> None:
@@ -955,23 +889,23 @@ def test_llm_outage_falls_back_gracefully_and_web_mode_enforced(tmp_path: Path) 
                 files={"file": ("fallback.wav", fh, "audio/wav")},
             ).status_code == 200
 
+        csv_content = "term,variants,keep_english,vi_equivalent\nPython,pai thon,true,\n"
+        assert client.post(
+            f"/api/sessions/{session_id}/terms",
+            files={"file": ("terms.csv", csv_content.encode("utf-8"), "text/csv")},
+        ).status_code == 200
+
         # Kiểm tra RequestValidationError trả JSON tiếng Việt {message_vi, hint_vi}
         bad_mode = client.post(
             f"/api/sessions/{session_id}/run",
-            json={"skip": True, "read_mode": "khong_hop_le"},
+            json={"topic": None, "read_mode": "khong_hop_le"},
         )
         assert bad_mode.status_code == 422
         assert "message_vi" in bad_mode.json() and "hint_vi" in bad_mode.json()
 
         res_run = client.post(
             f"/api/sessions/{session_id}/run",
-            json={
-                "skip": False,
-                "approved_terms": [
-                    {"term": "Python", "variants": ["pai thon"], "keep_english": True}
-                ],
-                "read_mode": "smooth",
-            },
+            json={"topic": None, "keep_original": True, "read_mode": "smooth"},
         )
         assert res_run.status_code == 202
         status = _poll_until_done(client, session_id)
@@ -984,89 +918,11 @@ def test_llm_outage_falls_back_gracefully_and_web_mode_enforced(tmp_path: Path) 
         assert client.get(f"/api/sessions/{session_id}/files/srt").status_code == 200
 
 
-def test_run_reuses_precomputed_raw_pass_when_no_terms_and_reruns_with_prompt_when_terms_present(
-    tmp_path: Path,
-) -> None:
-    """Chống tái dùng chéo pipeline khi raw!=main; tái sử dụng khi cùng pipeline và không có thuật ngữ."""
-    wav_path = _create_sample_wav(tmp_path / "reuse.wav", duration_s=1.8)
-    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Giới thiệu cơ bản.")])
-    fake_llm = FakeLLM()
-
-    app = create_app(
-        sessions_dir=tmp_path / "sessions_cross",
-        glossaries_dir=tmp_path / "glossaries_cross",
-        asr_backend=fake_asr,
-        llm_client=fake_llm,
-    )
-    with TestClient(app) as client:
-        session_id = client.post("/api/sessions").json()["session_id"]
-        with wav_path.open("rb") as fh:
-            client.post(
-                f"/api/sessions/{session_id}/file",
-                files={"file": ("reuse.wav", fh, "audio/wav")},
-            )
-
-        client.post(
-            f"/api/sessions/{session_id}/prepare",
-            json={"topic": "", "use_wiki": False, "use_transcript": True},
-        )
-        assert _poll_until_done(client, session_id)["error"] is None
-        assert fake_asr.calls == [(None, None, "batched")]
-
-        # Mặc định raw_pipeline='batched' != main_pipeline='standard' -> không tái sử dụng dù skip=True
-        client.post(f"/api/sessions/{session_id}/run", json={"skip": True})
-        assert _poll_until_done(client, session_id)["error"] is None
-        assert len(fake_asr.calls) == 2
-        assert fake_asr.calls[1] == (None, None, "standard")
-
-        # Chạy có approved_terms -> gọi ASR kèm hotwords="Docker" trên pipeline="standard"
-        client.post(
-            f"/api/sessions/{session_id}/run",
-            json={
-                "skip": False,
-                "approved_terms": [{"term": "Docker", "variants": ["đóc cơ"], "keep_english": True}],
-            },
-        )
-        assert _poll_until_done(client, session_id)["error"] is None
-        assert len(fake_asr.calls) == 3
-        assert fake_asr.calls[2] == (None, "Docker", "standard")
-
-    # Khi raw_pipeline == main_pipeline == "standard": skip=True tái sử dụng raw_segments
-    cfg_same = load_config()
-    cfg_same.asr.raw_pipeline = "standard"
-    cfg_same.asr.main_pipeline = "standard"
-    fake_asr_same = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Giới thiệu cơ bản.")])
-    app_same = create_app(
-        cfg=cfg_same,
-        sessions_dir=tmp_path / "sessions_same",
-        glossaries_dir=tmp_path / "glossaries_same",
-        asr_backend=fake_asr_same,
-        llm_client=FakeLLM(),
-    )
-    with TestClient(app_same) as client:
-        session_id = client.post("/api/sessions").json()["session_id"]
-        with wav_path.open("rb") as fh:
-            client.post(
-                f"/api/sessions/{session_id}/file",
-                files={"file": ("reuse.wav", fh, "audio/wav")},
-            )
-        client.post(
-            f"/api/sessions/{session_id}/prepare",
-            json={"topic": "", "use_wiki": False, "use_transcript": True},
-        )
-        assert _poll_until_done(client, session_id)["error"] is None
-        assert fake_asr_same.calls == [(None, None, "standard")]
-
-        client.post(f"/api/sessions/{session_id}/run", json={"skip": True})
-        assert _poll_until_done(client, session_id)["error"] is None
-        assert len(fake_asr_same.calls) == 1
-
-
-def test_worker_lazy_caches_single_asr_backend_across_prepare_and_run(
+def test_worker_lazy_caches_single_asr_backend_across_runs(
     tmp_path: Path,
     monkeypatch: Any,
 ) -> None:
-    """Khi asr_backend=None, JobWorker gọi get_backend đúng 1 lần và dùng chung cho /prepare (batched) và /run (standard)."""
+    """Khi asr_backend=None, JobWorker gọi get_backend đúng 1 lần và dùng chung cho các lượt /run."""
     import jobs
 
     wav_path = _create_sample_wav(tmp_path / "shared_backend.wav", duration_s=1.8)
@@ -1098,8 +954,8 @@ def test_worker_lazy_caches_single_asr_backend_across_prepare_and_run(
 
         assert (
             client.post(
-                f"/api/sessions/{session_id}/prepare",
-                json={"topic": "", "use_wiki": False, "use_transcript": True},
+                f"/api/sessions/{session_id}/run",
+                json={"topic": None},
             ).status_code
             == 202
         )
@@ -1108,12 +964,202 @@ def test_worker_lazy_caches_single_asr_backend_across_prepare_and_run(
         assert (
             client.post(
                 f"/api/sessions/{session_id}/run",
-                json={"skip": True},
+                json={"topic": None},
             ).status_code
             == 202
         )
         assert _poll_until_done(client, session_id)["error"] is None
 
     assert len(get_backend_calls) == 1
-    assert fake_asr.calls == [(None, None, "batched"), (None, None, "standard")]
+    assert fake_asr.calls == [(None, None, "standard"), (None, None, "standard")]
+
+
+@pytest.mark.parametrize(
+    ("read_mode", "use_summary", "expected_flow2", "expected_summary"),
+    [
+        ("verbatim", False, 0, 0),
+        ("verbatim", True, 0, 1),
+        ("smooth", False, 1, 0),
+        ("smooth", True, 1, 1),
+    ],
+)
+def test_run_routes_flow2_and_summary_by_read_mode_and_use_summary(
+    tmp_path: Path,
+    read_mode: str,
+    use_summary: bool,
+    expected_flow2: int,
+    expected_summary: int,
+) -> None:
+    """Task 8: Kiểm tra 4 tổ hợp (read_mode, use_summary) gọi đúng các tác vụ LLM."""
+    wav_path = _create_sample_wav(tmp_path / f"route_{read_mode}_{use_summary}.wav", duration_s=2.0)
+    cfg = load_config()
+    cfg.llm.use_summary = use_summary
+
+    fake_asr = FakeASR(
+        [
+            Segment(id=0, start=0.0, end=0.9, text="Xin chào các bạn học Python."),
+            Segment(id=1, start=1.0, end=1.9, text="Hôm nay ta tìm hiểu về API."),
+        ]
+    )
+    fake_llm = FakeLLM()
+
+    app = create_app(
+        cfg=cfg,
+        sessions_dir=tmp_path / "sessions",
+        glossaries_dir=tmp_path / "glossaries",
+        asr_backend=fake_asr,
+        llm_client=fake_llm,
+    )
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+        with wav_path.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/file",
+                    files={"file": ("lecture.wav", fh, "audio/wav")},
+                ).status_code
+                == 200
+            )
+
+        res_run = client.post(
+            f"/api/sessions/{session_id}/run",
+            json={"topic": None, "read_mode": read_mode},
+        )
+        assert res_run.status_code == 202
+        final_status = _poll_until_done(client, session_id)
+        assert final_status["error"] is None
+
+        res_result = client.get(f"/api/sessions/{session_id}/result")
+        assert res_result.status_code == 200
+        body = res_result.json()
+
+        assert fake_llm.calls_by_kind["flow1"] == 1
+        assert fake_llm.calls_by_kind["flow2"] == expected_flow2
+        assert fake_llm.calls_by_kind["summary"] == expected_summary
+        assert fake_llm.calls == 1 + expected_flow2 + expected_summary
+
+        assert len(body["paragraphs"]) >= 1
+        if use_summary:
+            assert body["summary"]["overall"] != ""
+            assert len(body["summary"]["sections"]) >= 1
+        else:
+            assert body["summary"] == {
+                "overall": "",
+                "sections": [],
+                "keywords": [],
+                "questions": [],
+                "warnings": [],
+            }
+
+        txt_resp = client.get(f"/api/sessions/{session_id}/files/txt")
+        assert txt_resp.status_code == 200
+        assert "Python" in txt_resp.text
+
+        docx_resp = client.get(f"/api/sessions/{session_id}/files/docx")
+        assert docx_resp.status_code == 200
+        doc = Document(io.BytesIO(docx_resp.content))
+        assert "Python" in "\n".join(p.text for p in doc.paragraphs)
+
+
+def test_smooth_with_summary_runs_flow2_and_summarize_concurrently(tmp_path: Path) -> None:
+    """Task 8: Khi smooth + use_summary=True, Luồng 2 và Tóm tắt chạy song song qua Barrier(2)."""
+    wav_path = _create_sample_wav(tmp_path / "parallel_smooth.wav", duration_s=2.0)
+    cfg = load_config()
+    cfg.llm.use_summary = True
+
+    barrier = threading.Barrier(2, timeout=2.0)
+    fake_asr = FakeASR(
+        [
+            Segment(id=0, start=0.0, end=1.0, text="Bài giảng về mạng nơ-ron."),
+            Segment(id=1, start=1.1, end=1.9, text="Ta xét quá trình lan truyền ngược."),
+        ]
+    )
+    fake_llm = FakeLLM(parallel_barrier=barrier)
+
+    app = create_app(
+        cfg=cfg,
+        sessions_dir=tmp_path / "sessions_parallel",
+        glossaries_dir=tmp_path / "glossaries_parallel",
+        asr_backend=fake_asr,
+        llm_client=fake_llm,
+    )
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+        with wav_path.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/file",
+                    files={"file": ("parallel.wav", fh, "audio/wav")},
+                ).status_code
+                == 200
+            )
+
+        assert (
+            client.post(
+                f"/api/sessions/{session_id}/run",
+                json={"topic": None, "read_mode": "smooth"},
+            ).status_code
+            == 202
+        )
+        final_status = _poll_until_done(client, session_id)
+        assert final_status["error"] is None
+
+        body = client.get(f"/api/sessions/{session_id}/result").json()
+        assert not barrier.broken
+        assert fake_llm.barrier_passed == 2
+        assert fake_llm.calls_by_kind["flow2"] == 1
+        assert fake_llm.calls_by_kind["summary"] == 1
+        assert body["warnings"] == []
+        assert body["summary"]["overall"] != ""
+
+
+def test_job_worker_get_llm_client_routes_models_and_shares_cooldowns(tmp_path: Path) -> None:
+    """Task 8: _get_llm_client trả đúng model, reasoning_effort, fallback_models và chung ModelCooldowns."""
+    cfg = load_config()
+    cfg.llm.model = "default-model"
+    cfg.llm.flow1_model = "model-flow1"
+    cfg.llm.flow2_model = "model-flow2"
+    cfg.llm.summary_model = "model-summary"
+    cfg.llm.fallback_models = ["fallback-a", "fallback-b"]
+    cfg.llm.reasoning_effort = "medium"
+
+    worker = JobWorker(
+        session_manager=SessionManager(tmp_path / "sessions"),
+        cfg=cfg,
+        glossaries_dir=tmp_path / "glossaries",
+    )
+
+    c_flow1 = worker._get_llm_client(cfg, model_override=cfg.llm.model_for("flow1"))
+    c_flow2 = worker._get_llm_client(cfg, model_override=cfg.llm.model_for("flow2"))
+    c_summary = worker._get_llm_client(cfg, model_override=cfg.llm.model_for("summary"))
+
+    for client, expected_model in [
+        (c_flow1, "model-flow1"),
+        (c_flow2, "model-flow2"),
+        (c_summary, "model-summary"),
+    ]:
+        assert isinstance(client, CachedLLM)
+        assert client.mode == "web"
+        assert client.model == expected_model
+        assert isinstance(client.inner, OpenAICompatibleLLM)
+        assert client.inner.model == expected_model
+        assert client.inner.reasoning_effort == "medium"
+        assert client.inner.fallback_models == ["fallback-a", "fallback-b"]
+
+    assert isinstance(c_flow1.inner.cooldowns, ModelCooldowns)
+    assert c_flow1.inner.cooldowns is c_flow2.inner.cooldowns
+    assert c_flow2.inner.cooldowns is c_summary.inner.cooldowns
+
+    # Client inject qua self.llm_client vẫn dùng thẳng
+    injected = FakeLLM()
+    worker_injected = JobWorker(
+        session_manager=SessionManager(tmp_path / "sessions_inj"),
+        cfg=cfg,
+        glossaries_dir=tmp_path / "glossaries_inj",
+        llm_client=injected,
+    )
+    c_inj = worker_injected._get_llm_client(cfg, model_override=cfg.llm.model_for("flow2"))
+    assert isinstance(c_inj, CachedLLM)
+    assert c_inj.model == "model-flow2"
+    assert c_inj.inner is injected
 
