@@ -25,24 +25,73 @@ _LOGGER = logging.getLogger(__name__)
 _MAX_ATTEMPTS = 4
 _BACKOFF_BASE_S = 2.0
 _BACKOFF_MAX_S = 30.0
-_sleep = time.sleep
+
+
+def _sleep(seconds: float) -> None:
+    """Tạm dừng thực thi; bọc hàm để dễ kiểm thử bằng monkeypatch."""
+    time.sleep(seconds)
+
+
+def _parse_retry_after(resp: requests.Response | None) -> float | None:
+    """Đọc giá trị số giây từ header Retry-After (không phân biệt hoa thường)."""
+    if resp is None:
+        return None
+    headers = getattr(resp, "headers", None)
+    if not headers:
+        return None
+    raw = headers.get("retry-after")
+    if raw is None and hasattr(headers, "items"):
+        for k, v in headers.items():
+            if str(k).lower() == "retry-after":
+                raw = v
+                break
+    if raw is None:
+        return None
+    try:
+        return max(0.0, float(raw))
+    except (TypeError, ValueError):
+        return None
 
 
 def _retry_delay(resp: requests.Response | None, attempt: int) -> float:
     """Độ trễ trước lần thử tiếp theo; ưu tiên header Retry-After nếu có."""
-    if resp is not None:
-        raw = resp.headers.get("retry-after") if getattr(resp, "headers", None) else None
-        try:
-            if raw is not None:
-                return min(_BACKOFF_MAX_S, max(0.0, float(raw)))
-        except (TypeError, ValueError):
-            pass
+    parsed = _parse_retry_after(resp)
+    if parsed is not None:
+        return min(_BACKOFF_MAX_S, parsed)
     return min(_BACKOFF_MAX_S, _BACKOFF_BASE_S * (2**attempt))
 
 
 def _is_permanent_quota(resp: requests.Response) -> bool:
     code, err_type = _extract_error_code_and_type(resp)
     return "insufficient_quota" in code or "insufficient_quota" in err_type or "billing" in code
+
+
+def _is_model_not_found(resp: requests.Response) -> bool:
+    """Kiểm tra phản hồi 404 có báo hiệu mô hình không tồn tại hay không."""
+    if resp.status_code != 404:
+        return False
+    code, err_type = _extract_error_code_and_type(resp)
+    if "model_not_found" in code or "not_found" in code or "model" in err_type:
+        return True
+    text = getattr(resp, "text", None)
+    if isinstance(text, str):
+        lowered = text.lower()
+        if "model" in lowered and ("does not exist" in lowered or "not found" in lowered or "unknown" in lowered):
+            return True
+    try:
+        dumped = json.dumps(resp.json(), ensure_ascii=False).lower()
+    except (ValueError, TypeError):
+        return False
+    return "model" in dumped and (
+        "does not exist" in dumped or "not found" in dumped or "model_not_found" in dumped
+    )
+
+
+def _rate_limit_error() -> UserError:
+    return UserError(
+        message_vi="Dịch vụ LLM đã vượt giới hạn tần suất hoặc hết hạn mức sử dụng.",
+        hint_vi="Kiểm tra hạn mức tài khoản API hoặc đợi một lúc rồi thử lại.",
+    )
 
 
 _REASONING_MODEL_TOKENS = ("gpt-oss", "o1", "o3", "o4", "qwq", "r1", "qwen3")
@@ -91,6 +140,35 @@ def _extract_error_code_and_type(resp: requests.Response) -> tuple[str, str]:
     return (code, err_type)
 
 
+class ModelCooldowns:
+    """Bộ theo dõi thời gian chờ (cooldown) dùng chung an toàn đa luồng theo từng model."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._until: dict[str, float] = {}
+
+    def mark(self, model: str, seconds: float) -> None:
+        """Đánh dấu model đang trong thời gian chờ ít nhất `seconds` giây kể từ hiện tại."""
+        if seconds <= 0:
+            return
+        with self._lock:
+            until = time.monotonic() + seconds
+            if until > self._until.get(model, 0.0):
+                self._until[model] = until
+
+    def remaining(self, model: str) -> float:
+        """Trả về số giây cooldown còn lại của model (0.0 nếu đã sẵn sàng)."""
+        with self._lock:
+            until = self._until.get(model)
+            if until is None:
+                return 0.0
+            rem = until - time.monotonic()
+            if rem <= 0.0:
+                self._until.pop(model, None)
+                return 0.0
+            return rem
+
+
 class OpenAICompatibleLLM:
     """Client gọi endpoint /chat/completions tương thích OpenAI."""
 
@@ -100,12 +178,27 @@ class OpenAICompatibleLLM:
         timeout_s: float = 60.0,
         temperature: float = 0.0,
         reasoning_effort: str | None = None,
+        fallback_models: list[str] | None = None,
+        cooldowns: ModelCooldowns | None = None,
     ) -> None:
         self.model = model
         self.timeout_s = timeout_s
         self.temperature = temperature
         self.reasoning_effort = reasoning_effort
         self._local = threading.local()
+
+        candidates: list[str] = []
+        seen: set[str] = set()
+        for raw_model in [model, *(fallback_models or [])]:
+            name = raw_model.strip() if isinstance(raw_model, str) else ""
+            if name and name not in seen:
+                seen.add(name)
+                candidates.append(name)
+        if not candidates:
+            candidates = [model]
+        self._candidates = candidates
+        self.fallback_models = list(candidates[1:])
+        self.cooldowns = cooldowns if cooldowns is not None else ModelCooldowns()
 
     def _get_session(self) -> requests.Session:
         session = getattr(self._local, "session", None)
@@ -114,12 +207,28 @@ class OpenAICompatibleLLM:
             self._local.session = session
         return session
 
+    def _build_payload(self, model_name: str, system_nfc: str, prompt_nfc: str) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": model_name,
+            "messages": [
+                {"role": "system", "content": system_nfc},
+                {"role": "user", "content": prompt_nfc},
+            ],
+            "temperature": self.temperature,
+        }
+        if self.reasoning_effort is not None and _supports_reasoning(model_name):
+            payload["reasoning_effort"] = self.reasoning_effort
+        return payload
+
     def _post_with_retries(
         self,
         endpoint: str,
         headers: dict[str, str],
         payload: dict[str, Any],
+        model_name: str | None = None,
+        retry_429: bool = True,
     ) -> requests.Response:
+        active_model = model_name or self.model
         session = self._get_session()
         resp: requests.Response | None = None
         for attempt in range(_MAX_ATTEMPTS):
@@ -132,7 +241,7 @@ class OpenAICompatibleLLM:
                     timeout=self.timeout_s,
                 )
             except requests.Timeout:
-                _LOGGER.warning("LLM request timed out (model=%s, timeout_s=%s)", self.model, self.timeout_s)
+                _LOGGER.warning("LLM request timed out (model=%s, timeout_s=%s)", active_model, self.timeout_s)
                 if not last:
                     _sleep(_retry_delay(None, attempt))
                     continue
@@ -141,7 +250,7 @@ class OpenAICompatibleLLM:
                     hint_vi="Kiểm tra kết nối mạng hoặc thử lại sau ít phút.",
                 ) from None
             except requests.RequestException:
-                _LOGGER.warning("LLM request connection failure (model=%s)", self.model)
+                _LOGGER.warning("LLM request connection failure (model=%s)", active_model)
                 if not last:
                     _sleep(_retry_delay(None, attempt))
                     continue
@@ -150,13 +259,154 @@ class OpenAICompatibleLLM:
                     hint_vi="Kiểm tra kết nối mạng và biến môi trường LLM_BASE_URL.",
                 ) from None
 
-            transient = (resp.status_code == 429 and not _is_permanent_quota(resp)) or resp.status_code >= 500
+            transient = (retry_429 and resp.status_code == 429 and not _is_permanent_quota(resp)) or resp.status_code >= 500
             if transient and not last:
                 _sleep(_retry_delay(resp, attempt))
                 continue
             break
         assert resp is not None
         return resp
+
+    def _request_candidate(
+        self,
+        endpoint: str,
+        headers: dict[str, str],
+        candidate: str,
+        system_nfc: str,
+        prompt_nfc: str,
+        *,
+        retry_429: bool,
+    ) -> requests.Response:
+        payload = self._build_payload(candidate, system_nfc, prompt_nfc)
+        resp = self._post_with_retries(
+            endpoint,
+            headers,
+            payload,
+            model_name=candidate,
+            retry_429=retry_429,
+        )
+        if (
+            resp.status_code == 400
+            and "reasoning_effort" in payload
+            and _mentions_reasoning_effort(resp)
+        ):
+            payload.pop("reasoning_effort", None)
+            resp = self._post_with_retries(
+                endpoint,
+                headers,
+                payload,
+                model_name=candidate,
+                retry_429=retry_429,
+            )
+        return resp
+
+    def _raise_for_error(self, resp: requests.Response, model_name: str) -> None:
+        if resp.status_code == 429:
+            _LOGGER.warning("LLM rate limit or quota exceeded (status=429, model=%s)", model_name)
+            raise _rate_limit_error()
+
+        if resp.status_code in (401, 403):
+            _LOGGER.warning("LLM authentication failed (status=%s, model=%s)", resp.status_code, model_name)
+            raise UserError(
+                message_vi="Khóa API LLM không hợp lệ hoặc không có quyền truy cập.",
+                hint_vi="Kiểm tra lại giá trị biến môi trường LLM_API_KEY.",
+            )
+
+        if resp.status_code == 413:
+            _LOGGER.warning("LLM request payload too large (status=413, model=%s)", model_name)
+            raise UserError(
+                message_vi="Yêu cầu gửi tới dịch vụ LLM vượt quá kích thước cho phép (HTTP 413).",
+                hint_vi="Giảm kích thước batch hoặc độ dài văn bản đầu vào.",
+            )
+
+        code, err_type = _extract_error_code_and_type(resp)
+        if "quota" in code or "quota" in err_type or "rate_limit" in code:
+            _LOGGER.warning("LLM quota error (status=%s, model=%s)", resp.status_code, model_name)
+            raise UserError(
+                message_vi="Dịch vụ LLM đã hết hạn mức sử dụng.",
+                hint_vi="Kiểm tra hạn mức tài khoản API hoặc chuyển khóa dự phòng.",
+            )
+        _LOGGER.warning("LLM HTTP error (status=%s, model=%s)", resp.status_code, model_name)
+        raise UserError(
+            message_vi=f"Dịch vụ LLM trả về lỗi HTTP {resp.status_code}.",
+            hint_vi="Kiểm tra lại tên mô hình, LLM_BASE_URL hoặc trạng thái máy chủ API.",
+        )
+
+    def _mark_if_cooldown_error(self, resp: requests.Response, candidate: str) -> bool:
+        if resp.status_code == 429:
+            retry_after = _parse_retry_after(resp)
+            cooldown_s = max(retry_after if retry_after is not None else 0.0, 30.0)
+            self.cooldowns.mark(candidate, cooldown_s)
+            _LOGGER.warning(
+                "LLM rate limited; cooling down (model=%s, status=429, cooldown_s=%.1f)",
+                candidate,
+                cooldown_s,
+            )
+            return True
+        if _is_model_not_found(resp):
+            self.cooldowns.mark(candidate, 3600.0)
+            _LOGGER.warning(
+                "LLM model not found; cooling down (model=%s, status=404, cooldown_s=3600.0)",
+                candidate,
+            )
+            return True
+        return False
+
+    def _complete_with_fallback(
+        self,
+        endpoint: str,
+        headers: dict[str, str],
+        system_nfc: str,
+        prompt_nfc: str,
+    ) -> tuple[requests.Response, str]:
+        for candidate in self._candidates:
+            if self.cooldowns.remaining(candidate) > 0:
+                continue
+            resp = self._request_candidate(
+                endpoint,
+                headers,
+                candidate,
+                system_nfc,
+                prompt_nfc,
+                retry_429=False,
+            )
+            if self._mark_if_cooldown_error(resp, candidate):
+                continue
+            if not (200 <= resp.status_code < 300):
+                self._raise_for_error(resp, candidate)
+            return resp, candidate
+
+        waits = [(self.cooldowns.remaining(m), m) for m in self._candidates]
+        min_wait, best_model = min(waits, key=lambda item: item[0])
+        if min_wait > _BACKOFF_MAX_S:
+            _LOGGER.warning(
+                "All LLM models in cooldown; aborting (model=%s, status=429, wait_s=%.1f)",
+                best_model,
+                min_wait,
+            )
+            raise _rate_limit_error()
+
+        _LOGGER.warning(
+            "All LLM models in cooldown; waiting before retry (model=%s, status=429, wait_s=%.1f)",
+            best_model,
+            min_wait,
+        )
+        if min_wait > 0:
+            _sleep(min_wait)
+
+        resp = self._request_candidate(
+            endpoint,
+            headers,
+            best_model,
+            system_nfc,
+            prompt_nfc,
+            retry_429=False,
+        )
+        if self._mark_if_cooldown_error(resp, best_model):
+            raise _rate_limit_error()
+        if not (200 <= resp.status_code < 300):
+            self._raise_for_error(resp, best_model)
+        return resp, best_model
 
     def complete(self, system: str, prompt: str) -> str:
         api_key = os.environ.get("LLM_API_KEY", "").strip()
@@ -169,56 +419,31 @@ class OpenAICompatibleLLM:
         base_url = os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL).strip() or DEFAULT_BASE_URL
         endpoint = f"{base_url.rstrip('/')}/chat/completions"
 
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "messages": [
-                {"role": "system", "content": unicodedata.normalize("NFC", system)},
-                {"role": "user", "content": unicodedata.normalize("NFC", prompt)},
-            ],
-            "temperature": self.temperature,
-        }
-        if self.reasoning_effort is not None and _supports_reasoning(self.model):
-            payload["reasoning_effort"] = self.reasoning_effort
+        system_nfc = unicodedata.normalize("NFC", system)
+        prompt_nfc = unicodedata.normalize("NFC", prompt)
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
 
-        resp = self._post_with_retries(endpoint, headers, payload)
-        if (
-            resp.status_code == 400
-            and "reasoning_effort" in payload
-            and _mentions_reasoning_effort(resp)
-        ):
-            payload.pop("reasoning_effort", None)
-            resp = self._post_with_retries(endpoint, headers, payload)
-
-        if resp.status_code == 429:
-            _LOGGER.warning("LLM rate limit or quota exceeded (status=429, model=%s)", self.model)
-            raise UserError(
-                message_vi="Dịch vụ LLM đã vượt giới hạn tần suất hoặc hết hạn mức sử dụng.",
-                hint_vi="Kiểm tra hạn mức tài khoản API hoặc đợi một lúc rồi thử lại.",
+        if not self.fallback_models:
+            active_model = self.model
+            resp = self._request_candidate(
+                endpoint,
+                headers,
+                active_model,
+                system_nfc,
+                prompt_nfc,
+                retry_429=True,
             )
-
-        if resp.status_code in (401, 403):
-            _LOGGER.warning("LLM authentication failed (status=%s, model=%s)", resp.status_code, self.model)
-            raise UserError(
-                message_vi="Khóa API LLM không hợp lệ hoặc không có quyền truy cập.",
-                hint_vi="Kiểm tra lại giá trị biến môi trường LLM_API_KEY.",
-            )
-
-        if not (200 <= resp.status_code < 300):
-            code, err_type = _extract_error_code_and_type(resp)
-            if "quota" in code or "quota" in err_type or "rate_limit" in code:
-                _LOGGER.warning("LLM quota error (status=%s, model=%s)", resp.status_code, self.model)
-                raise UserError(
-                    message_vi="Dịch vụ LLM đã hết hạn mức sử dụng.",
-                    hint_vi="Kiểm tra hạn mức tài khoản API hoặc chuyển khóa dự phòng.",
-                )
-            _LOGGER.warning("LLM HTTP error (status=%s, model=%s)", resp.status_code, self.model)
-            raise UserError(
-                message_vi=f"Dịch vụ LLM trả về lỗi HTTP {resp.status_code}.",
-                hint_vi="Kiểm tra lại tên mô hình, LLM_BASE_URL hoặc trạng thái máy chủ API.",
+            if not (200 <= resp.status_code < 300):
+                self._raise_for_error(resp, active_model)
+        else:
+            resp, active_model = self._complete_with_fallback(
+                endpoint,
+                headers,
+                system_nfc,
+                prompt_nfc,
             )
 
         try:
@@ -230,7 +455,7 @@ class OpenAICompatibleLLM:
             if not isinstance(content, str):
                 raise TypeError("content")
         except (ValueError, KeyError, IndexError, TypeError):
-            _LOGGER.warning("LLM returned malformed response payload (model=%s)", self.model)
+            _LOGGER.warning("LLM returned malformed response payload (model=%s)", active_model)
             raise UserError(
                 message_vi="Phản hồi từ dịch vụ LLM không đúng định dạng mong đợi.",
                 hint_vi="Kiểm tra tính tương thích của endpoint /chat/completions với chuẩn OpenAI.",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -17,7 +18,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from errors import UserError
-from llm_client import OpenAICompatibleLLM, _supports_reasoning
+from llm_client import ModelCooldowns, OpenAICompatibleLLM, _supports_reasoning
 
 
 class _FakePostRecorder:
@@ -27,7 +28,12 @@ class _FakePostRecorder:
         self.calls: list[tuple[requests.Session, dict[str, Any]]] = []
         self._queue: list[SimpleNamespace] = []
 
-    def queue(self, status_code: int, body: str | dict[str, Any] | None = None) -> None:
+    def queue(
+        self,
+        status_code: int,
+        body: str | dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         if body is None:
             if 200 <= status_code < 300:
                 data: Any = {"choices": [{"message": {"content": "ok"}}]}
@@ -53,7 +59,7 @@ class _FakePostRecorder:
         resp = SimpleNamespace(
             status_code=status_code,
             text=text,
-            headers={},
+            headers=requests.structures.CaseInsensitiveDict(headers or {}),
             json=_json,
         )
         self._queue.append(resp)
@@ -65,10 +71,11 @@ class _FakePostRecorder:
 
 
 @pytest.fixture
-def fake_post(monkeypatch: pytest.MonkeyPatch) -> _FakePostRecorder:
+def fake_post(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> _FakePostRecorder:
     monkeypatch.setenv("LLM_API_KEY", "test-key")
     monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
-    monkeypatch.setattr("llm_client._sleep", lambda _s: None)
+    if "slept" not in request.fixturenames:
+        monkeypatch.setattr(time, "sleep", lambda _s: None)
 
     recorder = _FakePostRecorder()
 
@@ -90,8 +97,19 @@ def fake_post(monkeypatch: pytest.MonkeyPatch) -> _FakePostRecorder:
     return recorder
 
 
+@pytest.fixture
+def slept(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    recorded: list[float] = []
+    monkeypatch.setattr(time, "sleep", recorded.append)
+    return recorded
+
+
 def make_llm(model: str = "gpt-4o-mini", **kw: Any) -> OpenAICompatibleLLM:
     return OpenAICompatibleLLM(model=model, **kw)
+
+
+def fb(**kw: Any) -> OpenAICompatibleLLM:
+    return make_llm("a", fallback_models=["b"], **kw)
 
 
 def test_effort_only_for_reasoning_models(fake_post: _FakePostRecorder) -> None:
@@ -177,3 +195,131 @@ def test_400_json_error_on_effort_retries_once(fake_post: _FakePostRecorder) -> 
     assert len(fake_post.payloads) == 2
     assert fake_post.payloads[0]["reasoning_effort"] == "medium"
     assert "reasoning_effort" not in fake_post.payloads[1]
+
+
+def test_429_switches_without_sleep(fake_post: _FakePostRecorder, slept: list[float]) -> None:
+    fake_post.queue(429)
+    fake_post.queue(200)
+    fb().complete("s", "p")
+    assert [p["model"] for p in fake_post.payloads] == ["a", "b"]
+    assert slept == []
+
+
+def test_cooldown_shared_between_clients(fake_post: _FakePostRecorder) -> None:
+    cd = ModelCooldowns()
+    fake_post.queue(429)
+    fake_post.queue(200)
+    fake_post.queue(200)
+    fb(cooldowns=cd).complete("s", "p")
+    fb(cooldowns=cd).complete("s", "p")
+    assert fake_post.payloads[-1]["model"] == "b"
+
+
+def test_404_moves_to_fallback(fake_post: _FakePostRecorder) -> None:
+    fake_post.queue(404, body="model does not exist")
+    fake_post.queue(200)
+    fb().complete("s", "p")
+    assert fake_post.payloads[-1]["model"] == "b"
+
+
+def test_long_exhaustion_raises_without_hanging(fake_post: _FakePostRecorder, slept: list[float]) -> None:
+    for _ in range(2):
+        fake_post.queue(429, headers={"Retry-After": "400"})
+    with pytest.raises(UserError):
+        fb().complete("s", "p")
+    assert sum(slept) <= 30
+
+
+@pytest.mark.parametrize("code", [401, 403, 413])
+def test_no_fallback(fake_post: _FakePostRecorder, code: int) -> None:
+    cd = ModelCooldowns()
+    fake_post.queue(code)
+    with pytest.raises(UserError):
+        fb(cooldowns=cd).complete("s", "p")
+    assert len(fake_post.payloads) == 1 and cd.remaining("a") == 0
+
+
+def test_short_cooldown_sleeps_once_and_succeeds(fake_post: _FakePostRecorder, slept: list[float]) -> None:
+    cd = ModelCooldowns()
+    cd.mark("a", 5.0)
+    cd.mark("b", 12.0)
+    fake_post.queue(200)
+    assert fb(cooldowns=cd).complete("s", "p") == "ok"
+    assert len(slept) == 1
+    assert 0.0 < slept[0] <= 5.0
+    assert [p["model"] for p in fake_post.payloads] == ["a"]
+
+
+def test_short_exhaustion_429_sleeps_once_then_retries_once(
+    fake_post: _FakePostRecorder, slept: list[float]
+) -> None:
+    fake_post.queue(429)
+    fake_post.queue(429, headers={"Retry-After": "45"})
+    fake_post.queue(200)
+    assert fb().complete("s", "p") == "ok"
+    assert len(slept) == 1
+    assert 0.0 < slept[0] <= 30.0
+    assert [p["model"] for p in fake_post.payloads] == ["a", "b", "a"]
+
+
+def test_reasoning_effort_adapts_per_fallback_model(fake_post: _FakePostRecorder) -> None:
+    fake_post.queue(429)
+    fake_post.queue(200)
+    make_llm("plain-model", fallback_models=["openai/gpt-oss-120b"], reasoning_effort="low").complete("s", "p")
+    assert "reasoning_effort" not in fake_post.payloads[0]
+    assert fake_post.payloads[1]["reasoning_effort"] == "low"
+
+    fake_post.queue(429)
+    fake_post.queue(200)
+    make_llm("openai/gpt-oss-120b", fallback_models=["plain-model"], reasoning_effort="low").complete("s", "p")
+    assert fake_post.payloads[2]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in fake_post.payloads[3]
+
+
+def test_model_cooldowns_preserves_longer_and_cleans_expired(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    cd = ModelCooldowns()
+    assert cd.remaining("a") == 0.0
+    cd.mark("a", 400.0)
+    cd.mark("a", 30.0)
+    assert cd.remaining("a") == 400.0
+    now[0] = 505.0
+    assert cd.remaining("a") == 0.0
+
+
+def test_short_exhaustion_429_retries_only_once_then_raises(
+    fake_post: _FakePostRecorder, slept: list[float]
+) -> None:
+    for _ in range(3):
+        fake_post.queue(429)
+    with pytest.raises(UserError):
+        fb().complete("s", "p")
+    assert len(slept) == 1
+    assert [p["model"] for p in fake_post.payloads] == ["a", "b", "a"]
+
+
+def test_candidate_deduplication_and_404_endpoint_error(fake_post: _FakePostRecorder) -> None:
+    llm = make_llm("a", fallback_models=["a", " ", "b", "b"])
+    assert llm.fallback_models == ["b"]
+
+    cd = ModelCooldowns()
+    fake_post.queue(404, body="route not found")
+    with pytest.raises(UserError):
+        make_llm("a", fallback_models=["b"], cooldowns=cd).complete("s", "p")
+    assert len(fake_post.payloads) == 1
+    assert cd.remaining("a") == 0.0
+
+
+def test_warning_logs_omit_prompt_and_response_body(
+    fake_post: _FakePostRecorder, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake_post.queue(429, body={"error": {"message": "SECRET_BODY_TOKEN"}})
+    fake_post.queue(200)
+    with caplog.at_level("WARNING", logger="llm_client"):
+        fb().complete("SECRET_SYSTEM_TEXT", "SECRET_PROMPT_TEXT")
+    joined = "\n".join(r.getMessage() for r in caplog.records)
+    assert "a" in joined and "429" in joined and "30.0" in joined
+    assert "SECRET_SYSTEM_TEXT" not in joined
+    assert "SECRET_PROMPT_TEXT" not in joined
+    assert "SECRET_BODY_TOKEN" not in joined
