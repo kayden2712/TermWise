@@ -512,4 +512,45 @@ describe("Review Studio (Task 16)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Chưa có câu hỏi ôn tập.")).toBeInTheDocument();
   });
+
+  it("renders 'Đánh giá phiên này' button when onEvaluateSession is provided and calls it with sessionId and filename", async () => {
+    const user = userEvent.setup();
+    const api = createMockReviewApi();
+    const onEvaluateSession = vi.fn();
+
+    const { rerender } = render(
+      <Review
+        api={api}
+        sessionId="sess-review-1"
+        filename="Bai_giang_ML_Tuan_03.mp4"
+        initialResult={makeResult()}
+        onEndSession={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /Đánh giá phiên này/i })
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <Review
+        api={api}
+        sessionId="sess-review-1"
+        filename="Bai_giang_ML_Tuan_03.mp4"
+        initialResult={makeResult()}
+        onEndSession={vi.fn()}
+        onEvaluateSession={onEvaluateSession}
+      />
+    );
+
+    const evalBtn = screen.getByRole("button", { name: /Đánh giá phiên này/i });
+    expect(evalBtn).toBeInTheDocument();
+
+    await user.click(evalBtn);
+    expect(onEvaluateSession).toHaveBeenCalledTimes(1);
+    expect(onEvaluateSession).toHaveBeenCalledWith(
+      "sess-review-1",
+      "Bai_giang_ML_Tuan_03.mp4"
+    );
+  });
 });

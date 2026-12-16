@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   AlignLeft,
   AudioLines,
+  BarChart3,
   BookOpen,
   Captions,
   CheckCircle2,
@@ -39,6 +40,7 @@ export interface ReviewProps {
   filename?: string;
   initialResult: ResultResponse;
   onEndSession: () => void | Promise<void>;
+  onEvaluateSession?: (sessionId: string, filename: string) => void;
 }
 
 type ReviewTab = "subtitles" | "reading" | "terms" | "summary";
@@ -62,6 +64,7 @@ export function Review({
   filename,
   initialResult,
   onEndSession,
+  onEvaluateSession,
 }: ReviewProps) {
   const [segments, setSegments] = useState<SegmentDTO[]>(() =>
     initialResult.processed.map((s) => ({ ...s }))
@@ -319,6 +322,17 @@ export function Review({
                 </>
               )}
             </span>
+
+            {onEvaluateSession && (
+              <button
+                type="button"
+                onClick={() => onEvaluateSession(sessionId, filename ?? "")}
+                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-card-border bg-surface-elevated px-3.5 py-2 text-sm font-medium text-on-surface transition-colors hover:border-amber-border hover:bg-amber-tint hover:text-on-amber-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <BarChart3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Đánh giá phiên này</span>
+              </button>
+            )}
 
             <button
               type="button"

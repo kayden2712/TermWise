@@ -1,45 +1,37 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AudioLines, LogOut } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { AudioLines, BarChart3, LogOut } from "lucide-react";
 import { apiClient, toApiClientError } from "../api/client";
 import type { ApiClientError } from "../api/client";
 import type {
   ApiClient,
-  CandidatesResponse,
   ResultResponse,
   WizardCompletePayload,
 } from "../api/types";
-import { StepCandidates } from "../components/StepCandidates";
 import { StepConvert } from "../components/StepConvert";
-import { StepPrepare } from "../components/StepPrepare";
 import { Stepper } from "../components/Stepper";
 import { StepTopic } from "../components/StepTopic";
 import { StepUpload } from "../components/StepUpload";
-import {
-  buildPreparePayload,
-  buildRunPayload,
-  computeNeedsPrepare,
-  useWizardState,
-} from "../hooks/useWizardState";
+import { buildRunPayload, useWizardState } from "../hooks/useWizardState";
 
 export interface WizardProps {
   api?: ApiClient;
   pollIntervalMs?: number;
   onComplete?: (payload: WizardCompletePayload) => void;
+  headerNav?: ReactNode;
+  onOpenEvaluation?: () => void;
 }
 
 export function Wizard({
   api = apiClient,
   pollIntervalMs = 1000,
   onComplete,
+  headerNav,
+  onOpenEvaluation,
 }: WizardProps = {}) {
   const { state, dispatch } = useWizardState();
 
   const [isSubmittingTopic, setIsSubmittingTopic] = useState(false);
   const [topicSubmitError, setTopicSubmitError] =
-    useState<ApiClientError | null>(null);
-
-  const [isSubmittingCandidates, setIsSubmittingCandidates] = useState(false);
-  const [candidatesSubmitError, setCandidatesSubmitError] =
     useState<ApiClientError | null>(null);
 
   const [confirmingHeaderEnd, setConfirmingHeaderEnd] = useState(false);
@@ -69,21 +61,11 @@ export function Wizard({
     headingRef.current?.focus();
   }, [state.step, hasResult]);
 
-  const skipPrepareSteps =
-    (state.step === 5 && !state.usedPrepare) ||
-    (state.step === 2 &&
-      state.topicMode !== null &&
-      !computeNeedsPrepare(state));
+  const isProcessingStep = state.step === 3 && state.result === null;
 
-  const isProcessingStep =
-    state.step === 3 || (state.step === 5 && state.result === null);
-
-  const mainContainerClass =
-    state.step === 4
-      ? "max-w-5xl"
-      : isProcessingStep
-        ? "max-w-[680px]"
-        : "max-w-[840px]";
+  const mainContainerClass = isProcessingStep
+    ? "max-w-[680px]"
+    : "max-w-[840px]";
 
   const handleEndSession = useCallback(async () => {
     if (isEndingSession) {
@@ -99,7 +81,6 @@ export function Wizard({
       }
       if (mountedRef.current) {
         setTopicSubmitError(null);
-        setCandidatesSubmitError(null);
         setConfirmingHeaderEnd(false);
         setSessionResetKey(nextEpoch);
         dispatch({ type: "RESET_SESSION" });
@@ -148,22 +129,13 @@ export function Wizard({
     setIsSubmittingTopic(true);
 
     try {
-      if (computeNeedsPrepare(state)) {
-        const payload = buildPreparePayload(state);
-        await api.startPrepare(state.sessionId, payload);
-        if (mountedRef.current && epoch === resetEpochRef.current) {
-          dispatch({ type: "START_PREPARE_FLOW" });
-        }
-      } else {
-        const runPayload = buildRunPayload(state, { includeCandidates: false });
-        await api.startRun(state.sessionId, runPayload);
-        if (mountedRef.current && epoch === resetEpochRef.current) {
-          dispatch({
-            type: "START_RUN_FLOW",
-            runRequest: runPayload,
-            usedPrepare: false,
-          });
-        }
+      const runPayload = buildRunPayload(state);
+      await api.startRun(state.sessionId, runPayload);
+      if (mountedRef.current && epoch === resetEpochRef.current) {
+        dispatch({
+          type: "START_RUN_FLOW",
+          runRequest: runPayload,
+        });
       }
     } catch (err: unknown) {
       if (mountedRef.current && epoch === resetEpochRef.current) {
@@ -176,64 +148,6 @@ export function Wizard({
     }
   }, [api, dispatch, isSubmittingTopic, state]);
 
-  const handlePrepared = useCallback(
-    (data: CandidatesResponse) => {
-      dispatch({
-        type: "PREPARE_LOADED",
-        candidates: data.candidates,
-        warnings: data.warnings,
-      });
-    },
-    [dispatch]
-  );
-
-  const handleRetryPrepare = useCallback(async () => {
-    if (!state.sessionId) {
-      return;
-    }
-    await api.startPrepare(state.sessionId, buildPreparePayload(state));
-  }, [api, state]);
-
-  const handleCandidatesStartConvert = useCallback(async () => {
-    if (!state.sessionId || isSubmittingCandidates) {
-      return;
-    }
-    const epoch = resetEpochRef.current;
-    setCandidatesSubmitError(null);
-    setIsSubmittingCandidates(true);
-
-    try {
-      const runPayload = buildRunPayload(state, { includeCandidates: true });
-      if (state.saveGlossaryEnabled && runPayload.approved_terms.length > 0) {
-        await api.saveGlossary(state.sessionId, {
-          domain: state.glossaryDomainName.normalize("NFC").trim(),
-          approved_terms: runPayload.approved_terms,
-        });
-      }
-
-      if (!mountedRef.current || epoch !== resetEpochRef.current) {
-        return;
-      }
-
-      await api.startRun(state.sessionId, runPayload);
-      if (mountedRef.current && epoch === resetEpochRef.current) {
-        dispatch({
-          type: "START_RUN_FLOW",
-          runRequest: runPayload,
-          usedPrepare: true,
-        });
-      }
-    } catch (err: unknown) {
-      if (mountedRef.current && epoch === resetEpochRef.current) {
-        setCandidatesSubmitError(toApiClientError(err));
-      }
-    } finally {
-      if (mountedRef.current) {
-        setIsSubmittingCandidates(false);
-      }
-    }
-  }, [api, dispatch, isSubmittingCandidates, state]);
-
   const handleResultLoaded = useCallback(
     (result: ResultResponse) => {
       dispatch({ type: "SET_RESULT", result });
@@ -245,9 +159,7 @@ export function Wizard({
     if (!state.sessionId) {
       return;
     }
-    const payload =
-      state.lastRunRequest ??
-      buildRunPayload(state, { includeCandidates: state.usedPrepare });
+    const payload = state.lastRunRequest ?? buildRunPayload(state);
     await api.startRun(state.sessionId, payload);
   }, [api, state]);
 
@@ -261,7 +173,9 @@ export function Wizard({
     [onComplete, state.uploadedFile?.filename]
   );
 
-  const preparePayload = buildPreparePayload(state);
+  const hasTopic = Boolean(
+    state.lastRunRequest?.topic && state.lastRunRequest.topic.trim().length > 0
+  );
 
   return (
     <div className="flex min-h-dvh flex-col bg-canvas-bg font-sans text-on-surface">
@@ -292,14 +206,24 @@ export function Wizard({
           <div className="hidden min-w-0 flex-1 justify-center lg:flex">
             <Stepper
               currentStep={state.step}
-              skipPrepareSteps={skipPrepareSteps}
               locked={isProcessingStep}
               variant="header"
             />
           </div>
 
-          {/* Isolated Secondary Action */}
+          {/* Isolated Secondary Action & Global Mode Switcher */}
           <div className="flex shrink-0 items-center gap-2">
+            {headerNav ??
+              (onOpenEvaluation ? (
+                <button
+                  type="button"
+                  onClick={onOpenEvaluation}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-card-border bg-card-surface px-3 py-1.5 text-xs font-medium text-on-surface transition-colors hover:border-amber-border hover:bg-amber-tint hover:text-on-amber-tint sm:text-sm"
+                >
+                  <BarChart3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Đánh giá</span>
+                </button>
+              ) : null)}
             {state.sessionId !== null &&
               (confirmingHeaderEnd ? (
                 <div
@@ -335,7 +259,10 @@ export function Wizard({
                   onClick={() => setConfirmingHeaderEnd(true)}
                   className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-card-border bg-card-surface px-3.5 py-2 text-xs font-medium text-on-surface transition-colors hover:border-outline hover:bg-surface-elevated sm:text-sm"
                 >
-                  <LogOut className="h-4 w-4 shrink-0 text-on-surface-variant" aria-hidden="true" />
+                  <LogOut
+                    className="h-4 w-4 shrink-0 text-on-surface-variant"
+                    aria-hidden="true"
+                  />
                   <span>Kết thúc phiên</span>
                 </button>
               ))}
@@ -344,10 +271,11 @@ export function Wizard({
       </header>
 
       {/* Mobile / Tablet Stepper below header (< lg) */}
-      <div className={`mx-auto w-full px-4 pt-4 sm:px-6 lg:hidden ${mainContainerClass}`}>
+      <div
+        className={`mx-auto w-full px-4 pt-4 sm:px-6 lg:hidden ${mainContainerClass}`}
+      >
         <Stepper
           currentStep={state.step}
-          skipPrepareSteps={skipPrepareSteps}
           locked={isProcessingStep}
           variant="standalone"
         />
@@ -391,58 +319,19 @@ export function Wizard({
         )}
 
         {state.step === 3 && state.sessionId && (
-          <StepPrepare
-            api={api}
-            sessionId={state.sessionId}
-            useWiki={preparePayload.use_wiki}
-            useTranscript={preparePayload.use_transcript}
-            filename={state.uploadedFile?.filename}
-            duration={state.uploadedFile?.duration}
-            pollIntervalMs={pollIntervalMs}
-            onPrepared={handlePrepared}
-            onRetryPrepare={handleRetryPrepare}
-            onBack={() => {
-              setTopicSubmitError(null);
-              dispatch({ type: "GO_TO_STEP", step: 2 });
-            }}
-            headingRef={headingRef}
-          />
-        )}
-
-        {state.step === 4 && state.sessionId && (
-          <StepCandidates
-            state={state}
-            dispatch={dispatch}
-            onBack={() => {
-              setCandidatesSubmitError(null);
-              setTopicSubmitError(null);
-              dispatch({ type: "GO_TO_STEP", step: 2 });
-            }}
-            onStartConvert={handleCandidatesStartConvert}
-            isSubmitting={isSubmittingCandidates}
-            submitError={candidatesSubmitError}
-            headingRef={headingRef}
-          />
-        )}
-
-        {state.step === 5 && state.sessionId && (
           <StepConvert
             api={api}
             sessionId={state.sessionId}
             result={state.result}
-            usedPrepare={state.usedPrepare}
+            hasTopic={hasTopic}
             filename={state.uploadedFile?.filename}
             duration={state.uploadedFile?.duration}
             pollIntervalMs={pollIntervalMs}
             onResultLoaded={handleResultLoaded}
             onRetryRun={handleRetryRun}
             onBack={() => {
-              setCandidatesSubmitError(null);
               setTopicSubmitError(null);
-              dispatch({
-                type: "GO_TO_STEP",
-                step: state.usedPrepare ? 4 : 2,
-              });
+              dispatch({ type: "GO_TO_STEP", step: 2 });
             }}
             onComplete={onComplete ? handleOpenReview : undefined}
             onEndSession={handleEndSession}
