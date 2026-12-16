@@ -908,7 +908,7 @@ def run_flow1(
     return (result_segments, warnings)
 
 
-_FLOW2_DEFAULT_MAX_CHARS = 3000
+_FLOW2_DEFAULT_MAX_CHARS = 4500
 _FLOW2_DEFAULT_OVERLAP = 2
 _FLOW2_MAX_TERMS = 60
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+")
@@ -1192,13 +1192,6 @@ def _fallback_paragraph(core_segments: list[Segment], min_start: float) -> Parag
     return Paragraph(start=p_start, end=p_end, text=_nfc(joined))
 
 
-def _summarize_paragraphs(paragraphs: list[Paragraph], max_chars: int = 300) -> str:
-    joined = " ".join(_nfc(p.text).strip() for p in paragraphs if p.text.strip())
-    if len(joined) <= max_chars:
-        return joined
-    return joined[:max_chars].rstrip() + "…"
-
-
 def run_flow2(
     segments: list[Segment],
     terms: list[Term],
@@ -1207,6 +1200,7 @@ def run_flow2(
     *,
     max_chunk_chars: int = _FLOW2_DEFAULT_MAX_CHARS,
     overlap_segments: int = _FLOW2_DEFAULT_OVERLAP,
+    max_concurrency: int = 1,
 ) -> tuple[list[Paragraph], list[str]]:
     """Chạy hậu xử lý Luồng 2 (bản đọc hoàn chỉnh) theo chế độ verbatim hoặc smooth."""
     if mode not in ("verbatim", "smooth"):
@@ -1225,11 +1219,19 @@ def run_flow2(
         overlap_segments=overlap_segments,
     )
 
-    result_paragraphs: list[Paragraph] = []
-    warnings: list[str] = []
-    prev_summary = ""
-
+    work_items: list[tuple[int, list[Segment], list[Segment], str]] = []
     for chunk_idx, (full_chunk, core_segments) in enumerate(chunks):
+        prev_summary = (
+            ""
+            if chunk_idx == 0
+            else _summarize_batch(chunks[chunk_idx - 1][1], max_chars=300)
+        )
+        work_items.append((chunk_idx, full_chunk, core_segments, prev_summary))
+
+    def _run_chunk(
+        item: tuple[int, list[Segment], list[Segment], str],
+    ) -> tuple[list[Paragraph] | None, str | None]:
+        chunk_idx, full_chunk, core_segments, prev_summary = item
         overlap_count = len(full_chunk) - len(core_segments)
         chunk_text = " ".join(_nfc(seg.text) for seg in full_chunk)
         selected_terms = select_terms(chunk_text, terms, limit=_FLOW2_MAX_TERMS)
@@ -1240,41 +1242,41 @@ def run_flow2(
             prev_summary=prev_summary,
         )
 
-        chunk_paragraphs: list[Paragraph] | None = None
         try:
             raw_reply = llm.complete(system_prompt, user_prompt)
         except Exception as exc:
-            warnings.append(
+            return (
+                None,
                 f"Không thể gọi dịch vụ LLM cho Luồng 2 ở khối {chunk_idx + 1} ({exc}); "
-                "đã dùng văn bản Luồng 1 làm bản đọc dự phòng."
+                "đã dùng văn bản Luồng 1 làm bản đọc dự phòng.",
             )
-        else:
-            try:
-                chunk_paragraphs = _parse_flow2_paragraphs(raw_reply, full_chunk)
-            except (ValueError, TypeError):
-                warnings.append(
-                    f"Khối {chunk_idx + 1} của Luồng 2 trả về JSON không hợp lệ; "
-                    "đã dùng văn bản Luồng 1 làm bản đọc dự phòng."
-                )
 
+        try:
+            return (_parse_flow2_paragraphs(raw_reply, full_chunk), None)
+        except (ValueError, TypeError):
+            return (
+                None,
+                f"Khối {chunk_idx + 1} của Luồng 2 trả về JSON không hợp lệ; "
+                "đã dùng văn bản Luồng 1 làm bản đọc dự phòng.",
+            )
+
+    chunk_results = _map_ordered(_run_chunk, work_items, max_workers=max_concurrency)
+
+    result_paragraphs: list[Paragraph] = []
+    warnings: list[str] = []
+    for (full_chunk, core_segments), (chunk_paragraphs, warn) in zip(chunks, chunk_results):
+        if warn is not None:
+            warnings.append(warn)
         if chunk_paragraphs is None:
             min_start = result_paragraphs[-1].start if result_paragraphs else 0.0
-            fb_para = _fallback_paragraph(core_segments, min_start=min_start)
-            result_paragraphs.append(fb_para)
-            prev_summary = _summarize_paragraphs([fb_para])
+            result_paragraphs.append(_fallback_paragraph(core_segments, min_start=min_start))
         else:
-            before_len = len(result_paragraphs)
             _merge_flow2_chunk_paragraphs(
                 result_paragraphs=result_paragraphs,
                 chunk_paragraphs=chunk_paragraphs,
                 core_start=core_segments[0].start,
-                overlap_count=overlap_count,
+                overlap_count=len(full_chunk) - len(core_segments),
             )
-            emitted = result_paragraphs[before_len:]
-            if emitted:
-                prev_summary = _summarize_paragraphs(emitted)
-            else:
-                prev_summary = _summarize_paragraphs(chunk_paragraphs)
 
     return (result_paragraphs, warnings)
 

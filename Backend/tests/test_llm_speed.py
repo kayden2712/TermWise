@@ -15,7 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from config import load_config
-from llm_postprocess import _map_ordered, build_verbatim_paragraphs, run_flow1
+from llm_postprocess import _map_ordered, build_verbatim_paragraphs, run_flow1, run_flow2
 from schemas import Segment, Term
 
 
@@ -307,3 +307,108 @@ def test_split_on_sentence_end_at_min_chars_threshold() -> None:
     assert len(ps_at) == 2
     assert len(ps_at[0].text) == 350
     assert ps_at[1].text == "c."
+
+
+def _extract_flow2_items(prompt: str) -> list[dict]:
+    marker = "Các đoạn cần biên tập"
+    tail = prompt.split(marker, 1)[-1]
+    return json.loads(tail.split(":\n", 1)[1])
+
+
+class DeterministicFlow2LLM:
+    """LLM giả an toàn đa luồng cho Luồng 2, dựng đoạn văn trực tiếp từ prompt."""
+
+    def __init__(self, barrier: threading.Barrier | None = None) -> None:
+        self._barrier = barrier
+        self._lock = threading.Lock()
+        self.calls: list[tuple[str, str, list[int]]] = []
+        self.barrier_broken = False
+
+    def complete(self, system: str, prompt: str) -> str:
+        items = _extract_flow2_items(prompt)
+        with self._lock:
+            self.calls.append((system, prompt, [item["id"] for item in items]))
+        if self._barrier is not None:
+            try:
+                self._barrier.wait()
+            except threading.BrokenBarrierError:
+                with self._lock:
+                    self.barrier_broken = True
+                raise
+        reply = [
+            {
+                "start_id": items[0]["id"],
+                "end_id": items[-1]["id"],
+                "text": " ".join(item["text"] for item in items),
+            }
+        ]
+        return json.dumps(reply, ensure_ascii=False)
+
+
+def test_flow2_concurrent_matches_sequential() -> None:
+    segs = [
+        Segment(id=0, start=0.0, end=2.0, text="Câu mở đầu của khối thứ nhất."),
+        Segment(id=1, start=2.0, end=4.0, text="Câu ranh giới giữa một và hai."),
+        Segment(id=2, start=4.0, end=6.0, text="Câu nội dung ở khối thứ hai."),
+        Segment(id=3, start=6.0, end=8.0, text="Câu ranh giới giữa hai và ba."),
+        Segment(id=4, start=8.0, end=10.0, text="Câu nội dung ở khối thứ ba."),
+        Segment(id=5, start=10.0, end=12.0, text="Câu kết thúc của khối cuối."),
+    ]
+    seq_llm = DeterministicFlow2LLM()
+    par_llm = DeterministicFlow2LLM()
+
+    seq_out, seq_warnings = run_flow2(
+        segs,
+        [],
+        seq_llm,
+        mode="smooth",
+        max_chunk_chars=65,
+        overlap_segments=1,
+        max_concurrency=1,
+    )
+    par_out, par_warnings = run_flow2(
+        segs,
+        [],
+        par_llm,
+        mode="smooth",
+        max_chunk_chars=65,
+        overlap_segments=1,
+        max_concurrency=2,
+    )
+
+    assert len(seq_llm.calls) == 3
+    assert len(par_llm.calls) == 3
+    assert seq_warnings == []
+    assert par_warnings == []
+    assert par_out == seq_out
+
+    full_text = " ".join(p.text for p in par_out)
+    assert full_text.count("Câu ranh giới giữa một và hai.") == 1
+    assert full_text.count("Câu ranh giới giữa hai và ba.") == 1
+
+
+def test_flow2_chunks_overlap() -> None:
+    segs = [
+        Segment(id=0, start=0.0, end=2.0, text="Đoạn mở đầu kiểm tra song song."),
+        Segment(id=1, start=2.0, end=4.0, text="Đoạn ranh giới giữa hai khối."),
+        Segment(id=2, start=4.0, end=6.0, text="Đoạn tiếp theo ở khối thứ hai."),
+        Segment(id=3, start=6.0, end=8.0, text="Đoạn kết thúc bài kiểm tra."),
+    ]
+    barrier = threading.Barrier(2, timeout=2)
+    llm = DeterministicFlow2LLM(barrier=barrier)
+
+    out, warnings = run_flow2(
+        segs,
+        [],
+        llm,
+        mode="smooth",
+        max_chunk_chars=65,
+        overlap_segments=1,
+        max_concurrency=2,
+    )
+
+    assert not llm.barrier_broken
+    assert not barrier.broken
+    assert warnings == []
+    assert len(llm.calls) == 2
+    assert len(out) == 2
