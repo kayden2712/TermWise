@@ -325,18 +325,19 @@ def test_select_terms_limit_and_use_llm_false_omits_glossary() -> None:
 def test_retry_succeeds_on_second_attempt_and_batching_carries_context() -> None:
     cfg = load_config()
     cfg.llm.max_retries = 2
+    cfg.llm.max_concurrency = 1
     segs = [
         Segment(id=i, start=float(i * 3), end=float(i * 3 + 2.5), text=f"Đoạn số {i} về Python.")
-        for i in range(25)
+        for i in range(35)
     ]
-    # Giả sử batch_size <= 20 nên sẽ chia thành >= 2 batch.
+    # Batch size tối đa 30 nên 35 đoạn chia thành 2 batch (30 + 5).
     # Batch 1: lần 1 lỗi JSON, lần 2 thành công. Batch 2: thành công ngay.
     batch1_ok = json.dumps(
-        [{"id": i, "text": f"Đoạn số {i} về Python."} for i in range(20)],
+        [{"id": i, "text": f"Đoạn số {i} về Python."} for i in range(30)],
         ensure_ascii=False,
     )
     batch2_ok = json.dumps(
-        [{"id": i, "text": f"Đoạn số {i} về Python."} for i in range(20, 25)],
+        [{"id": i, "text": f"Đoạn số {i} về Python."} for i in range(30, 35)],
         ensure_ascii=False,
     )
     llm = FakeLLM(["corrupt json", batch1_ok, batch2_ok])
@@ -344,10 +345,10 @@ def test_retry_succeeds_on_second_attempt_and_batching_carries_context() -> None
     out, warnings = run_flow1(segs, _sample_terms(), llm, cfg)
 
     assert warnings == []
-    assert len(out) == 25
+    assert len(out) == 35
     assert len(llm.calls) == 3
     # Prompt của batch 2 có ngữ cảnh/tóm tắt từ batch 1
-    assert "Đoạn số 19" in llm.calls[2][1] or "Python" in llm.calls[2][1]
+    assert "Đoạn số 29" in llm.calls[2][1] or "Python" in llm.calls[2][1]
 
 
 def test_openai_compatible_llm_errors_and_env(monkeypatch: pytest.MonkeyPatch) -> None:

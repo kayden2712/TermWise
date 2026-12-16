@@ -16,8 +16,8 @@ from glossary import strip_diacritics
 from llm_client import LLMClient
 from schemas import Paragraph, Segment, Term
 
-_BATCH_MAX_SEGMENTS = 20
-_BATCH_MAX_CHARS = 3500
+_BATCH_MAX_SEGMENTS = 30
+_BATCH_MAX_CHARS = 4500
 _MIN_FUZZY_TERM_LEN = 5
 _SELECT_TERM_THRESHOLD = 72.0
 
@@ -634,6 +634,215 @@ def _clone_segment(seg: Segment, new_text: str) -> Segment:
     )
 
 
+def _extract_parsed_by_id(parsed: list[dict]) -> dict[int, str]:
+    parsed_by_id: dict[int, str] = {}
+    for item in parsed:
+        if (
+            isinstance(item, dict)
+            and not isinstance(item.get("id"), bool)
+            and isinstance(item.get("id"), int)
+            and isinstance(item.get("text"), str)
+        ):
+            parsed_by_id[item["id"]] = _nfc(item["text"]).strip()
+    return parsed_by_id
+
+
+def _format_retry_feedback(validation_errors: dict[int, str]) -> str:
+    reasons = "; ".join(f"id={k}: {v}" for k, v in sorted(validation_errors.items())[:5])
+    return f"Kết quả trước vi phạm ràng buộc ({reasons}). Hãy trả lại đúng JSON hợp lệ."
+
+
+def _retry_failed_segments(
+    batch: list[Segment],
+    batch_idx: int,
+    parsed_by_id: dict[int, str],
+    validation_errors: dict[int, str],
+    terms: list[Term],
+    llm: LLMClient,
+    system_prompt: str,
+    include_glossary: bool,
+    max_terms: int,
+    prev_summary: str,
+    prev_tail: list[Segment],
+) -> tuple[list[Segment], list[str]]:
+    """Thử lại tối đa 1 lần chỉ với các đoạn lỗi nội dung, giữ nguyên các đoạn đạt."""
+    failed_ids = set(validation_errors.keys())
+    failed_segments = [seg for seg in batch if seg.id in failed_ids]
+    failed_text = " ".join(_nfc(s.text) for s in failed_segments)
+    selected_terms = (
+        select_terms(failed_text, terms, limit=max_terms) if include_glossary else []
+    )
+    user_prompt = _build_user_prompt(
+        batch=failed_segments,
+        selected_terms=selected_terms,
+        include_glossary=include_glossary,
+        prev_summary=prev_summary,
+        prev_tail=prev_tail,
+        retry_feedback=_format_retry_feedback(validation_errors),
+    )
+
+    warnings: list[str] = []
+    retry_errors: dict[int, str] = {}
+    retry_by_id: dict[int, str] = {}
+    call_exc: Exception | None = None
+    json_invalid = False
+
+    try:
+        raw_reply = llm.complete(system_prompt, user_prompt)
+    except Exception as exc:
+        call_exc = exc
+    else:
+        try:
+            retry_parsed = _parse_json_list(raw_reply)
+        except (ValueError, TypeError):
+            json_invalid = True
+        else:
+            retry_errors = validate_batch(failed_segments, retry_parsed, terms)
+            retry_by_id = _extract_parsed_by_id(retry_parsed)
+            extra_ids = sorted(k for k in retry_errors if k not in failed_ids)
+            if extra_ids:
+                warnings.append(
+                    f"Khối {batch_idx + 1} có ID không khớp trong đầu ra LLM ({extra_ids}); đã bỏ qua."
+                )
+
+    batch_output: list[Segment] = []
+    for seg in batch:
+        if seg.id not in failed_ids:
+            batch_output.append(_clone_segment(seg, parsed_by_id[seg.id]))
+        elif call_exc is not None:
+            warnings.append(
+                f"Đoạn id={seg.id} quay về bản trước LLM: Lỗi gọi dịch vụ LLM khi thử lại ({call_exc})."
+            )
+            batch_output.append(_clone_segment(seg, seg.text))
+        elif json_invalid:
+            warnings.append(
+                f"Đoạn id={seg.id} quay về bản trước LLM: Phản hồi LLM khi thử lại không phải JSON hợp lệ."
+            )
+            batch_output.append(_clone_segment(seg, seg.text))
+        elif seg.id in retry_errors or seg.id not in retry_by_id:
+            reason = retry_errors.get(seg.id, f"Thiếu đoạn id={seg.id} trong phản hồi LLM.")
+            warnings.append(f"Đoạn id={seg.id} quay về bản trước LLM: {reason}")
+            batch_output.append(_clone_segment(seg, seg.text))
+        else:
+            batch_output.append(_clone_segment(seg, retry_by_id[seg.id]))
+
+    return (batch_output, warnings)
+
+
+def _process_flow1_batch(
+    batch: list[Segment],
+    batch_idx: int,
+    terms: list[Term],
+    llm: LLMClient,
+    cfg: Config,
+    system_prompt: str,
+    prev_summary: str,
+    prev_tail: list[Segment],
+) -> tuple[list[Segment], list[str]]:
+    max_retries = max(0, cfg.llm.max_retries)
+    include_glossary = bool(cfg.glossary.use_llm)
+    batch_text = " ".join(_nfc(s.text) for s in batch)
+    selected_terms = (
+        select_terms(batch_text, terms, limit=cfg.llm.max_terms)
+        if include_glossary
+        else []
+    )
+    batch_ids = {seg.id for seg in batch}
+
+    retry_feedback: str | None = None
+    last_parsed: list[dict] | None = None
+    last_errors: dict[int, str] = {}
+    call_failed_exc: Exception | None = None
+
+    for attempt in range(1 + max_retries):
+        user_prompt = _build_user_prompt(
+            batch=batch,
+            selected_terms=selected_terms,
+            include_glossary=include_glossary,
+            prev_summary=prev_summary,
+            prev_tail=prev_tail,
+            retry_feedback=retry_feedback if attempt > 0 else None,
+        )
+
+        try:
+            raw_reply = llm.complete(system_prompt, user_prompt)
+        except Exception as exc:
+            call_failed_exc = exc
+            break
+
+        try:
+            parsed = _parse_json_list(raw_reply)
+        except (ValueError, TypeError):
+            last_parsed = None
+            last_errors = {seg.id: "Phản hồi LLM không phải JSON hợp lệ." for seg in batch}
+            retry_feedback = (
+                "Phản hồi trước không đúng định dạng mảng JSON [{\"id\": int, \"text\": str}]."
+            )
+            continue
+
+        validation_errors = validate_batch(batch, parsed, terms)
+        last_parsed = parsed
+        last_errors = validation_errors
+        if not validation_errors:
+            break
+
+        if attempt == 0 and max_retries > 0:
+            parsed_by_id = _extract_parsed_by_id(parsed)
+            is_partial = (
+                not any(k not in batch_ids for k in validation_errors)
+                and all(seg.id in parsed_by_id for seg in batch)
+                and 0 < len(validation_errors) < len(batch)
+            )
+            if is_partial:
+                return _retry_failed_segments(
+                    batch=batch,
+                    batch_idx=batch_idx,
+                    parsed_by_id=parsed_by_id,
+                    validation_errors=validation_errors,
+                    terms=terms,
+                    llm=llm,
+                    system_prompt=system_prompt,
+                    include_glossary=include_glossary,
+                    max_terms=cfg.llm.max_terms,
+                    prev_summary=prev_summary,
+                    prev_tail=prev_tail,
+                )
+
+        retry_feedback = _format_retry_feedback(validation_errors)
+
+    warnings: list[str] = []
+    batch_output: list[Segment] = []
+    if call_failed_exc is not None:
+        warnings.append(
+            f"Không thể gọi dịch vụ LLM ở khối {batch_idx + 1} ({call_failed_exc}); "
+            "đã giữ nguyên văn bản ASR trước LLM."
+        )
+        batch_output = [_clone_segment(seg, seg.text) for seg in batch]
+    elif last_parsed is None:
+        warnings.append(
+            f"Khối {batch_idx + 1} trả về JSON hỏng sau {1 + max_retries} lần thử; "
+            "đã giữ nguyên văn bản trước LLM."
+        )
+        batch_output = [_clone_segment(seg, seg.text) for seg in batch]
+    else:
+        parsed_by_id = _extract_parsed_by_id(last_parsed)
+        extra_ids = sorted(k for k in last_errors if k not in batch_ids)
+        if extra_ids:
+            warnings.append(
+                f"Khối {batch_idx + 1} có ID không khớp trong đầu ra LLM ({extra_ids}); đã bỏ qua."
+            )
+
+        for seg in batch:
+            if seg.id in last_errors or seg.id not in parsed_by_id:
+                reason = last_errors.get(seg.id, f"Thiếu đoạn id={seg.id} trong phản hồi LLM.")
+                warnings.append(f"Đoạn id={seg.id} quay về bản trước LLM: {reason}")
+                batch_output.append(_clone_segment(seg, seg.text))
+            else:
+                batch_output.append(_clone_segment(seg, parsed_by_id[seg.id]))
+
+    return (batch_output, warnings)
+
+
 def run_flow1(
     segments: list[Segment],
     terms: list[Term],
@@ -646,8 +855,6 @@ def run_flow1(
 
     system_prompt = _build_system_prompt()
     batches = _split_batches(segments)
-    max_retries = max(0, cfg.llm.max_retries)
-    include_glossary = bool(cfg.glossary.use_llm)
 
     result_segments: list[Segment] = []
     warnings: list[str] = []
@@ -655,92 +862,19 @@ def run_flow1(
     prev_tail: list[Segment] = []
 
     for batch_idx, batch in enumerate(batches):
-        batch_text = " ".join(_nfc(s.text) for s in batch)
-        selected_terms = (
-            select_terms(batch_text, terms, limit=cfg.llm.max_terms)
-            if include_glossary
-            else []
+        batch_output, batch_warnings = _process_flow1_batch(
+            batch=batch,
+            batch_idx=batch_idx,
+            terms=terms,
+            llm=llm,
+            cfg=cfg,
+            system_prompt=system_prompt,
+            prev_summary=prev_summary,
+            prev_tail=prev_tail,
         )
-
-        retry_feedback: str | None = None
-        last_parsed: list[dict] | None = None
-        last_errors: dict[int, str] = {}
-        call_failed_exc: Exception | None = None
-
-        for attempt in range(1 + max_retries):
-            user_prompt = _build_user_prompt(
-                batch=batch,
-                selected_terms=selected_terms,
-                include_glossary=include_glossary,
-                prev_summary=prev_summary,
-                prev_tail=prev_tail,
-                retry_feedback=retry_feedback if attempt > 0 else None,
-            )
-
-            try:
-                raw_reply = llm.complete(system_prompt, user_prompt)
-            except Exception as exc:
-                call_failed_exc = exc
-                break
-
-            try:
-                parsed = _parse_json_list(raw_reply)
-            except (ValueError, TypeError):
-                last_parsed = None
-                last_errors = {seg.id: "Phản hồi LLM không phải JSON hợp lệ." for seg in batch}
-                retry_feedback = (
-                    "Phản hồi trước không đúng định dạng mảng JSON [{\"id\": int, \"text\": str}]."
-                )
-                continue
-
-            validation_errors = validate_batch(batch, parsed, terms)
-            last_parsed = parsed
-            last_errors = validation_errors
-            if not validation_errors:
-                break
-
-            reasons = "; ".join(f"id={k}: {v}" for k, v in sorted(validation_errors.items())[:5])
-            retry_feedback = f"Kết quả trước vi phạm ràng buộc ({reasons}). Hãy trả lại đúng JSON hợp lệ."
-
-        batch_output: list[Segment] = []
-        if call_failed_exc is not None:
-            warn_msg = (
-                f"Không thể gọi dịch vụ LLM ở khối {batch_idx + 1} ({call_failed_exc}); "
-                "đã giữ nguyên văn bản ASR trước LLM."
-            )
+        for warn_msg in batch_warnings:
             if warn_msg not in warnings:
                 warnings.append(warn_msg)
-            batch_output = [_clone_segment(seg, seg.text) for seg in batch]
-        elif last_parsed is None:
-            warnings.append(
-                f"Khối {batch_idx + 1} trả về JSON hỏng sau {1 + max_retries} lần thử; "
-                "đã giữ nguyên văn bản trước LLM."
-            )
-            batch_output = [_clone_segment(seg, seg.text) for seg in batch]
-        else:
-            parsed_by_id: dict[int, str] = {}
-            for item in last_parsed:
-                if (
-                    isinstance(item, dict)
-                    and not isinstance(item.get("id"), bool)
-                    and isinstance(item.get("id"), int)
-                    and isinstance(item.get("text"), str)
-                ):
-                    parsed_by_id[item["id"]] = _nfc(item["text"]).strip()
-
-            extra_ids = sorted(k for k in last_errors if k not in {s.id for s in batch})
-            if extra_ids:
-                warnings.append(
-                    f"Khối {batch_idx + 1} có ID không khớp trong đầu ra LLM ({extra_ids}); đã bỏ qua."
-                )
-
-            for seg in batch:
-                if seg.id in last_errors or seg.id not in parsed_by_id:
-                    reason = last_errors.get(seg.id, f"Thiếu đoạn id={seg.id} trong phản hồi LLM.")
-                    warnings.append(f"Đoạn id={seg.id} quay về bản trước LLM: {reason}")
-                    batch_output.append(_clone_segment(seg, seg.text))
-                else:
-                    batch_output.append(_clone_segment(seg, parsed_by_id[seg.id]))
 
         result_segments.extend(batch_output)
         prev_summary = _summarize_batch(batch_output)
