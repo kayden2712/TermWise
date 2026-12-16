@@ -1,5 +1,5 @@
 /**
- * Kiểu dữ liệu TypeScript khớp 1-1 với Backend/api_schemas.py và trạng thái Wizard Task 15b.
+ * Kiểu dữ liệu TypeScript khớp 1-1 với Backend/api_schemas.py và trạng thái Wizard 3 bước.
  */
 
 export interface ErrorResponse {
@@ -30,78 +30,21 @@ export interface TermsUploadResponse {
   count: number;
 }
 
-export interface DocUploadResponse {
-  chars: number;
-}
-
-export interface PrepareRequest {
-  topic: string | null;
-  use_wiki: boolean;
-  use_transcript: boolean;
-}
-
 export interface JobQueuedResponse {
   status: string;
   session_id: string;
 }
 
-export type TermSource = "builtin" | "user" | "wiki" | "asr_raw" | "doc" | string;
-
-export interface TermDTO {
-  term: string;
-  variants: string[];
-  keep_english: boolean;
-  vi_equivalent: string | null;
-  source: TermSource;
-  source_title: string | null;
-  source_page: string | null;
-  retrieved_at: string | null;
-  score: number | null;
-}
-
-export interface VariantEvidenceDTO {
-  variant: string;
-  segment_id: number;
-  sentence: string;
-  replaced: string;
-  match_count: number;
-}
-
-export interface CandidateDTO {
-  term: TermDTO;
-  evidence: VariantEvidenceDTO[];
-  status: string;
-  flags: string[];
-}
-
-export interface CandidatesResponse {
-  candidates: CandidateDTO[];
-  warnings: string[];
-}
-
-export interface SaveGlossaryRequest {
-  domain: string;
-  approved_terms: TermDTO[];
-}
-
-export interface SaveGlossaryResponse {
-  domain: string;
-  saved_count: number;
-  filename: string;
-}
-
 export type ReadMode = "smooth" | "verbatim";
 
 export interface RunRequest {
-  domain: string | null;
-  skip: boolean;
+  topic: string | null;
   keep_original: boolean;
-  approved_terms: TermDTO[];
   read_mode: ReadMode;
 }
 
 export type JobState = "idle" | "queued" | "running" | "done" | "error";
-export type JobType = "prepare" | "run" | null;
+export type JobType = "run" | null;
 
 export interface StatusResponse {
   stage: string;
@@ -189,6 +132,203 @@ export interface UploadProgressInfo {
   percent: number;
 }
 
+export interface EvalTocItemDTO {
+  start: number;
+  title: string;
+}
+
+export interface EvalScoreRequest {
+  session_id?: string | null;
+  hyp_text?: string | null;
+  hyp_subtitle?: string | null;
+  hyp_summary?: string | null;
+  hyp_toc?: EvalTocItemDTO[] | null;
+  ref_text?: string | null;
+  ref_subtitle?: string | null;
+  ref_terms_csv?: string | null;
+  ref_summary?: string | null;
+  ref_toc?: EvalTocItemDTO[] | null;
+}
+
+export interface EvalTermGroupMetrics {
+  wrong: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  tp: number;
+  fp: number;
+  fn: number;
+}
+
+export interface EvalMissingTerm {
+  term: string;
+  expected: number;
+  actual: number;
+  split: string | null;
+  found_variants: string[];
+}
+
+export interface EvalExtraTerm {
+  term: string;
+  expected: number;
+  actual: number;
+  split: string | null;
+}
+
+export interface EvalTermDetails {
+  mode: "count" | "presence";
+  overall: EvalTermGroupMetrics;
+  system: EvalTermGroupMetrics | null;
+  hidden: EvalTermGroupMetrics | null;
+  missing_terms: EvalMissingTerm[];
+  extra_terms: EvalExtraTerm[];
+}
+
+export type EvalTimingStatus = "good" | "pass" | "fail";
+
+export interface EvalTimingSegment {
+  index: number;
+  ref_start: number;
+  ref_end: number;
+  hyp_start: number;
+  hyp_end: number;
+  drift_s: number;
+  status: EvalTimingStatus;
+  ref_text: string;
+  hyp_text: string;
+}
+
+export interface EvalTimingDetails {
+  avg_error_s: number;
+  max_error_s: number;
+  within_0_2s_ratio: number;
+  within_0_5s_ratio: number;
+  num_segments: number;
+  status: EvalTimingStatus;
+  segments: EvalTimingSegment[];
+}
+
+export interface EvalRougeScores {
+  rouge1: number;
+  rougeL: number;
+}
+
+export interface EvalTocMatch {
+  ref_index: number;
+  hyp_index: number;
+  ref_start: number;
+  hyp_start: number;
+  time_error_s: number;
+  ref_title: string;
+  hyp_title: string;
+  title_rouge1: number;
+  title_rougeL: number;
+}
+
+export interface EvalTocMetrics {
+  ref_count: number;
+  hyp_count: number;
+  avg_time_error_s: number | null;
+  title_rouge1: number;
+  title_rougeL: number;
+  matches: EvalTocMatch[];
+}
+
+export interface EvalSummaryMetrics {
+  overall_rouge: EvalRougeScores | null;
+  toc: EvalTocMetrics | null;
+}
+
+export interface EvalScoreMeta {
+  source: "session" | "manual";
+  session_id: string | null;
+  evaluated_at: string;
+}
+
+export interface EvalScoreResponse {
+  wer: number | null;
+  terms: EvalTermDetails | null;
+  timing: EvalTimingDetails | null;
+  summary: EvalSummaryMetrics | null;
+  label_warnings: string[];
+  meta: EvalScoreMeta;
+}
+
+export interface ExperimentRunSummary {
+  run_id: string;
+  created_at: string | null;
+  split: string | null;
+  num_items: number | null;
+  configs: string[];
+}
+
+export interface ExperimentsListResponse {
+  runs: ExperimentRunSummary[];
+}
+
+export interface ExperimentSummaryRow {
+  config: string;
+  num_items: number;
+  wer: number;
+  term_wrong: number;
+  term_precision: number;
+  term_recall: number;
+  term_f1: number;
+  timing_error_s: number;
+  rouge1: number;
+  rougeL: number;
+  rtf_total: number;
+  rtf_asr_raw: number;
+  estimated_cost_usd: number;
+}
+
+export interface ExperimentItemResult {
+  id: string;
+  domain: string;
+  topic: string | null;
+  duration_s: number;
+  glossary_term_count: number;
+  glossary_sources: string[];
+  wer: number;
+  term_wrong: number;
+  term_precision: number;
+  term_recall: number;
+  term_f1: number;
+  timing_error_s: number;
+  rouge1: number;
+  rougeL: number;
+  rtf: Record<string, number>;
+  rtf_total: number;
+  rtf_asr_raw: number;
+  estimated_cost_usd: number;
+  warnings: string[];
+}
+
+export interface ExperimentMetadata {
+  split?: string;
+  num_items?: number;
+  configs?: string[];
+  seed?: number;
+  models?: {
+    asr_backend?: string;
+    asr_model?: string;
+    llm_model?: string;
+  };
+  created_at?: string;
+  c5_note?: string;
+  total_estimated_cost_usd?: number;
+  total_llm_calls?: number;
+  total_prompt_tokens_est?: number;
+  total_completion_tokens_est?: number;
+  [key: string]: unknown;
+}
+
+export interface ExperimentResultsPayload {
+  metadata: ExperimentMetadata;
+  summary_rows: ExperimentSummaryRow[];
+  items?: Record<string, ExperimentItemResult[]>;
+}
+
 export interface ApiClient {
   getDomains: (signal?: AbortSignal) => Promise<DomainsResponse>;
   createSession: () => Promise<SessionCreateResponse>;
@@ -198,10 +338,6 @@ export interface ApiClient {
     onProgress?: (info: UploadProgressInfo) => void
   ) => Promise<FileUploadResponse>;
   uploadUserTerms: (sessionId: string, file: File) => Promise<TermsUploadResponse>;
-  uploadReferenceDoc: (sessionId: string, file: File) => Promise<DocUploadResponse>;
-  startPrepare: (sessionId: string, body: PrepareRequest) => Promise<JobQueuedResponse>;
-  getCandidates: (sessionId: string, signal?: AbortSignal) => Promise<CandidatesResponse>;
-  saveGlossary: (sessionId: string, body: SaveGlossaryRequest) => Promise<SaveGlossaryResponse>;
   startRun: (sessionId: string, body: RunRequest) => Promise<JobQueuedResponse>;
   getStatus: (sessionId: string, signal?: AbortSignal) => Promise<StatusResponse>;
   getResult: (sessionId: string, signal?: AbortSignal) => Promise<ResultResponse>;
@@ -209,20 +345,15 @@ export interface ApiClient {
   deleteSession: (sessionId: string) => Promise<DeleteSessionResponse>;
   getAudioUrl: (sessionId: string) => string;
   getDownloadUrl: (sessionId: string, format: DownloadFormat) => string;
+  scoreEvaluation?: (body: EvalScoreRequest) => Promise<EvalScoreResponse>;
+  listExperiments?: (signal?: AbortSignal) => Promise<ExperimentsListResponse>;
+  getExperimentRun?: (
+    runId: string,
+    signal?: AbortSignal
+  ) => Promise<ExperimentResultsPayload>;
 }
 
-export type WizardStep = 1 | 2 | 3 | 4 | 5;
-export type TopicMode = "existing" | "new_topic" | "skip" | null;
-export type SourceFilter = "all" | "wiki" | "asr_raw" | "doc";
-
-export interface EditableCandidate {
-  id: string;
-  candidate: CandidateDTO;
-  selected: boolean;
-  variants: string[];
-  removedVariants: string[];
-  keepEnglish: boolean;
-}
+export type WizardStep = 1 | 2 | 3;
 
 export interface WizardCompletePayload {
   sessionId: string;
@@ -242,26 +373,12 @@ export interface WizardState {
   } | null;
 
   // Step 2: Topic & Options
-  topicMode: TopicMode;
-  selectedDomain: string | null;
-  newTopic: string;
-  useWiki: boolean;
-  useTranscript: boolean;
+  topic: string;
   keepOriginal: boolean;
   readMode: ReadMode;
   userTermsInfo: { filename: string; count: number } | null;
-  referenceDocInfo: { filename: string; chars: number } | null;
 
-  // Flow metadata
-  usedPrepare: boolean;
-
-  // Step 4: Candidates
-  candidates: EditableCandidate[];
-  candidateWarnings: string[];
-  saveGlossaryEnabled: boolean;
-  glossaryDomainName: string;
-
-  // Step 5: Conversion Result
+  // Step 3: Conversion Result
   lastRunRequest: RunRequest | null;
   result: ResultResponse | null;
 }

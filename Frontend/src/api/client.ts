@@ -1,22 +1,21 @@
 import type {
   ApiClient,
-  CandidatesResponse,
   DeleteSessionResponse,
-  DocUploadResponse,
   DomainsResponse,
   DownloadFormat,
   EditsRequest,
   EditsResponse,
+  EvalScoreRequest,
+  EvalScoreResponse,
+  EvalTocItemDTO,
+  ExperimentResultsPayload,
+  ExperimentsListResponse,
   FileUploadResponse,
   JobQueuedResponse,
-  PrepareRequest,
   ResultResponse,
   RunRequest,
-  SaveGlossaryRequest,
-  SaveGlossaryResponse,
   SessionCreateResponse,
   StatusResponse,
-  TermDTO,
   TermsUploadResponse,
   UploadProgressInfo,
 } from "./types";
@@ -75,17 +74,25 @@ function normalizeOptionalNfc(value: string | null): string | null {
   return value === null ? null : value.normalize("NFC");
 }
 
-function normalizeTerm(term: TermDTO): TermDTO {
-  return {
-    ...term,
-    term: normalizeNfc(term.term),
-    variants: term.variants.map(normalizeNfc),
-    vi_equivalent: normalizeOptionalNfc(term.vi_equivalent),
-    source: normalizeNfc(term.source),
-    source_title: normalizeOptionalNfc(term.source_title),
-    source_page: normalizeOptionalNfc(term.source_page),
-    retrieved_at: normalizeOptionalNfc(term.retrieved_at),
-  };
+function normalizeUndefinedOrNullNfc(
+  value: string | null | undefined
+): string | null | undefined {
+  if (value === undefined || value === null) {
+    return value;
+  }
+  return value.normalize("NFC");
+}
+
+function normalizeTocItems(
+  items: EvalTocItemDTO[] | null | undefined
+): EvalTocItemDTO[] | null | undefined {
+  if (!items) {
+    return items;
+  }
+  return items.map((item) => ({
+    ...item,
+    title: normalizeNfc(item.title),
+  }));
 }
 
 function isAbortError(err: unknown): boolean {
@@ -254,62 +261,10 @@ export function createApiClient(options?: CreateApiClientOptions): ApiClient {
       );
     },
 
-    uploadReferenceDoc(sessionId: string, file: File): Promise<DocUploadResponse> {
-      return postMultipart<DocUploadResponse>(sessionPath(sessionId, "/doc"), file);
-    },
-
-    startPrepare(
-      sessionId: string,
-      body: PrepareRequest
-    ): Promise<JobQueuedResponse> {
-      const normalized: PrepareRequest = {
-        ...body,
-        topic: normalizeOptionalNfc(body.topic),
-      };
-      return requestJson<JobQueuedResponse>(sessionPath(sessionId, "/prepare"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(normalized),
-      });
-    },
-
-    getCandidates(
-      sessionId: string,
-      signal?: AbortSignal
-    ): Promise<CandidatesResponse> {
-      return requestJson<CandidatesResponse>(
-        sessionPath(sessionId, "/candidates"),
-        {
-          method: "GET",
-          signal,
-        }
-      );
-    },
-
-    saveGlossary(
-      sessionId: string,
-      body: SaveGlossaryRequest
-    ): Promise<SaveGlossaryResponse> {
-      const normalized: SaveGlossaryRequest = {
-        ...body,
-        domain: normalizeNfc(body.domain),
-        approved_terms: body.approved_terms.map(normalizeTerm),
-      };
-      return requestJson<SaveGlossaryResponse>(
-        sessionPath(sessionId, "/glossary"),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(normalized),
-        }
-      );
-    },
-
     startRun(sessionId: string, body: RunRequest): Promise<JobQueuedResponse> {
       const normalized: RunRequest = {
         ...body,
-        domain: normalizeOptionalNfc(body.domain),
-        approved_terms: body.approved_terms.map(normalizeTerm),
+        topic: normalizeOptionalNfc(body.topic),
       };
       return requestJson<JobQueuedResponse>(sessionPath(sessionId, "/run"), {
         method: "POST",
@@ -365,6 +320,47 @@ export function createApiClient(options?: CreateApiClientOptions): ApiClient {
 
     getDownloadUrl(sessionId: string, format: DownloadFormat): string {
       return `${sessionPath(sessionId, "/files")}/${encodeURIComponent(format)}`;
+    },
+
+    scoreEvaluation(body: EvalScoreRequest): Promise<EvalScoreResponse> {
+      const normalized: EvalScoreRequest = {
+        ...body,
+        session_id: normalizeUndefinedOrNullNfc(body.session_id),
+        hyp_text: normalizeUndefinedOrNullNfc(body.hyp_text),
+        hyp_subtitle: normalizeUndefinedOrNullNfc(body.hyp_subtitle),
+        hyp_summary: normalizeUndefinedOrNullNfc(body.hyp_summary),
+        hyp_toc: normalizeTocItems(body.hyp_toc),
+        ref_text: normalizeUndefinedOrNullNfc(body.ref_text),
+        ref_subtitle: normalizeUndefinedOrNullNfc(body.ref_subtitle),
+        ref_terms_csv: normalizeUndefinedOrNullNfc(body.ref_terms_csv),
+        ref_summary: normalizeUndefinedOrNullNfc(body.ref_summary),
+        ref_toc: normalizeTocItems(body.ref_toc),
+      };
+      return requestJson<EvalScoreResponse>(`${base}/eval/score`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(normalized),
+      });
+    },
+
+    listExperiments(signal?: AbortSignal): Promise<ExperimentsListResponse> {
+      return requestJson<ExperimentsListResponse>(`${base}/eval/experiments`, {
+        method: "GET",
+        signal,
+      });
+    },
+
+    getExperimentRun(
+      runId: string,
+      signal?: AbortSignal
+    ): Promise<ExperimentResultsPayload> {
+      return requestJson<ExperimentResultsPayload>(
+        `${base}/eval/experiments/${encodeURIComponent(runId)}`,
+        {
+          method: "GET",
+          signal,
+        }
+      );
     },
   };
 }

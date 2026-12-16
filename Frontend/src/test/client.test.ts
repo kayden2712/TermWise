@@ -7,8 +7,18 @@ import {
   toApiClientError,
   type XhrLike,
 } from "../api/client";
-import type { StatusResponse, TermDTO } from "../api/types";
+import type {
+  EvalScoreResponse,
+  ExperimentResultsPayload,
+  StatusResponse,
+} from "../api/types";
 import { useStatusPolling } from "../hooks/useStatusPolling";
+import {
+  buildEvalCsv,
+  buildExperimentsCsv,
+  parseUploadedExperimentJson,
+  triggerTextDownload,
+} from "../utils/evalExport";
 
 class MockXhr implements XhrLike {
   method = "";
@@ -181,7 +191,7 @@ describe("createApiClient — XHR uploadAudioFile", () => {
 });
 
 describe("createApiClient — fetch endpoints & download URL", () => {
-  it("sends exact URLs, methods, and NFC-normalized topic/domain/terms", async () => {
+  it("sends exact URLs, methods, and NFC-normalized topic", async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
     const fetchImpl: typeof fetch = vi.fn(async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
@@ -196,17 +206,8 @@ describe("createApiClient — fetch endpoints & download URL", () => {
       if (url.endsWith("/terms")) {
         return jsonResponse({ count: 5 });
       }
-      if (url.endsWith("/doc")) {
-        return jsonResponse({ chars: 420 });
-      }
-      if (url.endsWith("/prepare") || url.endsWith("/run")) {
+      if (url.endsWith("/run")) {
         return jsonResponse({ status: "queued", session_id: "s1" }, 202);
-      }
-      if (url.endsWith("/candidates")) {
-        return jsonResponse({ candidates: [], warnings: [] });
-      }
-      if (url.endsWith("/glossary")) {
-        return jsonResponse({ domain: "y_hoc", saved_count: 1, filename: "y_hoc.json" });
       }
       if (url.endsWith("/status")) {
         return jsonResponse({
@@ -243,40 +244,14 @@ describe("createApiClient — fetch endpoints & download URL", () => {
 
     const nfdTopic = "Trí tuệ nhân tạo".normalize("NFD");
     const nfdDomain = "Y học".normalize("NFD");
-    const nfdTerm = "Học sâu".normalize("NFD");
-    const nfdVariant = "học sâu".normalize("NFD");
-    const sampleTerm: TermDTO = {
-      term: nfdTerm,
-      variants: [nfdVariant],
-      keep_english: false,
-      vi_equivalent: "Học sâu".normalize("NFD"),
-      source: "user",
-      source_title: null,
-      source_page: null,
-      retrieved_at: null,
-      score: null,
-    };
 
     const controller = new AbortController();
     await client.getDomains(controller.signal);
     await client.createSession();
     await client.uploadUserTerms("s1", new File(["a"], "terms.txt"));
-    await client.uploadReferenceDoc("s1", new File(["b"], "doc.txt"));
-    await client.startPrepare("s1", {
-      topic: nfdTopic,
-      use_wiki: true,
-      use_transcript: false,
-    });
-    await client.getCandidates("s1", controller.signal);
-    await client.saveGlossary("s1", {
-      domain: nfdDomain,
-      approved_terms: [sampleTerm],
-    });
     await client.startRun("s1", {
-      domain: nfdDomain,
-      skip: false,
+      topic: nfdTopic,
       keep_original: true,
-      approved_terms: [sampleTerm],
       read_mode: "smooth",
     });
     await client.getStatus("s1", controller.signal);
@@ -292,10 +267,6 @@ describe("createApiClient — fetch endpoints & download URL", () => {
       "GET /api/domains",
       "POST /api/sessions",
       "POST /api/sessions/s1/terms",
-      "POST /api/sessions/s1/doc",
-      "POST /api/sessions/s1/prepare",
-      "GET /api/sessions/s1/candidates",
-      "POST /api/sessions/s1/glossary",
       "POST /api/sessions/s1/run",
       "GET /api/sessions/s1/status",
       "GET /api/sessions/s1/result",
@@ -303,34 +274,18 @@ describe("createApiClient — fetch endpoints & download URL", () => {
       "DELETE /api/sessions/s1",
     ]);
 
-    const editsBody = JSON.parse(String(calls[10].init?.body));
-    expect(editsBody.segments[0].text).toBe(nfdTopic.normalize("NFC"));
-    expect(editsBody.paragraphs[0].text).toBe(nfdDomain.normalize("NFC"));
-
-    // Check multipart FormData field "file" for terms and doc uploads
+    // Check multipart FormData field "file" for terms upload
     expect(calls[2].init?.body).toBeInstanceOf(FormData);
     expect((calls[2].init?.body as FormData).get("file")).toBeInstanceOf(File);
-    expect(calls[3].init?.body).toBeInstanceOf(FormData);
-    expect((calls[3].init?.body as FormData).get("file")).toBeInstanceOf(File);
 
-    // Check NFC normalization on prepare, glossary, and run JSON payloads
-    const prepareBody = JSON.parse(String(calls[4].init?.body));
-    expect(prepareBody.topic).toBe(nfdTopic.normalize("NFC"));
-    expect(prepareBody.topic).not.toBe(nfdTopic);
+    // Check NFC normalization on run and edits JSON payloads
+    const runBody = JSON.parse(String(calls[3].init?.body));
+    expect(runBody.topic).toBe(nfdTopic.normalize("NFC"));
+    expect(runBody.topic).not.toBe(nfdTopic);
 
-    const glossaryBody = JSON.parse(String(calls[6].init?.body));
-    expect(glossaryBody.domain).toBe(nfdDomain.normalize("NFC"));
-    expect(glossaryBody.approved_terms[0].term).toBe(nfdTerm.normalize("NFC"));
-    expect(glossaryBody.approved_terms[0].variants[0]).toBe(
-      nfdVariant.normalize("NFC")
-    );
-    expect(glossaryBody.approved_terms[0].vi_equivalent).toBe(
-      "Học sâu".normalize("NFC")
-    );
-
-    const runBody = JSON.parse(String(calls[7].init?.body));
-    expect(runBody.domain).toBe(nfdDomain.normalize("NFC"));
-    expect(runBody.approved_terms[0].term).toBe(nfdTerm.normalize("NFC"));
+    const editsBody = JSON.parse(String(calls[6].init?.body));
+    expect(editsBody.segments[0].text).toBe(nfdTopic.normalize("NFC"));
+    expect(editsBody.paragraphs[0].text).toBe(nfdDomain.normalize("NFC"));
   });
 
   it("parses { message_vi, hint_vi } on JSON error and falls back to Vietnamese on non-JSON error", async () => {
@@ -345,7 +300,7 @@ describe("createApiClient — fetch endpoints & download URL", () => {
     );
     const client1 = createApiClient({ fetchImpl: fetchJsonErr });
 
-    await expect(client1.getCandidates("missing")).rejects.toSatisfy(
+    await expect(client1.getResult("missing")).rejects.toSatisfy(
       (err: unknown) => {
         expect(err).toBeInstanceOf(ApiClientError);
         const apiErr = err as ApiClientError;
@@ -547,7 +502,7 @@ describe("useStatusPolling", () => {
         progress: callCount * 10,
         error: null,
         state: "running",
-        job_type: "prepare",
+        job_type: "run",
       };
     });
 
@@ -643,5 +598,343 @@ describe("useStatusPolling", () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
     expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("createApiClient — evaluation & experiment endpoints", () => {
+  it("calls scoreEvaluation, listExperiments, and getExperimentRun with encoded runId and NFC normalization", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const sampleScoreResponse: EvalScoreResponse = {
+      wer: 0.05,
+      terms: {
+        mode: "count",
+        overall: {
+          wrong: 1,
+          precision: 0.9,
+          recall: 0.95,
+          f1: 0.924,
+          tp: 19,
+          fp: 1,
+          fn: 0,
+        },
+        system: {
+          wrong: 0,
+          precision: 1,
+          recall: 1,
+          f1: 1,
+          tp: 10,
+          fp: 0,
+          fn: 0,
+        },
+        hidden: {
+          wrong: 1,
+          precision: 0.9,
+          recall: 1,
+          f1: 0.947,
+          tp: 9,
+          fp: 1,
+          fn: 0,
+        },
+        missing_terms: [],
+        extra_terms: [],
+      },
+      timing: {
+        avg_error_s: 0.12,
+        max_error_s: 0.35,
+        within_0_2s_ratio: 0.85,
+        within_0_5s_ratio: 1,
+        num_segments: 10,
+        status: "good",
+        segments: [],
+      },
+      summary: {
+        overall_rouge: { rouge1: 0.72, rougeL: 0.65 },
+        toc: {
+          ref_count: 2,
+          hyp_count: 2,
+          avg_time_error_s: 1.5,
+          title_rouge1: 0.8,
+          title_rougeL: 0.75,
+          matches: [],
+        },
+      },
+      label_warnings: [],
+      meta: {
+        source: "manual",
+        session_id: null,
+        evaluated_at: "2026-12-16T14:00:00+00:00",
+      },
+    };
+
+    const samplePayload: ExperimentResultsPayload = {
+      metadata: {
+        split: "test",
+        num_items: 4,
+        configs: ["C0", "C5"],
+        created_at: "2026-12-16T12:00:00+00:00",
+      },
+      summary_rows: [
+        {
+          config: "C0",
+          num_items: 4,
+          wer: 0.2,
+          term_wrong: 8,
+          term_precision: 0.7,
+          term_recall: 0.65,
+          term_f1: 0.674,
+          timing_error_s: 0.4,
+          rouge1: 0.5,
+          rougeL: 0.45,
+          rtf_total: 0.3,
+          rtf_asr_raw: 0.2,
+          estimated_cost_usd: 0.01,
+        },
+      ],
+      items: {},
+    };
+
+    const fetchImpl: typeof fetch = vi.fn(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push({ url, init });
+
+      if (url === "/api/eval/score" && init?.method === "POST") {
+        return jsonResponse(sampleScoreResponse);
+      }
+      if (url === "/api/eval/experiments" && init?.method === "GET") {
+        return jsonResponse({
+          runs: [
+            {
+              run_id: "run 1/v2",
+              created_at: "2026-12-16T12:00:00+00:00",
+              split: "test",
+              num_items: 4,
+              configs: ["C0", "C5"],
+            },
+          ],
+        });
+      }
+      if (
+        url === "/api/eval/experiments/run%201%2Fv2" &&
+        init?.method === "GET"
+      ) {
+        return jsonResponse(samplePayload);
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const client = createApiClient({ fetchImpl });
+    const controller = new AbortController();
+    const nfdText = "Tiếng Việt".normalize("NFD");
+
+    const scoreRes = await client.scoreEvaluation?.({
+      hyp_text: nfdText,
+      ref_text: nfdText,
+      hyp_toc: [{ start: 0, title: nfdText }],
+    });
+    const listRes = await client.listExperiments?.(controller.signal);
+    const runRes = await client.getExperimentRun?.("run 1/v2", controller.signal);
+
+    expect(scoreRes).toEqual(sampleScoreResponse);
+    expect(listRes?.runs).toHaveLength(1);
+    expect(runRes).toEqual(samplePayload);
+
+    expect(calls.map((c) => `${c.init?.method ?? "GET"} ${c.url}`)).toEqual([
+      "POST /api/eval/score",
+      "GET /api/eval/experiments",
+      "GET /api/eval/experiments/run%201%2Fv2",
+    ]);
+    expect(calls[1].init?.signal).toBe(controller.signal);
+    expect(calls[2].init?.signal).toBe(controller.signal);
+
+    const scoreBody = JSON.parse(String(calls[0].init?.body));
+    expect(scoreBody.hyp_text).toBe("Tiếng Việt");
+    expect(scoreBody.ref_text).toBe("Tiếng Việt");
+    expect(scoreBody.hyp_toc[0].title).toBe("Tiếng Việt");
+  });
+});
+
+describe("evalExport utilities", () => {
+  it("buildEvalCsv starts with UTF-8 BOM and serializes WER, term F1, timing, ROUGE, and escaped cells", () => {
+    const report: EvalScoreResponse = {
+      wer: 0.125,
+      terms: {
+        mode: "count",
+        overall: {
+          wrong: 3,
+          precision: 0.85,
+          recall: 0.9,
+          f1: 0.874,
+          tp: 17,
+          fp: 2,
+          fn: 1,
+        },
+        system: {
+          wrong: 1,
+          precision: 0.9,
+          recall: 1,
+          f1: 0.947,
+          tp: 9,
+          fp: 1,
+          fn: 0,
+        },
+        hidden: {
+          wrong: 2,
+          precision: 0.8,
+          recall: 0.8,
+          f1: 0.8,
+          tp: 8,
+          fp: 1,
+          fn: 1,
+        },
+        missing_terms: [],
+        extra_terms: [],
+      },
+      timing: {
+        avg_error_s: 0.18,
+        max_error_s: 0.42,
+        within_0_2s_ratio: 0.75,
+        within_0_5s_ratio: 1,
+        num_segments: 40,
+        status: "good",
+        segments: [],
+      },
+      summary: {
+        overall_rouge: { rouge1: 0.68, rougeL: 0.61 },
+        toc: {
+          ref_count: 5,
+          hyp_count: 5,
+          avg_time_error_s: 1.25,
+          title_rouge1: 0.82,
+          title_rougeL: 0.77,
+          matches: [],
+        },
+      },
+      label_warnings: ['Cảnh báo "nhãn", dòng 1\nchi tiết'],
+      meta: {
+        source: "manual",
+        session_id: null,
+        evaluated_at: "2026-12-16T14:00:00Z",
+      },
+    };
+
+    const csv = buildEvalCsv(report);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain("L2,wer,0.125");
+    expect(csv).toContain("L4,term_overall_f1,0.874");
+    expect(csv).toContain("L4,term_system_f1,0.947");
+    expect(csv).toContain("L4,term_hidden_f1,0.8");
+    expect(csv).toContain("L3,timing_avg_error_s,0.18");
+    expect(csv).toContain("L3,timing_max_error_s,0.42");
+    expect(csv).toContain("L3,timing_within_0_2s_ratio,0.75");
+    expect(csv).toContain("L3,timing_within_0_5s_ratio,1");
+    expect(csv).toContain("L3,timing_status,good");
+    expect(csv).toContain("L5,summary_rouge1,0.68");
+    expect(csv).toContain("L5,summary_rougeL,0.61");
+    expect(csv).toContain("L5,toc_title_rouge1,0.82");
+    expect(csv).toContain("L5,toc_title_rougeL,0.77");
+    expect(csv).toContain("L5,toc_avg_time_error_s,1.25");
+    expect(csv).toContain('"Cảnh báo ""nhãn"", dòng 1\nchi tiết"');
+  });
+
+  it("buildExperimentsCsv starts with UTF-8 BOM and uses SUMMARY_CSV_COLUMNS", () => {
+    const payload: ExperimentResultsPayload = {
+      metadata: { split: "test" },
+      summary_rows: [
+        {
+          config: 'C0, "raw"',
+          num_items: 5,
+          wer: 0.25,
+          term_wrong: 12,
+          term_precision: 0.6,
+          term_recall: 0.55,
+          term_f1: 0.574,
+          timing_error_s: 0.31,
+          rouge1: 0.48,
+          rougeL: 0.42,
+          rtf_total: 0.4,
+          rtf_asr_raw: 0.25,
+          estimated_cost_usd: 0.0123,
+        },
+      ],
+    };
+
+    const csv = buildExperimentsCsv(payload);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    const lines = csv.slice(1).split("\n");
+    expect(lines[0]).toBe(
+      "config,num_items,wer,term_wrong,term_precision,term_recall,term_f1,timing_error_s,rouge1,rougeL,rtf_total,rtf_asr_raw,estimated_cost_usd"
+    );
+    expect(lines[1]).toBe(
+      '"C0, ""raw""",5,0.25,12,0.6,0.55,0.574,0.31,0.48,0.42,0.4,0.25,0.0123'
+    );
+  });
+
+  it("parseUploadedExperimentJson validates {metadata, summary_rows} and throws Vietnamese errors", () => {
+    const valid = JSON.stringify({
+      metadata: { split: "dev", num_items: 2 },
+      summary_rows: [
+        {
+          config: "C5",
+          num_items: 2,
+          wer: 0.1,
+          term_wrong: 1,
+          term_precision: 0.95,
+          term_recall: 0.9,
+          term_f1: 0.924,
+          timing_error_s: 0.15,
+          rouge1: 0.7,
+          rougeL: 0.65,
+          rtf_total: 0.5,
+          rtf_asr_raw: 0.2,
+          estimated_cost_usd: 0.02,
+        },
+      ],
+    });
+    const parsed = parseUploadedExperimentJson(valid);
+    expect(parsed.metadata.split).toBe("dev");
+    expect(parsed.summary_rows[0].config).toBe("C5");
+
+    expect(() => parseUploadedExperimentJson("{bad json")).toThrow(
+      /không hợp lệ/i
+    );
+    expect(() => parseUploadedExperimentJson("[]")).toThrow(/đối tượng/i);
+    expect(() =>
+      parseUploadedExperimentJson(JSON.stringify({ summary_rows: [{ config: "C0" }] }))
+    ).toThrow(/metadata/i);
+    expect(() =>
+      parseUploadedExperimentJson(JSON.stringify({ metadata: {}, summary_rows: [] }))
+    ).toThrow(/summary_rows/i);
+    expect(() =>
+      parseUploadedExperimentJson(
+        JSON.stringify({ metadata: {}, summary_rows: [{ wer: 0.1 }] })
+      )
+    ).toThrow(/config/i);
+  });
+
+  it("triggerTextDownload creates a Blob URL, clicks anchor, and revokes object URL", () => {
+    const createObjectURL = vi.fn(
+      (_obj: Blob | MediaSource) => "blob:mock-url"
+    );
+    const revokeObjectURL = vi.fn();
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    try {
+      triggerTextDownload("eval.csv", "\uFEFFa,b\n1,2", "text/csv;charset=utf-8");
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(createObjectURL.mock.calls[0][0]).toBeInstanceOf(Blob);
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock-url");
+    } finally {
+      clickSpy.mockRestore();
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    }
   });
 });
