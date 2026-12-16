@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { BarChart3, ClipboardCheck, Layers } from "lucide-react";
 import { apiClient } from "../api/client";
 import type { ApiClient } from "../api/types";
@@ -20,6 +20,10 @@ export function Evaluation({
 }: EvaluationProps) {
   const resolvedApi = api ?? apiClient;
   const [activeTab, setActiveTab] = useState<EvalTab>("single");
+  const tabRefs = useRef<Record<EvalTab, HTMLButtonElement | null>>({
+    single: null,
+    experiments: null,
+  });
 
   const tabItems: Array<{
     id: EvalTab;
@@ -29,6 +33,31 @@ export function Evaluation({
     { id: "single", label: "Chấm trực tiếp", icon: ClipboardCheck },
     { id: "experiments", label: "So sánh C0–C5", icon: Layers },
   ];
+
+  const activateTab = (tabId: EvalTab) => {
+    setActiveTab(tabId);
+    tabRefs.current[tabId]?.focus();
+  };
+
+  const handleTabKeyDown = (
+    e: KeyboardEvent<HTMLButtonElement>,
+    idx: number
+  ) => {
+    const lastIdx = tabItems.length - 1;
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") {
+      nextIdx = idx === lastIdx ? 0 : idx + 1;
+    } else if (e.key === "ArrowLeft") {
+      nextIdx = idx === 0 ? lastIdx : idx - 1;
+    } else if (e.key === "Home") {
+      nextIdx = 0;
+    } else if (e.key === "End") {
+      nextIdx = lastIdx;
+    }
+    if (nextIdx === null) return;
+    e.preventDefault();
+    activateTab(tabItems[nextIdx].id);
+  };
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 font-sans text-on-surface">
@@ -58,18 +87,23 @@ export function Evaluation({
         aria-label="Chế độ đánh giá"
         className="flex flex-wrap items-center gap-4 border-b border-card-border"
       >
-        {tabItems.map((tab) => {
+        {tabItems.map((tab, idx) => {
           const Icon = tab.icon;
           const isSelected = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
               id={`eval-tab-${tab.id}`}
               role="tab"
               type="button"
+              tabIndex={isSelected ? 0 : -1}
               aria-selected={isSelected}
               aria-controls={`eval-panel-${tab.id}`}
               onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
               className={`inline-flex items-center gap-1.5 border-b-2 px-2 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 isSelected
                   ? "border-primary text-on-surface"

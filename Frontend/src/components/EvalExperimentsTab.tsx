@@ -132,11 +132,13 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
   const [expandedConfigs, setExpandedConfigs] = useState<Record<string, boolean>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<ApiClientError | null>(null);
-  const selectAbortRef = useRef<AbortController | null>(null);
+  const requestControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!api.listExperiments) return;
+    requestControllerRef.current?.abort();
     const controller = new AbortController();
+    requestControllerRef.current = controller;
     let active = true;
 
     const loadInitial = async () => {
@@ -144,22 +146,24 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
       setError(null);
       try {
         const listRes = await api.listExperiments!(controller.signal);
-        if (!active) return;
+        if (!active || controller.signal.aborted) return;
         setRuns(listRes.runs);
 
         if (listRes.runs.length > 0 && api.getExperimentRun) {
           const firstId = listRes.runs[0].run_id;
           setSelectedRunId(firstId);
           const runData = await api.getExperimentRun(firstId, controller.signal);
-          if (!active) return;
+          if (!active || controller.signal.aborted) return;
           setPayload(runData);
           setUploadedName(null);
         }
       } catch (err) {
-        if (!active || isAbortError(err)) return;
+        if (!active || controller.signal.aborted || isAbortError(err)) return;
         setError(toApiClientError(err));
       } finally {
-        if (active) setIsLoading(false);
+        if (active && !controller.signal.aborted) {
+          setIsLoading(false);
+        }
       }
     };
 
@@ -167,7 +171,7 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
     return () => {
       active = false;
       controller.abort();
-      selectAbortRef.current?.abort();
+      requestControllerRef.current?.abort();
     };
   }, [api]);
 
@@ -176,9 +180,9 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
     setExpandedConfigs({});
     if (!runId || !api.getExperimentRun) return;
 
-    selectAbortRef.current?.abort();
+    requestControllerRef.current?.abort();
     const controller = new AbortController();
-    selectAbortRef.current = controller;
+    requestControllerRef.current = controller;
 
     setIsLoading(true);
     setError(null);
@@ -199,10 +203,14 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
   };
 
   const handleUploadResultsJson = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
 
+    requestControllerRef.current?.abort();
+    requestControllerRef.current = null;
+    setIsLoading(false);
+    setSelectedRunId("");
     setError(null);
     try {
       const raw = await readFileAsText(file);
@@ -222,6 +230,8 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
           400
         )
       );
+    } finally {
+      input.value = "";
     }
   };
 
@@ -284,12 +294,19 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
               {runs.length === 0 ? (
                 <option value="">Chưa có lần chạy trên máy chủ</option>
               ) : (
-                runs.map((run) => (
-                  <option key={run.run_id} value={run.run_id}>
-                    {run.run_id}
-                    {run.split ? ` (${run.split})` : ""}
+                <>
+                  <option value="">
+                    {uploadedName
+                      ? `Tệp cục bộ: ${uploadedName}`
+                      : "— Chọn lần chạy trên máy chủ —"}
                   </option>
-                ))
+                  {runs.map((run) => (
+                    <option key={run.run_id} value={run.run_id}>
+                      {run.run_id}
+                      {run.split ? ` (${run.split})` : ""}
+                    </option>
+                  ))}
+                </>
               )}
             </select>
           </div>

@@ -86,6 +86,7 @@ interface UploadTextareaFieldProps {
   value: string;
   onChange: (next: string) => void;
   onFileLoaded?: (filename: string, content: string) => void;
+  onFileError?: (err: ApiClientError) => void;
   placeholder?: string;
   helperText?: string;
   rows?: number;
@@ -100,18 +101,35 @@ function UploadTextareaField({
   value,
   onChange,
   onFileLoaded,
+  onFileError,
   placeholder,
   helperText,
   rows = 3,
   monospace = false,
 }: UploadTextareaFieldProps) {
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
-    const text = await readFileAsText(file);
-    onChange(text);
-    onFileLoaded?.(file.name, text);
-    e.target.value = "";
+    try {
+      const text = await readFileAsText(file);
+      onChange(text);
+      onFileLoaded?.(file.name, text);
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.trim().length > 0
+          ? err.message
+          : `Không thể đọc tệp "${file.name}".`;
+      onFileError?.(
+        new ApiClientError(
+          message,
+          "Hãy kiểm tra lại tệp văn bản UTF-8 hợp lệ và thử tải lại.",
+          400
+        )
+      );
+    } finally {
+      input.value = "";
+    }
   };
 
   return (
@@ -428,6 +446,7 @@ export function EvalSingleTab({
                   if (!val) setHypFilename(null);
                 }}
                 onFileLoaded={(name) => setHypFilename(name)}
+                onFileError={setError}
                 placeholder="Dán văn bản đầu ra hoặc nội dung tệp .srt / .vtt..."
                 rows={4}
               />
@@ -444,6 +463,7 @@ export function EvalSingleTab({
                 accept=".txt"
                 value={hypSummary}
                 onChange={setHypSummary}
+                onFileError={setError}
                 placeholder="Dán đoạn tóm tắt do hệ thống sinh ra..."
                 rows={2}
               />
@@ -455,6 +475,7 @@ export function EvalSingleTab({
                 accept=".json"
                 value={hypTocJson}
                 onChange={setHypTocJson}
+                onFileError={setError}
                 placeholder='[{"start": 0, "title": "Mở đầu"}]'
                 rows={2}
                 monospace
@@ -484,6 +505,7 @@ export function EvalSingleTab({
             accept=".txt,.srt,.vtt"
             value={refText}
             onChange={setRefText}
+            onFileError={setError}
             placeholder="Dán transcript chuẩn để chấm WER và tần suất thuật ngữ L4..."
             rows={3}
           />
@@ -495,6 +517,7 @@ export function EvalSingleTab({
             accept=".srt,.vtt,.json"
             value={refSubtitle}
             onChange={setRefSubtitle}
+            onFileError={setError}
             placeholder="Dán nội dung .srt / .vtt / .json có mốc thời gian chuẩn..."
             rows={3}
             monospace
@@ -507,6 +530,7 @@ export function EvalSingleTab({
             accept=".csv,.txt"
             value={refTermsCsv}
             onChange={setRefTermsCsv}
+            onFileError={setError}
             helperText="Cột hỗ trợ: term,variants,domain,split hoặc Đúng,Biến thể sai,Lĩnh vực,Nhóm"
             placeholder={"term,variants,domain,split\nBackpropagation,bách pro,ml,system"}
             rows={3}
@@ -521,6 +545,7 @@ export function EvalSingleTab({
               accept=".txt"
               value={refSummary}
               onChange={setRefSummary}
+              onFileError={setError}
               placeholder="Dán tóm tắt chuẩn..."
               rows={2}
             />
@@ -532,6 +557,7 @@ export function EvalSingleTab({
               accept=".json"
               value={refTocJson}
               onChange={setRefTocJson}
+              onFileError={setError}
               placeholder='[{"start": 0, "title": "Giới thiệu"}]'
               rows={2}
               monospace

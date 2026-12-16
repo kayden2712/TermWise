@@ -245,8 +245,30 @@ describe("Evaluation Page (Task 5)", () => {
     expect(tabs).toHaveLength(2);
     expect(tabs[0]).toHaveTextContent("Chấm trực tiếp");
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[0]).toHaveAttribute("tabindex", "0");
     expect(tabs[1]).toHaveTextContent("So sánh C0–C5");
     expect(tabs[1]).toHaveAttribute("aria-selected", "false");
+    expect(tabs[1]).toHaveAttribute("tabindex", "-1");
+
+    // Keyboard navigation (ArrowRight, ArrowLeft, End, Home)
+    tabs[0].focus();
+    fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[1]).toHaveAttribute("tabindex", "0");
+    expect(tabs[0]).toHaveAttribute("tabindex", "-1");
+    expect(document.activeElement).toBe(tabs[1]);
+
+    fireEvent.keyDown(tabs[1], { key: "ArrowLeft" });
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(tabs[0]);
+
+    fireEvent.keyDown(tabs[0], { key: "End" });
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(tabs[1]);
+
+    fireEvent.keyDown(tabs[1], { key: "Home" });
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(tabs[0]);
 
     const sessionInput = screen.getByLabelText(/Mã phiên/i) as HTMLInputElement;
     expect(sessionInput.value).toBe("sess-from-review");
@@ -622,5 +644,100 @@ describe("Evaluation Page (Task 5)", () => {
         })
       );
     });
+  });
+
+  it("handles file read errors cleanly in UploadTextareaField without unhandled rejection", async () => {
+    const api = makeMockApi();
+    render(<Evaluation api={api} />);
+
+    const badFile = new File(["abc"], "broken.txt", { type: "text/plain" });
+    Object.defineProperty(badFile, "text", {
+      value: vi.fn().mockRejectedValue(new Error("Lỗi đọc tệp bị hỏng")),
+    });
+
+    fireEvent.change(screen.getByLabelText(/Tải tệp đầu ra/i), {
+      target: { files: [badFile] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Lỗi đọc tệp bị hỏng")).toBeInTheDocument();
+    });
+  });
+
+  it("clears selectedRunId on local results.json upload so server runs can be re-selected, and aborts in-flight run fetches", async () => {
+    const user = userEvent.setup();
+    const listExperiments = vi.fn().mockResolvedValue({
+      runs: [
+        {
+          run_id: "run-1",
+          created_at: "2026-12-16T12:00:00Z",
+          split: "test",
+          num_items: 2,
+          configs: ["C0", "C5"],
+        },
+      ],
+    } satisfies ExperimentsListResponse);
+
+    const serverPayload = makeExperimentsPayload();
+    const inFlightHolder: {
+      resolve?: (value: ExperimentResultsPayload) => void;
+    } = {};
+    let inFlightSignal: AbortSignal | undefined;
+
+    const getExperimentRun = vi
+      .fn()
+      .mockImplementationOnce((_id: string, signal?: AbortSignal) => {
+        inFlightSignal = signal;
+        return new Promise<ExperimentResultsPayload>((resolve) => {
+          inFlightHolder.resolve = resolve;
+        });
+      })
+      .mockResolvedValueOnce(serverPayload);
+
+    const api = makeMockApi({ listExperiments, getExperimentRun });
+    render(<Evaluation api={api} />);
+
+    await user.click(screen.getByRole("tab", { name: /So sánh C0–C5/i }));
+    await waitFor(() => {
+      expect(getExperimentRun).toHaveBeenCalledTimes(1);
+    });
+
+    const localPayload: ExperimentResultsPayload = {
+      ...makeExperimentsPayload(),
+      metadata: {
+        split: "local-only",
+        num_items: 1,
+        models: { asr_model: "local-asr", llm_model: "local-llm" },
+      },
+    };
+    const localFile = new File([JSON.stringify(localPayload)], "results.json", {
+      type: "application/json",
+    });
+
+    fireEvent.change(screen.getByLabelText(/Tải tệp results\.json/i), {
+      target: { files: [localFile] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("local-asr")).toBeInTheDocument();
+    });
+
+    expect(inFlightSignal?.aborted).toBe(true);
+    const select = screen.getByLabelText(
+      /Chọn lần chạy thực nghiệm/i
+    ) as HTMLSelectElement;
+    expect(select.value).toBe("");
+
+    // Late resolution of aborted server request must NOT overwrite uploaded local payload
+    inFlightHolder.resolve?.(serverPayload);
+    await Promise.resolve();
+    expect(screen.getByText("local-asr")).toBeInTheDocument();
+
+    // Re-selecting the previous server run_id triggers getExperimentRun again
+    await user.selectOptions(select, "run-1");
+    await waitFor(() => {
+      expect(getExperimentRun).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByText("large-v3")).toBeInTheDocument();
   });
 });
