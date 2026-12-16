@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import os
+import tempfile
 import threading
 import time
 import unicodedata
@@ -67,24 +68,46 @@ def _is_permanent_quota(resp: requests.Response) -> bool:
 
 
 def _is_model_not_found(resp: requests.Response) -> bool:
-    """Kiểm tra phản hồi 404 có báo hiệu mô hình không tồn tại hay không."""
+    """Kiểm tra phản hồi 404 có báo hiệu mô hình không tồn tại hoặc đã ngừng hỗ trợ hay không."""
     if resp.status_code != 404:
         return False
     code, err_type = _extract_error_code_and_type(resp)
-    if "model_not_found" in code or "not_found" in code or "model" in err_type:
+    if (
+        "model_not_found" in code
+        or "model_decommissioned" in code
+        or "model_not_found" in err_type
+        or "model_decommissioned" in err_type
+        or "decommissioned" in code
+        or "decommissioned" in err_type
+    ):
         return True
+
+    parts: list[str] = []
     text = getattr(resp, "text", None)
-    if isinstance(text, str):
-        lowered = text.lower()
-        if "model" in lowered and ("does not exist" in lowered or "not found" in lowered or "unknown" in lowered):
-            return True
+    if isinstance(text, str) and text:
+        parts.append(text.lower())
     try:
-        dumped = json.dumps(resp.json(), ensure_ascii=False).lower()
+        parts.append(json.dumps(resp.json(), ensure_ascii=False).lower())
     except (ValueError, TypeError):
-        return False
-    return "model" in dumped and (
-        "does not exist" in dumped or "not found" in dumped or "model_not_found" in dumped
-    )
+        pass
+    body = " ".join(parts)
+
+    if "model_not_found" in body or "model_decommissioned" in body:
+        return True
+    if "decommissioned" in body and ("model" in body or "has been decommissioned" in body):
+        return True
+
+    has_model_ctx = "model" in body or "model" in code or "model" in err_type
+    if has_model_ctx and (
+        "does not exist" in body
+        or "not found" in body
+        or "not_found" in body
+        or "unknown" in body
+        or "not_found" in code
+        or "not_found" in err_type
+    ):
+        return True
+    return False
 
 
 def _rate_limit_error() -> UserError:
@@ -497,12 +520,25 @@ class CachedLLM:
                 pass
 
         response = self.inner.complete(system, prompt)
+        tmp_path: Path | None = None
         try:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
-            cache_file.write_text(
-                json.dumps({"model": self.model, "response": response}, ensure_ascii=False),
-                encoding="utf-8",
+            fd, raw_tmp = tempfile.mkstemp(
+                dir=self.cache_dir,
+                prefix=f".{cache_file.stem}.",
+                suffix=".tmp",
             )
+            tmp_path = Path(raw_tmp)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps({"model": self.model, "response": response}, ensure_ascii=False))
+            os.replace(tmp_path, cache_file)
+            tmp_path = None
         except OSError:
             _LOGGER.warning("Unable to write LLM cache entry to disk")
+        finally:
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
         return response

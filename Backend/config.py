@@ -70,7 +70,10 @@ class LLMConfig:
         }
         if task not in per_task:
             raise ValueError(f"Unknown LLM task: {task!r}")
-        return per_task[task] or self.model
+        val = per_task[task]
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+        return self.model
 
 
 @dataclass
@@ -292,6 +295,13 @@ def _validate_config_values(cfg: Config) -> None:
         raise UserError(
             message_vi=f"Giá trị llm.reasoning_effort={cfg.llm.reasoning_effort!r} không hợp lệ.",
             hint_vi="Chỉ chấp nhận null, 'low', 'medium' hoặc 'high' cho llm.reasoning_effort.",
+        )
+    if not isinstance(cfg.llm.fallback_models, list) or any(
+        not isinstance(m, str) or not m.strip() for m in cfg.llm.fallback_models
+    ):
+        raise UserError(
+            message_vi="Tham số llm.fallback_models phải là danh sách chuỗi tên mô hình khác rỗng.",
+            hint_vi="Đặt llm.fallback_models là danh sách tên mô hình hợp lệ (hoặc [] nếu không dùng dự phòng).",
         )
     if cfg.subtitle.max_chars <= 0 or cfg.subtitle.max_lines <= 0:
         raise UserError(

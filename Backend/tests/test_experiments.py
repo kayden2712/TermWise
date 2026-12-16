@@ -789,3 +789,53 @@ def test_run_experiments_lazy_caches_single_asr_backend_across_c0_and_c5(
     assert len(get_backend_calls) == 1
     pipelines_seen = {pipe for _, _, _, pipe in fake_asr.calls}
     assert pipelines_seen == {"batched", "standard"}
+
+
+def test_cost_tracking_llm_thread_safe_counts(tmp_path: Path) -> None:
+    import threading
+    from eval.run_experiments import _CostTrackingLLM
+
+    class _EchoLLM:
+        def complete(self, system: str, prompt: str) -> str:
+            return f"{system}|{prompt}"
+
+    tracked = _CostTrackingLLM(
+        inner=_EchoLLM(),
+        model="gpt-4o-mini",
+        cache_dir=tmp_path / "cache",
+        mode="web",
+    )
+    n_threads = 8
+    n_per_thread = 25
+    barrier = threading.Barrier(n_threads)
+    errors: list[BaseException] = []
+
+    def _worker(tid: int) -> None:
+        try:
+            barrier.wait()
+            for idx in range(n_per_thread):
+                tracked.complete("sys", f"p-{tid}-{idx}")
+        except BaseException as exc:  # pragma: no cover - diagnostic only
+            errors.append(exc)
+
+    threads = [threading.Thread(target=_worker, args=(i,)) for i in range(n_threads)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert not errors
+    expected_calls = n_threads * n_per_thread
+    expected_prompt_chars = sum(
+        len("sys") + len(f"p-{tid}-{idx}")
+        for tid in range(n_threads)
+        for idx in range(n_per_thread)
+    )
+    expected_completion_chars = sum(
+        len(f"sys|p-{tid}-{idx}")
+        for tid in range(n_threads)
+        for idx in range(n_per_thread)
+    )
+    assert tracked.call_count == expected_calls
+    assert tracked.prompt_chars == expected_prompt_chars
+    assert tracked.completion_chars == expected_completion_chars

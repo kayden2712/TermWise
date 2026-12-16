@@ -18,7 +18,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from errors import UserError
-from llm_client import ModelCooldowns, OpenAICompatibleLLM, _supports_reasoning
+from llm_client import CachedLLM, ModelCooldowns, OpenAICompatibleLLM, _supports_reasoning
 
 
 class _FakePostRecorder:
@@ -323,3 +323,68 @@ def test_warning_logs_omit_prompt_and_response_body(
     assert "SECRET_SYSTEM_TEXT" not in joined
     assert "SECRET_PROMPT_TEXT" not in joined
     assert "SECRET_BODY_TOKEN" not in joined
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"error": {"code": "model_decommissioned", "message": "deprecated"}},
+        {"error": {"message": "The model `a` has been decommissioned"}},
+    ],
+)
+def test_404_model_decommissioned_falls_back_with_cooldown(
+    fake_post: _FakePostRecorder, body: dict[str, Any]
+) -> None:
+    cd = ModelCooldowns()
+    fake_post.queue(404, body=body)
+    fake_post.queue(200)
+    assert fb(cooldowns=cd).complete("s", "p") == "ok"
+    assert [p["model"] for p in fake_post.payloads] == ["a", "b"]
+    assert 3500.0 <= cd.remaining("a") <= 3600.0
+
+
+def test_404_generic_json_not_found_does_not_fallback(fake_post: _FakePostRecorder) -> None:
+    cd = ModelCooldowns()
+    fake_post.queue(404, body={"error": {"code": "not_found", "message": "route not found"}})
+    with pytest.raises(UserError):
+        fb(cooldowns=cd).complete("s", "p")
+    assert len(fake_post.payloads) == 1
+    assert cd.remaining("a") == 0.0
+
+
+def test_cached_llm_concurrent_writes_are_atomic(tmp_path: Path) -> None:
+    class _SlowEchoLLM:
+        def complete(self, system: str, prompt: str) -> str:
+            time.sleep(0.01)
+            return f"{system}:{prompt}"
+
+    cache_dir = tmp_path / "llm_cache"
+    cached = CachedLLM(inner=_SlowEchoLLM(), model="m", cache_dir=cache_dir, mode="experiment")
+    barrier = threading.Barrier(2)
+    results: list[str] = []
+    errors: list[BaseException] = []
+    lock = threading.Lock()
+
+    def _worker() -> None:
+        try:
+            barrier.wait()
+            out = cached.complete("sys", "prompt")
+            with lock:
+                results.append(out)
+        except BaseException as exc:  # pragma: no cover - diagnostic only
+            with lock:
+                errors.append(exc)
+
+    threads = [threading.Thread(target=_worker) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert not errors
+    assert results == ["sys:prompt", "sys:prompt"]
+    files = list(cache_dir.iterdir())
+    assert len(files) == 1
+    assert files[0].suffix == ".json"
+    data = json.loads(files[0].read_text(encoding="utf-8"))
+    assert data == {"model": "m", "response": "sys:prompt"}

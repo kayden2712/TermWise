@@ -475,4 +475,41 @@ describe("Review Studio (Task 16)", () => {
       expect(onEndSession).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("renders empty-state fallback texts when summary fields are empty", async () => {
+    const user = userEvent.setup();
+    const api = createMockReviewApi();
+    const result = makeResult({
+      summary: {
+        overall: "",
+        sections: [],
+        keywords: [],
+        questions: [],
+        warnings: [],
+      },
+    });
+
+    render(
+      <Review
+        api={api}
+        sessionId="sess-empty-summary"
+        filename="lecture.mp3"
+        initialResult={result}
+        onEndSession={vi.fn()}
+      />
+    );
+
+    await user.click(
+      screen.getByRole("tab", { name: /Tóm tắt & Mục lục/i })
+    );
+
+    expect(
+      screen.getByText("Chưa có tóm tắt tổng quan cho bài giảng này.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Chưa có mục lục chi tiết.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Không có từ khóa được trích xuất.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Chưa có câu hỏi ôn tập.")).toBeInTheDocument();
+  });
 });

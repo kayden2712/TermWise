@@ -12,6 +12,7 @@ import math
 import re
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 from dataclasses import dataclass
@@ -117,12 +118,14 @@ class _CostTrackingLLM(CachedLLM):
         self.call_count: int = 0
         self.prompt_chars: int = 0
         self.completion_chars: int = 0
+        self._lock = threading.Lock()
 
     def complete(self, system: str, prompt: str) -> str:
         response = super().complete(system, prompt)
-        self.call_count += 1
-        self.prompt_chars += len(system) + len(prompt)
-        self.completion_chars += len(response)
+        with self._lock:
+            self.call_count += 1
+            self.prompt_chars += len(system) + len(prompt)
+            self.completion_chars += len(response)
         return response
 
     @property

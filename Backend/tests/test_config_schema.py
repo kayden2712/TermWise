@@ -236,3 +236,28 @@ def test_llm_routing_config_yaml_and_override(tmp_path: Path) -> None:
     assert merged.llm.reasoning_effort is None
     assert merged.llm.max_concurrency == 4
     assert merged.llm.model_for("flow2") == "openai/gpt-oss-20b"
+
+
+def test_model_for_strips_and_falls_back_on_whitespace() -> None:
+    cfg = LLMConfig(model="m", flow1_model="   ", flow2_model="  f2  ", summary_model="\t\n")
+    assert cfg.model_for("flow1") == "m"
+    assert cfg.model_for("flow2") == "f2"
+    assert cfg.model_for("summary") == "m"
+
+
+@pytest.mark.parametrize(
+    "yaml_body",
+    [
+        "llm:\n  fallback_models: null\n",
+        "llm:\n  fallback_models: single-model\n",
+        'llm:\n  fallback_models: [""]\n',
+        'llm:\n  fallback_models: ["   "]\n',
+    ],
+)
+def test_llm_invalid_fallback_models_raises_user_error(tmp_path: Path, yaml_body: str) -> None:
+    bad = tmp_path / "bad_fallback.yaml"
+    bad.write_text(yaml_body, encoding="utf-8")
+    with pytest.raises(UserError) as exc_info:
+        load_config(bad)
+    assert exc_info.value.message_vi
+    assert exc_info.value.hint_vi
