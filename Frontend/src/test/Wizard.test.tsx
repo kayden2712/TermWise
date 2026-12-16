@@ -351,6 +351,7 @@ describe("Wizard E2E Integration (3-step flow)", () => {
         name: /Đánh giá & Đối chiếu chất lượng/i,
       })
     ).toBeInTheDocument();
+    expect(document.querySelectorAll("#main-content")).toHaveLength(1);
 
     // Click "Chuyển đổi" in header -> returns to Step 2 without losing topic state
     await user.click(screen.getByRole("button", { name: /^Chuyển đổi$/i }));

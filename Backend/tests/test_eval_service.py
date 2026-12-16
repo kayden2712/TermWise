@@ -269,7 +269,7 @@ def test_load_experiment_run_blocks_path_traversal(tmp_path: Path) -> None:
     loaded_root = load_experiment_run(results_dir, "root")
     assert loaded_root["metadata"]["split"] == "dev"
 
-    for bad_id in ("../secret", "a/b", "..", ".", "bad..id", "exp1/../secret"):
+    for bad_id in ("../secret", "a/b", "..", ".", "bad..id", "exp1/../secret", "exp1\n", "exp1\r\n"):
         with pytest.raises(UserError):
             load_experiment_run(results_dir, bad_id)
 
@@ -281,3 +281,16 @@ def test_load_experiment_run_blocks_path_traversal(tmp_path: Path) -> None:
     escape_link.symlink_to(outside_dir, target_is_directory=True)
     with pytest.raises(UserError):
         load_experiment_run(results_dir, "escape_run")
+
+
+@pytest.mark.parametrize(
+    "bad_start",
+    [True, False, "10.0", -0.5, float("nan"), float("inf"), float("-inf")],
+)
+def test_score_toc_rejects_invalid_start_values(bad_start: object) -> None:
+    valid = [{"start": 0.0, "title": "Mở đầu"}]
+    invalid = [{"start": bad_start, "title": "Mở đầu"}]
+    with pytest.raises(UserError):
+        score_toc(invalid, valid)
+    with pytest.raises(UserError):
+        score_toc(valid, invalid)

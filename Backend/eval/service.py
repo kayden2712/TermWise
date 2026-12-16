@@ -20,7 +20,7 @@ from schemas import Segment
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _TS_RE = re.compile(r"^(?:(\d+):)?([0-5]?\d):([0-5]?\d)(?:[.,](\d{1,3}))?$")
-_SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_RUN_ID_RE = re.compile(r"\A[A-Za-z0-9._-]+\Z")
 
 _TERM_HEADERS = frozenset({"term", "đúng", "thuật ngữ", "correct"})
 _VARIANT_HEADERS = frozenset({"variants", "biến thể sai", "biến thể", "wrong_variants"})
@@ -283,12 +283,44 @@ def parse_terms_csv(raw: str) -> list[dict[str, Any]]:
     return entries
 
 
+def _parse_toc_start(raw_start: Any) -> float:
+    if raw_start is None:
+        return 0.0
+    if isinstance(raw_start, bool) or not isinstance(raw_start, (int, float)):
+        raise UserError(
+            message_vi="Mốc thời gian mục lục L5 phải là số hợp lệ.",
+            hint_vi="Hãy kiểm tra trường 'start' (giây, >= 0) trong từng mục lục.",
+        )
+    start = float(raw_start)
+    if not math.isfinite(start) or start < 0.0:
+        raise UserError(
+            message_vi="Mốc thời gian mục lục L5 không hợp lệ.",
+            hint_vi="Trường 'start' phải là số hữu hạn >= 0.",
+        )
+    return start
+
+
 def score_toc(
     ref_toc: list[dict[str, Any]],
     hyp_toc: list[dict[str, Any]],
 ) -> dict[str, Any]:
     """Chấm điểm mục lục L5 bằng khớp tham lam theo (ROUGE-L - 0.002 * lệch thời gian)."""
-    if not ref_toc and not hyp_toc:
+    norm_ref = [
+        (
+            _parse_toc_start(item.get("start")),
+            _nfc(str(item.get("title") or "")).strip(),
+        )
+        for item in ref_toc
+    ]
+    norm_hyp = [
+        (
+            _parse_toc_start(item.get("start")),
+            _nfc(str(item.get("title") or "")).strip(),
+        )
+        for item in hyp_toc
+    ]
+
+    if not norm_ref and not norm_hyp:
         return {
             "ref_count": 0,
             "hyp_count": 0,
@@ -297,32 +329,22 @@ def score_toc(
             "title_rougeL": 1.0,
             "matches": [],
         }
-    if not ref_toc or not hyp_toc:
+    if not norm_ref or not norm_hyp:
         return {
-            "ref_count": len(ref_toc),
-            "hyp_count": len(hyp_toc),
+            "ref_count": len(norm_ref),
+            "hyp_count": len(norm_hyp),
             "avg_time_error_s": None,
             "title_rouge1": 0.0,
             "title_rougeL": 0.0,
             "matches": [],
         }
 
-    norm_hyp = [
-        (
-            float(item["start"]) if item.get("start") is not None else 0.0,
-            _nfc(str(item.get("title") or "")).strip(),
-        )
-        for item in hyp_toc
-    ]
-
     matches: list[dict[str, Any]] = []
     total_time_error = 0.0
     total_rouge1 = 0.0
     total_rougeL = 0.0
 
-    for ref_idx, ref_item in enumerate(ref_toc):
-        ref_start = float(ref_item["start"]) if ref_item.get("start") is not None else 0.0
-        ref_title = _nfc(str(ref_item.get("title") or "")).strip()
+    for ref_idx, (ref_start, ref_title) in enumerate(norm_ref):
 
         best_key: tuple[float, float, float] | None = None
         best_match: dict[str, Any] | None = None

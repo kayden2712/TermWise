@@ -174,6 +174,7 @@ export function App({ api = apiClient, pollIntervalMs }: AppProps = {}) {
             pollIntervalMs={pollIntervalMs}
             onComplete={handleOpenReview}
             headerNav={modeSwitcher}
+            mainId={activeView === "convert" ? "main-content" : undefined}
           />
         )}
       </div>

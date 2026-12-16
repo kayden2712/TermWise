@@ -740,4 +740,126 @@ describe("Evaluation Page (Task 5)", () => {
     });
     expect(screen.getByText("large-v3")).toBeInTheDocument();
   });
+
+  it("routes .srt/.vtt in refText cleanly and clears hypFilename on manual edit", async () => {
+    const user = userEvent.setup();
+    const scoreEvaluation = vi.fn().mockResolvedValue(
+      makePartialScoreResponse({
+        summary: null,
+        terms: null,
+        timing: null,
+      })
+    );
+    const api = makeMockApi({ scoreEvaluation });
+    render(<Evaluation api={api} />);
+
+    // 1) Upload hyp.srt then manually edit to plain prose -> must send hyp_text (not hyp_subtitle)
+    const hypFile = new File(
+      ["1\n00:00:00,000 --> 00:00:02,000\nBản nháp"],
+      "hyp.srt",
+      { type: "text/plain" }
+    );
+    fireEvent.change(screen.getByLabelText(/Tải tệp đầu ra/i), {
+      target: { files: [hypFile] },
+    });
+    const hypBox = screen.getByLabelText(/Văn bản hoặc phụ đề đầu ra/i, {
+      selector: "textarea",
+    });
+    await waitFor(() => {
+      expect((hypBox as HTMLTextAreaElement).value).toContain("Bản nháp");
+    });
+
+    fireEvent.change(hypBox, {
+      target: { value: "Văn bản đầu ra thuần túy đã chỉnh sửa" },
+    });
+
+    // 2) Upload ref.vtt into refText without refSubtitle -> sends ref_subtitle + ref_text: null
+    const vttContent =
+      "WEBVTT\n\n1\n00:00:01.000 --> 00:00:03.000\n<i>Xin chào</i> các bạn";
+    const refFile = new File([vttContent], "ref.vtt", { type: "text/vtt" });
+    fireEvent.change(screen.getByLabelText(/Tải tệp văn bản chuẩn/i), {
+      target: { files: [refFile] },
+    });
+    const refBox = screen.getByLabelText(/Văn bản chuẩn/i, {
+      selector: "textarea",
+    });
+    await waitFor(() => {
+      expect((refBox as HTMLTextAreaElement).value).toBe(vttContent);
+    });
+
+    await user.click(screen.getByRole("button", { name: /Chấm điểm/i }));
+    await waitFor(() => {
+      expect(scoreEvaluation).toHaveBeenCalledTimes(1);
+    });
+    expect(scoreEvaluation).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        hyp_text: "Văn bản đầu ra thuần túy đã chỉnh sửa",
+        ref_text: null,
+        ref_subtitle: vttContent,
+      })
+    );
+    expect(scoreEvaluation.mock.calls[0][0].hyp_subtitle).toBeUndefined();
+
+    // 3) When refSubtitle is ALSO provided separately, refText subtitle syntax is stripped to plain ref_text
+    const sepSub = "1\n00:00:00,000 --> 00:00:04,000\nMốc chuẩn riêng";
+    fireEvent.change(
+      screen.getByLabelText(/L3 — Mốc thời gian chuẩn/i, {
+        selector: "textarea",
+      }),
+      { target: { value: sepSub } }
+    );
+
+    await user.click(screen.getByRole("button", { name: /Chấm điểm/i }));
+    await waitFor(() => {
+      expect(scoreEvaluation).toHaveBeenCalledTimes(2);
+    });
+    expect(scoreEvaluation).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        ref_text: "Xin chào các bạn",
+        ref_subtitle: sepSub,
+      })
+    );
+  });
+
+  it("renders partial server results.json rows with missing columns without throwing", async () => {
+    const user = userEvent.setup();
+    const listExperiments = vi.fn().mockResolvedValue({
+      runs: [
+        {
+          run_id: "partial-run",
+          created_at: "2026-12-16T12:00:00Z",
+          split: "dev",
+          num_items: 1,
+          configs: ["C0"],
+        },
+      ],
+    } satisfies ExperimentsListResponse);
+
+    const partialPayload = {
+      metadata: {
+        split: "dev",
+        num_items: 1,
+        configs: ["C0"],
+      },
+      summary_rows: [{ config: "C0", wer: 0.24 }],
+      items: {
+        C0: [{ id: "lec-partial" }],
+      },
+    } as unknown as ExperimentResultsPayload;
+
+    const getExperimentRun = vi.fn().mockResolvedValue(partialPayload);
+    const api = makeMockApi({ listExperiments, getExperimentRun });
+    render(<Evaluation api={api} />);
+
+    await user.click(screen.getByRole("tab", { name: /So sánh C0–C5/i }));
+    const table = await screen.findByRole("table", {
+      name: /Bảng so sánh C0–C5/i,
+    });
+    const c0Row = within(table).getByText("C0").closest("tr")!;
+    expect(within(c0Row).getByText("24.00%")).toBeInTheDocument();
+    expect(within(c0Row).getAllByText("—").length).toBeGreaterThanOrEqual(10);
+
+    await user.click(within(c0Row).getByRole("button", { name: /Xem chi tiết C0/i }));
+    expect(await screen.findByText("lec-partial")).toBeInTheDocument();
+  });
 });

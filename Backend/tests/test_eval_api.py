@@ -299,3 +299,50 @@ def test_eval_experiments_list_detail_and_traversal_blocked(tmp_path: Path) -> N
 
         bad_resp = client.get("/api/eval/experiments/bad..id")
         assert bad_resp.status_code in (400, 404)
+
+
+def test_eval_score_rejects_non_finite_and_unbounded_toc_inputs(tmp_path: Path) -> None:
+    app = create_app(
+        sessions_dir=tmp_path / "sessions",
+        glossaries_dir=tmp_path / "glossaries",
+        results_dir=tmp_path / "results",
+    )
+    with TestClient(app) as client:
+        inf_resp = client.post(
+            "/api/eval/score",
+            content='{"hyp_text":"a","ref_text":"a","hyp_toc":[{"start":1e500,"title":"A"}],"ref_toc":[{"start":0,"title":"A"}]}',
+            headers={"Content-Type": "application/json"},
+        )
+        assert inf_resp.status_code in (400, 422)
+
+        neg_resp = client.post(
+            "/api/eval/score",
+            json={
+                "hyp_text": "a",
+                "ref_text": "a",
+                "hyp_toc": [{"start": -1.0, "title": "A"}],
+                "ref_toc": [{"start": 0.0, "title": "A"}],
+            },
+        )
+        assert neg_resp.status_code in (400, 422)
+
+        long_title_resp = client.post(
+            "/api/eval/score",
+            json={
+                "hyp_text": "a",
+                "ref_text": "a",
+                "ref_toc": [{"start": 0.0, "title": "A" * 501}],
+            },
+        )
+        assert long_title_resp.status_code in (400, 422)
+
+        oversized_toc = [{"start": float(i), "title": f"Mục {i}"} for i in range(201)]
+        too_many_resp = client.post(
+            "/api/eval/score",
+            json={
+                "hyp_text": "a",
+                "ref_text": "a",
+                "ref_toc": oversized_toc,
+            },
+        )
+        assert too_many_resp.status_code in (400, 422)

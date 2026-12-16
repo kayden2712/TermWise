@@ -40,66 +40,88 @@ export interface EvalExperimentsTabProps {
 
 type SummaryColumn = (typeof SUMMARY_CSV_COLUMNS)[number];
 
+function isFiniteNum(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
 const COLUMN_META: Record<
   SummaryColumn,
   { label: string; direction?: "min" | "max"; format: (row: ExperimentSummaryRow) => string }
 > = {
-  config: { label: "Cấu hình", format: (r) => r.config },
-  num_items: { label: "Số mẫu", format: (r) => String(r.num_items) },
+  config: {
+    label: "Cấu hình",
+    format: (r) => (typeof r.config === "string" && r.config ? r.config : "—"),
+  },
+  num_items: {
+    label: "Số mẫu",
+    format: (r) => (isFiniteNum(r.num_items) ? String(r.num_items) : "—"),
+  },
   wer: {
     label: "WER",
     direction: "min",
-    format: (r) => `${(r.wer * 100).toFixed(2)}%`,
+    format: (r) => (isFiniteNum(r.wer) ? `${(r.wer * 100).toFixed(2)}%` : "—"),
   },
   term_wrong: {
     label: "Thuật ngữ sai",
     direction: "min",
-    format: (r) => String(r.term_wrong),
+    format: (r) => (isFiniteNum(r.term_wrong) ? String(r.term_wrong) : "—"),
   },
   term_precision: {
     label: "Precision",
     direction: "max",
-    format: (r) => `${(r.term_precision * 100).toFixed(1)}%`,
+    format: (r) =>
+      isFiniteNum(r.term_precision)
+        ? `${(r.term_precision * 100).toFixed(1)}%`
+        : "—",
   },
   term_recall: {
     label: "Recall",
     direction: "max",
-    format: (r) => `${(r.term_recall * 100).toFixed(1)}%`,
+    format: (r) =>
+      isFiniteNum(r.term_recall) ? `${(r.term_recall * 100).toFixed(1)}%` : "—",
   },
   term_f1: {
     label: "F1",
     direction: "max",
-    format: (r) => `${(r.term_f1 * 100).toFixed(1)}%`,
+    format: (r) =>
+      isFiniteNum(r.term_f1) ? `${(r.term_f1 * 100).toFixed(1)}%` : "—",
   },
   timing_error_s: {
     label: "Độ lệch L3",
     direction: "min",
-    format: (r) => `${r.timing_error_s.toFixed(2)}s`,
+    format: (r) =>
+      isFiniteNum(r.timing_error_s) ? `${r.timing_error_s.toFixed(2)}s` : "—",
   },
   rouge1: {
     label: "ROUGE-1",
     direction: "max",
-    format: (r) => `${(r.rouge1 * 100).toFixed(1)}%`,
+    format: (r) =>
+      isFiniteNum(r.rouge1) ? `${(r.rouge1 * 100).toFixed(1)}%` : "—",
   },
   rougeL: {
     label: "ROUGE-L",
     direction: "max",
-    format: (r) => `${(r.rougeL * 100).toFixed(1)}%`,
+    format: (r) =>
+      isFiniteNum(r.rougeL) ? `${(r.rougeL * 100).toFixed(1)}%` : "—",
   },
   rtf_total: {
     label: "RTF tổng",
     direction: "min",
-    format: (r) => r.rtf_total.toFixed(3),
+    format: (r) => (isFiniteNum(r.rtf_total) ? r.rtf_total.toFixed(3) : "—"),
   },
   rtf_asr_raw: {
     label: "RTF ASR",
     direction: "min",
-    format: (r) => r.rtf_asr_raw.toFixed(3),
+    format: (r) =>
+      isFiniteNum(r.rtf_asr_raw) ? r.rtf_asr_raw.toFixed(3) : "—",
   },
   estimated_cost_usd: {
     label: "Chi phí (USD)",
     direction: "min",
-    format: (r) => `$${r.estimated_cost_usd.toFixed(4)}`,
+    format: (r) =>
+      isFiniteNum(r.estimated_cost_usd)
+        ? `$${r.estimated_cost_usd.toFixed(4)}`
+        : "—",
   },
 };
 
@@ -111,7 +133,8 @@ function computeBestValues(
   for (const col of SUMMARY_CSV_COLUMNS) {
     const dir = COLUMN_META[col].direction;
     if (!dir) continue;
-    const values = rows.map((r) => r[col] as number);
+    const values = rows.map((r) => r[col]).filter(isFiniteNum);
+    if (values.length === 0) continue;
     best[col] = dir === "min" ? Math.min(...values) : Math.max(...values);
   }
   return best;
@@ -239,9 +262,14 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
     setExpandedConfigs((prev) => ({ ...prev, [config]: !prev[config] }));
   };
 
-  const bestValues = useMemo(
-    () => computeBestValues(payload?.summary_rows ?? []),
+  const summaryRows = useMemo(
+    () => (Array.isArray(payload?.summary_rows) ? payload.summary_rows : []),
     [payload]
+  );
+
+  const bestValues = useMemo(
+    () => computeBestValues(summaryRows),
+    [summaryRows]
   );
 
   const handleExportJson = () => {
@@ -412,7 +440,7 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
             <div>
               <p className="text-xs text-on-surface-variant">Tổng chi phí (USD)</p>
               <p className="font-mono text-sm font-semibold text-primary tabular-nums">
-                {typeof meta?.total_estimated_cost_usd === "number"
+                {isFiniteNum(meta?.total_estimated_cost_usd)
                   ? `$${meta.total_estimated_cost_usd.toFixed(4)}`
                   : "—"}
               </p>
@@ -449,9 +477,11 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-card-border tabular-nums">
-                  {payload.summary_rows.map((row) => {
+                  {summaryRows.map((row) => {
                     const isExpanded = Boolean(expandedConfigs[row.config]);
-                    const itemRows = payload.items?.[row.config] ?? [];
+                    const itemRows = Array.isArray(payload?.items?.[row.config])
+                      ? payload.items[row.config]
+                      : [];
 
                     return (
                       <Fragment key={row.config}>
@@ -492,13 +522,14 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
                               >
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <span>{formatted}</span>
-                                  {col === "timing_error_s" && (
-                                    <TimingStatusBadge
-                                      status={timingStatusFromError(
-                                        row.timing_error_s
-                                      )}
-                                    />
-                                  )}
+                                  {col === "timing_error_s" &&
+                                    isFiniteNum(row.timing_error_s) && (
+                                      <TimingStatusBadge
+                                        status={timingStatusFromError(
+                                          row.timing_error_s
+                                        )}
+                                      />
+                                    )}
                                 </div>
                               </td>
                             );
@@ -534,40 +565,56 @@ export function EvalExperimentsTab({ api }: EvalExperimentsTabProps) {
                                       </tr>
                                     </thead>
                                     <tbody className="divide-y divide-card-border tabular-nums">
-                                      {itemRows.map((item) => (
-                                        <tr key={item.id}>
+                                      {itemRows.map((item, idx) => (
+                                        <tr key={item.id ?? idx}>
                                           <td className="px-3 py-2 font-mono font-medium text-on-surface">
-                                            {item.id}
+                                            {item.id ?? "—"}
                                           </td>
                                           <td className="px-3 py-2 text-on-surface-variant">
-                                            {item.domain}
+                                            {item.domain ?? "—"}
                                           </td>
                                           <td className="px-3 py-2 text-on-surface">
                                             {item.topic ?? "—"}
                                           </td>
                                           <td className="px-3 py-2 font-mono">
-                                            {item.duration_s.toFixed(1)}s
+                                            {isFiniteNum(item.duration_s)
+                                              ? `${item.duration_s.toFixed(1)}s`
+                                              : "—"}
                                           </td>
                                           <td className="px-3 py-2 font-mono">
-                                            {(item.wer * 100).toFixed(2)}%
+                                            {isFiniteNum(item.wer)
+                                              ? `${(item.wer * 100).toFixed(2)}%`
+                                              : "—"}
                                           </td>
                                           <td className="px-3 py-2 font-mono">
-                                            {item.term_wrong}
+                                            {isFiniteNum(item.term_wrong)
+                                              ? item.term_wrong
+                                              : "—"}
                                           </td>
                                           <td className="px-3 py-2 font-mono text-primary">
-                                            {(item.term_f1 * 100).toFixed(1)}%
+                                            {isFiniteNum(item.term_f1)
+                                              ? `${(item.term_f1 * 100).toFixed(1)}%`
+                                              : "—"}
                                           </td>
                                           <td className="px-3 py-2 font-mono">
-                                            {item.timing_error_s.toFixed(2)}s
+                                            {isFiniteNum(item.timing_error_s)
+                                              ? `${item.timing_error_s.toFixed(2)}s`
+                                              : "—"}
                                           </td>
                                           <td className="px-3 py-2 font-mono">
-                                            {(item.rougeL * 100).toFixed(1)}%
+                                            {isFiniteNum(item.rougeL)
+                                              ? `${(item.rougeL * 100).toFixed(1)}%`
+                                              : "—"}
                                           </td>
                                           <td className="px-3 py-2 font-mono">
-                                            {item.rtf_total.toFixed(3)}
+                                            {isFiniteNum(item.rtf_total)
+                                              ? item.rtf_total.toFixed(3)
+                                              : "—"}
                                           </td>
                                           <td className="px-3 py-2 font-mono">
-                                            ${item.estimated_cost_usd.toFixed(4)}
+                                            {isFiniteNum(item.estimated_cost_usd)
+                                              ? `$${item.estimated_cost_usd.toFixed(4)}`
+                                              : "—"}
                                           </td>
                                         </tr>
                                       ))}

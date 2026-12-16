@@ -19,15 +19,18 @@ export interface WizardProps {
   onComplete?: (payload: WizardCompletePayload) => void;
   headerNav?: ReactNode;
   onOpenEvaluation?: () => void;
+  mainId?: string;
 }
 
-export function Wizard({
-  api = apiClient,
-  pollIntervalMs = 1000,
-  onComplete,
-  headerNav,
-  onOpenEvaluation,
-}: WizardProps = {}) {
+export function Wizard(props: WizardProps = {}) {
+  const {
+    api = apiClient,
+    pollIntervalMs = 1000,
+    onComplete,
+    headerNav,
+    onOpenEvaluation,
+  } = props;
+  const mainId = "mainId" in props ? props.mainId : "main-content";
   const { state, dispatch } = useWizardState();
 
   const [isSubmittingTopic, setIsSubmittingTopic] = useState(false);
@@ -283,7 +286,7 @@ export function Wizard({
 
       {/* Main Content */}
       <main
-        id="main-content"
+        id={mainId}
         className={`mx-auto flex w-full flex-1 flex-col px-4 py-6 pb-12 sm:px-6 sm:py-8 ${mainContainerClass}`}
       >
         {state.step === 1 && (

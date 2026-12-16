@@ -217,8 +217,8 @@ class DeleteSessionResponse(BaseModel):
 
 
 class EvalTocItemDTO(BaseModel):
-    start: float
-    title: str
+    start: float = Field(allow_inf_nan=False, ge=0.0)
+    title: str = Field(max_length=500)
 
 
 class EvalScoreRequest(BaseModel):
@@ -226,12 +226,12 @@ class EvalScoreRequest(BaseModel):
     hyp_text: str | None = Field(default=None, max_length=2_000_000)
     hyp_subtitle: str | None = Field(default=None, max_length=2_000_000)
     hyp_summary: str | None = Field(default=None, max_length=2_000_000)
-    hyp_toc: list[EvalTocItemDTO] | None = None
+    hyp_toc: list[EvalTocItemDTO] | None = Field(default=None, max_length=200)
     ref_text: str | None = Field(default=None, max_length=2_000_000)
     ref_subtitle: str | None = Field(default=None, max_length=2_000_000)
     ref_terms_csv: str | None = Field(default=None, max_length=2_000_000)
     ref_summary: str | None = Field(default=None, max_length=2_000_000)
-    ref_toc: list[EvalTocItemDTO] | None = None
+    ref_toc: list[EvalTocItemDTO] | None = Field(default=None, max_length=200)
 
 
 class EvalScoreResponse(BaseModel):

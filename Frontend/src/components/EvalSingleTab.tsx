@@ -223,6 +223,50 @@ function looksLikeSubtitle(text: string, filename: string | null): boolean {
   return /-->/.test(text) || /^\s*WEBVTT\b/i.test(text);
 }
 
+function extractTextFromSubtitle(raw: string): string {
+  const normalized = raw.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n").trim();
+  if (!normalized) return "";
+  const blocks = normalized.split(/\n\s*\n/);
+  const parts: string[] = [];
+  for (const block of blocks) {
+    const lines = block
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    if (lines.length === 0) continue;
+
+    const firstUpper = lines[0].toUpperCase();
+    if (
+      firstUpper === "WEBVTT" ||
+      firstUpper.startsWith("WEBVTT ") ||
+      firstUpper.startsWith("WEBVTT\t") ||
+      firstUpper === "NOTE" ||
+      firstUpper.startsWith("NOTE ") ||
+      firstUpper.startsWith("STYLE") ||
+      firstUpper.startsWith("REGION")
+    ) {
+      continue;
+    }
+
+    const cueLines: string[] = [];
+    for (let i = 0; i < lines.length; i += 1) {
+      if (lines[i].includes("-->")) continue;
+      if (i + 1 < lines.length && lines[i + 1].includes("-->")) continue;
+      cueLines.push(lines[i]);
+    }
+
+    const cleaned = cueLines
+      .join(" ")
+      .replace(/<[^>]+>/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (cleaned) {
+      parts.push(cleaned);
+    }
+  }
+  return parts.join(" ");
+}
+
 function formatPct(value: number, digits = 1): string {
   return `${(value * 100).toFixed(digits)}%`;
 }
@@ -246,6 +290,7 @@ export function EvalSingleTab({
   const [hypTocJson, setHypTocJson] = useState("");
 
   const [refText, setRefText] = useState("");
+  const [refTextFilename, setRefTextFilename] = useState<string | null>(null);
   const [refSubtitle, setRefSubtitle] = useState("");
   const [refTermsCsv, setRefTermsCsv] = useState("");
   const [refSummary, setRefSummary] = useState("");
@@ -277,9 +322,24 @@ export function EvalSingleTab({
           ? parseTocJsonField(hypTocJson, "Mục lục đầu ra (hyp_toc)")
           : null;
 
+      let resolvedRefText: string | null = refText.trim() ? refText : null;
+      let resolvedRefSubtitle: string | null = refSubtitle.trim()
+        ? refSubtitle
+        : null;
+
+      if (refText.trim() && looksLikeSubtitle(refText, refTextFilename)) {
+        if (!resolvedRefSubtitle) {
+          resolvedRefSubtitle = refText;
+          resolvedRefText = null;
+        } else {
+          const stripped = extractTextFromSubtitle(refText);
+          resolvedRefText = stripped || null;
+        }
+      }
+
       payload = {
-        ref_text: refText.trim() ? refText : null,
-        ref_subtitle: refSubtitle.trim() ? refSubtitle : null,
+        ref_text: resolvedRefText,
+        ref_subtitle: resolvedRefSubtitle,
         ref_terms_csv: refTermsCsv.trim() ? refTermsCsv : null,
         ref_summary: refSummary.trim() ? refSummary : null,
         ref_toc: parsedRefToc,
@@ -443,7 +503,7 @@ export function EvalSingleTab({
                 value={hypText}
                 onChange={(val) => {
                   setHypText(val);
-                  if (!val) setHypFilename(null);
+                  setHypFilename(null);
                 }}
                 onFileLoaded={(name) => setHypFilename(name)}
                 onFileError={setError}
@@ -504,7 +564,11 @@ export function EvalSingleTab({
             uploadLabel="Tải tệp văn bản chuẩn"
             accept=".txt,.srt,.vtt"
             value={refText}
-            onChange={setRefText}
+            onChange={(val) => {
+              setRefText(val);
+              setRefTextFilename(null);
+            }}
+            onFileLoaded={(name) => setRefTextFilename(name)}
             onFileError={setError}
             placeholder="Dán transcript chuẩn để chấm WER và tần suất thuật ngữ L4..."
             rows={3}
