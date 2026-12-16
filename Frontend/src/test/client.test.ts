@@ -870,36 +870,37 @@ describe("evalExport utilities", () => {
   });
 
   it("parseUploadedExperimentJson validates {metadata, summary_rows} and throws Vietnamese errors", () => {
+    const validRow = {
+      config: "C5",
+      num_items: 2,
+      wer: 0.1,
+      term_wrong: 1,
+      term_precision: 0.95,
+      term_recall: 0.9,
+      term_f1: 0.924,
+      timing_error_s: 0.15,
+      rouge1: 0.7,
+      rougeL: 0.65,
+      rtf_total: 0.5,
+      rtf_asr_raw: 0.2,
+      estimated_cost_usd: 0.02,
+    };
     const valid = JSON.stringify({
       metadata: { split: "dev", num_items: 2 },
-      summary_rows: [
-        {
-          config: "C5",
-          num_items: 2,
-          wer: 0.1,
-          term_wrong: 1,
-          term_precision: 0.95,
-          term_recall: 0.9,
-          term_f1: 0.924,
-          timing_error_s: 0.15,
-          rouge1: 0.7,
-          rougeL: 0.65,
-          rtf_total: 0.5,
-          rtf_asr_raw: 0.2,
-          estimated_cost_usd: 0.02,
-        },
-      ],
+      summary_rows: [validRow],
+      items: { C5: [] },
     });
     const parsed = parseUploadedExperimentJson(valid);
     expect(parsed.metadata.split).toBe("dev");
     expect(parsed.summary_rows[0].config).toBe("C5");
+    expect(parsed.items?.C5).toEqual([]);
 
     expect(() => parseUploadedExperimentJson("{bad json")).toThrow(
       /không hợp lệ/i
     );
     expect(() => parseUploadedExperimentJson("[]")).toThrow(/đối tượng/i);
     expect(() =>
-      parseUploadedExperimentJson(JSON.stringify({ summary_rows: [{ config: "C0" }] }))
+      parseUploadedExperimentJson(JSON.stringify({ summary_rows: [validRow] }))
     ).toThrow(/metadata/i);
     expect(() =>
       parseUploadedExperimentJson(JSON.stringify({ metadata: {}, summary_rows: [] }))
@@ -909,6 +910,37 @@ describe("evalExport utilities", () => {
         JSON.stringify({ metadata: {}, summary_rows: [{ wer: 0.1 }] })
       )
     ).toThrow(/config/i);
+    expect(() =>
+      parseUploadedExperimentJson(
+        JSON.stringify({ metadata: {}, summary_rows: [{ config: "C0" }] })
+      )
+    ).toThrow(/num_items/i);
+    expect(() =>
+      parseUploadedExperimentJson(
+        JSON.stringify({
+          metadata: {},
+          summary_rows: [{ ...validRow, wer: "0.1" }],
+        })
+      )
+    ).toThrow(/wer/i);
+    expect(() =>
+      parseUploadedExperimentJson(
+        JSON.stringify({
+          metadata: {},
+          summary_rows: [validRow],
+          items: "bad",
+        })
+      )
+    ).toThrow(/items/i);
+    expect(() =>
+      parseUploadedExperimentJson(
+        JSON.stringify({
+          metadata: {},
+          summary_rows: [validRow],
+          items: { C5: { id: "item1" } },
+        })
+      )
+    ).toThrow(/items\.C5/i);
   });
 
   it("triggerTextDownload creates a Blob URL, clicks anchor, and revokes object URL", () => {

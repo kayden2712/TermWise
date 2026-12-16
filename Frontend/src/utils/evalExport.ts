@@ -134,6 +134,14 @@ export function buildExperimentsCsv(payload: ExperimentResultsPayload): string {
   return UTF8_BOM + [header, ...body].join("\n");
 }
 
+const REQUIRED_SUMMARY_NUMERIC_FIELDS = SUMMARY_CSV_COLUMNS.slice(1) as ReadonlyArray<
+  Exclude<keyof ExperimentSummaryRow, "config">
+>;
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
 /** Phân tích và kiểm tra tính hợp lệ của tệp results.json do người dùng tải lên. */
 export function parseUploadedExperimentJson(
   raw: string
@@ -171,10 +179,34 @@ export function parseUploadedExperimentJson(
         "Mỗi dòng trong 'summary_rows' phải là đối tượng có trường 'config'."
       );
     }
+
+    for (const field of REQUIRED_SUMMARY_NUMERIC_FIELDS) {
+      if (!isFiniteNumber(row[field])) {
+        throw new Error(
+          `Dòng '${row.config}' trong 'summary_rows' thiếu hoặc sai giá trị số hợp lệ ở trường '${field}'.`
+        );
+      }
+    }
   }
 
-  if (parsed.items !== undefined && !isPlainObject(parsed.items)) {
-    throw new Error("Trường 'items' phải là đối tượng ánh xạ theo cấu hình.");
+  if (parsed.items !== undefined) {
+    if (!isPlainObject(parsed.items)) {
+      throw new Error("Trường 'items' phải là đối tượng ánh xạ theo cấu hình.");
+    }
+    for (const [configKey, itemList] of Object.entries(parsed.items)) {
+      if (!Array.isArray(itemList)) {
+        throw new Error(
+          `Trường 'items.${configKey}' phải là mảng kết quả theo từng mẫu.`
+        );
+      }
+      for (const item of itemList) {
+        if (!isPlainObject(item)) {
+          throw new Error(
+            `Mỗi phần tử trong 'items.${configKey}' phải là đối tượng JSON.`
+          );
+        }
+      }
+    }
   }
 
   return parsed as unknown as ExperimentResultsPayload;
