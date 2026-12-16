@@ -6,6 +6,8 @@ import hashlib
 import json
 import logging
 import os
+import threading
+import time
 import unicodedata
 from pathlib import Path
 from typing import Any, Protocol
@@ -18,6 +20,53 @@ DEFAULT_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_LLM_CACHE_DIR = Path(__file__).resolve().parent / "cache" / "llm"
 
 _LOGGER = logging.getLogger(__name__)
+
+# Thử lại khi lỗi tạm thời (mạng, timeout, 429 giới hạn tần suất, 5xx).
+_MAX_ATTEMPTS = 4
+_BACKOFF_BASE_S = 2.0
+_BACKOFF_MAX_S = 30.0
+_sleep = time.sleep
+
+
+def _retry_delay(resp: requests.Response | None, attempt: int) -> float:
+    """Độ trễ trước lần thử tiếp theo; ưu tiên header Retry-After nếu có."""
+    if resp is not None:
+        raw = resp.headers.get("retry-after") if getattr(resp, "headers", None) else None
+        try:
+            if raw is not None:
+                return min(_BACKOFF_MAX_S, max(0.0, float(raw)))
+        except (TypeError, ValueError):
+            pass
+    return min(_BACKOFF_MAX_S, _BACKOFF_BASE_S * (2**attempt))
+
+
+def _is_permanent_quota(resp: requests.Response) -> bool:
+    code, err_type = _extract_error_code_and_type(resp)
+    return "insufficient_quota" in code or "insufficient_quota" in err_type or "billing" in code
+
+
+_REASONING_MODEL_TOKENS = ("gpt-oss", "o1", "o3", "o4", "qwq", "r1", "qwen3")
+
+
+def _supports_reasoning(model: str) -> bool:
+    """Kiểm tra tên mô hình có thuộc nhóm hỗ trợ reasoning_effort hay không."""
+    lowered = model.lower()
+    return any(token in lowered for token in _REASONING_MODEL_TOKENS)
+
+
+def _mentions_reasoning_effort(resp: requests.Response) -> bool:
+    """Kiểm tra phản hồi lỗi 400 có nhắc tới tham số reasoning_effort hay không."""
+    text = getattr(resp, "text", None)
+    if isinstance(text, str) and "reasoning_effort" in text.lower():
+        return True
+    try:
+        data = resp.json()
+    except (ValueError, TypeError):
+        return False
+    try:
+        return "reasoning_effort" in json.dumps(data, ensure_ascii=False).lower()
+    except TypeError:
+        return False
 
 
 class LLMClient(Protocol):
@@ -50,10 +99,64 @@ class OpenAICompatibleLLM:
         model: str = "gpt-4o-mini",
         timeout_s: float = 60.0,
         temperature: float = 0.0,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.model = model
         self.timeout_s = timeout_s
         self.temperature = temperature
+        self.reasoning_effort = reasoning_effort
+        self._local = threading.local()
+
+    def _get_session(self) -> requests.Session:
+        session = getattr(self._local, "session", None)
+        if session is None:
+            session = requests.Session()
+            self._local.session = session
+        return session
+
+    def _post_with_retries(
+        self,
+        endpoint: str,
+        headers: dict[str, str],
+        payload: dict[str, Any],
+    ) -> requests.Response:
+        session = self._get_session()
+        resp: requests.Response | None = None
+        for attempt in range(_MAX_ATTEMPTS):
+            last = attempt == _MAX_ATTEMPTS - 1
+            try:
+                resp = session.post(
+                    endpoint,
+                    headers=headers,
+                    json=payload,
+                    timeout=self.timeout_s,
+                )
+            except requests.Timeout:
+                _LOGGER.warning("LLM request timed out (model=%s, timeout_s=%s)", self.model, self.timeout_s)
+                if not last:
+                    _sleep(_retry_delay(None, attempt))
+                    continue
+                raise UserError(
+                    message_vi="Dịch vụ LLM phản hồi quá thời gian cho phép.",
+                    hint_vi="Kiểm tra kết nối mạng hoặc thử lại sau ít phút.",
+                ) from None
+            except requests.RequestException:
+                _LOGGER.warning("LLM request connection failure (model=%s)", self.model)
+                if not last:
+                    _sleep(_retry_delay(None, attempt))
+                    continue
+                raise UserError(
+                    message_vi="Không thể kết nối tới dịch vụ LLM.",
+                    hint_vi="Kiểm tra kết nối mạng và biến môi trường LLM_BASE_URL.",
+                ) from None
+
+            transient = (resp.status_code == 429 and not _is_permanent_quota(resp)) or resp.status_code >= 500
+            if transient and not last:
+                _sleep(_retry_delay(resp, attempt))
+                continue
+            break
+        assert resp is not None
+        return resp
 
     def complete(self, system: str, prompt: str) -> str:
         api_key = os.environ.get("LLM_API_KEY", "").strip()
@@ -74,30 +177,21 @@ class OpenAICompatibleLLM:
             ],
             "temperature": self.temperature,
         }
+        if self.reasoning_effort is not None and _supports_reasoning(self.model):
+            payload["reasoning_effort"] = self.reasoning_effort
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
 
-        try:
-            resp = requests.post(
-                endpoint,
-                headers=headers,
-                json=payload,
-                timeout=self.timeout_s,
-            )
-        except requests.Timeout:
-            _LOGGER.warning("LLM request timed out (model=%s, timeout_s=%s)", self.model, self.timeout_s)
-            raise UserError(
-                message_vi="Dịch vụ LLM phản hồi quá thời gian cho phép.",
-                hint_vi="Kiểm tra kết nối mạng hoặc thử lại sau ít phút.",
-            ) from None
-        except requests.RequestException:
-            _LOGGER.warning("LLM request connection failure (model=%s)", self.model)
-            raise UserError(
-                message_vi="Không thể kết nối tới dịch vụ LLM.",
-                hint_vi="Kiểm tra kết nối mạng và biến môi trường LLM_BASE_URL.",
-            ) from None
+        resp = self._post_with_retries(endpoint, headers, payload)
+        if (
+            resp.status_code == 400
+            and "reasoning_effort" in payload
+            and _mentions_reasoning_effort(resp)
+        ):
+            payload.pop("reasoning_effort", None)
+            resp = self._post_with_retries(endpoint, headers, payload)
 
         if resp.status_code == 429:
             _LOGGER.warning("LLM rate limit or quota exceeded (status=429, model=%s)", self.model)
