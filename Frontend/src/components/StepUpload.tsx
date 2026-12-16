@@ -292,7 +292,7 @@ export function StepUpload({
                 <span className="font-mono text-on-surface/90">
                   .mp3, .wav, .m4a, .mp4
                 </span>{" "}
-                · Tối đa 500 MB / 120 phút
+                · Tối đa 500 MB · Không giới hạn thời lượng
               </span>
             </div>
           </div>

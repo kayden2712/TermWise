@@ -27,7 +27,7 @@ export interface StepConvertProps {
   api: Pick<ApiClient, "getStatus" | "getResult" | "getDownloadUrl">;
   sessionId: string;
   result: ResultResponse | null;
-  usedPrepare: boolean;
+  hasTopic?: boolean;
   filename?: string;
   duration?: number;
   pollIntervalMs?: number;
@@ -39,8 +39,19 @@ export interface StepConvertProps {
   headingRef?: React.RefObject<HTMLHeadingElement | null>;
 }
 
-const CONVERT_MILESTONES: string[] = [
+const CONVERT_MILESTONES_BASE: string[] = [
   "đang chờ",
+  "tiền xử lý",
+  "ASR",
+  "khớp luật",
+  "LLM",
+  "xuất tệp",
+  "hoàn tất",
+];
+
+const CONVERT_MILESTONES_WITH_TOPIC: string[] = [
+  "đang chờ",
+  "tra cứu thuật ngữ",
   "tiền xử lý",
   "ASR",
   "khớp luật",
@@ -106,7 +117,7 @@ export function StepConvert({
   api,
   sessionId,
   result,
-  usedPrepare,
+  hasTopic = false,
   filename,
   duration,
   pollIntervalMs = 1000,
@@ -258,9 +269,10 @@ export function StepConvert({
   if (result === null) {
     const activeError = fetchError ?? pollError;
     const percent = toPercent(status?.progress);
-    const backLabel = usedPrepare
-      ? "Quay lại duyệt thuật ngữ"
-      : "Quay lại chọn chủ đề";
+    const backLabel = "Quay lại chọn chủ đề";
+    const milestones = hasTopic
+      ? CONVERT_MILESTONES_WITH_TOPIC
+      : CONVERT_MILESTONES_BASE;
 
     return (
       <div className="mx-auto w-full max-w-[680px] space-y-6 font-sans text-on-surface">
@@ -332,7 +344,7 @@ export function StepConvert({
               title="Tiến độ chuyển đổi"
               stage={status?.stage ?? "đang chờ"}
               progress={percent}
-              milestones={CONVERT_MILESTONES}
+              milestones={milestones}
               subtitle={
                 isFetchingResult
                   ? "Đang tải kết quả chuyển đổi..."

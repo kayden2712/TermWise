@@ -229,7 +229,8 @@ def test_validate_input_distinct_user_errors(tmp_path: Path) -> None:
     assert "0.01" in exc_size.value.message_vi
     messages["size"] = exc_size.value.message_vi
 
-    # 5. Tệp vượt độ dài (nêu rõ giới hạn phút)
+    # 5. Tệp vượt độ dài khi đặt giới hạn, và hợp lệ khi max_duration_min=None
+    assert validate_input(sample_wav, cfg) >= 2.5
     short_dur_cfg = load_config()
     short_dur_cfg.max_duration_min = 0.02  # 1.2 giây
     with pytest.raises(UserError) as exc_dur:

@@ -24,6 +24,7 @@ temp/
 Backend/temp/
 *.tmp
 *.log
+Backend/plan/
 
 # Frontend build & dependencies
 node_modules/
@@ -33,3 +34,14 @@ Frontend/dist/
 # OS files
 .DS_Store
 Thumbs.db
+
+#Graphify
+graphify-out/
+
+#docs
+docs/
+.agent/
+.worktrees/
+.roo/
+.agents/
+data/

@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChangeEvent, Dispatch, MouseEvent, RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, Dispatch, RefObject } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  BookOpen,
   ChevronDown,
   FileAudio,
   FileText,
   Loader2,
-  Paperclip,
   RefreshCw,
   SlidersHorizontal,
-  Zap,
+  X,
 } from "lucide-react";
 import { toApiClientError } from "../api/client";
 import type { ApiClientError } from "../api/client";
@@ -20,18 +20,13 @@ import type {
   ApiClient,
   DomainItem,
   ReadMode,
-  TopicMode,
   WizardState,
 } from "../api/types";
-import {
-  canProceedFromTopic,
-  computeNeedsPrepare,
-} from "../hooks/useWizardState";
 import type { WizardAction } from "../hooks/useWizardState";
 import { ErrorAlert } from "./ErrorAlert";
 
 export interface StepTopicProps {
-  api: Pick<ApiClient, "getDomains" | "uploadUserTerms" | "uploadReferenceDoc">;
+  api: Pick<ApiClient, "getDomains" | "uploadUserTerms">;
   sessionId: string;
   state: WizardState;
   dispatch: Dispatch<WizardAction>;
@@ -98,11 +93,6 @@ export function StepTopic({
   const lastTermsFileRef = useRef<File | null>(null);
   const termsInputRef = useRef<HTMLInputElement>(null);
 
-  const [uploadingDoc, setUploadingDoc] = useState(false);
-  const [docError, setDocError] = useState<ApiClientError | null>(null);
-  const lastDocFileRef = useRef<File | null>(null);
-  const docInputRef = useRef<HTMLInputElement>(null);
-
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -142,30 +132,13 @@ export function StepTopic({
     };
   }, [api, domainsReloadKey]);
 
-  const selectTopicMode = useCallback(
-    (mode: Exclude<TopicMode, null>) => {
-      if (state.topicMode !== mode) {
-        dispatch({ type: "SET_TOPIC_MODE", mode });
-      }
-    },
-    [dispatch, state.topicMode]
-  );
-
-  const handleCardSurfaceClick = (
-    event: MouseEvent<HTMLDivElement>,
-    mode: Exclude<TopicMode, null>
-  ) => {
-    if ((event.target as HTMLElement).closest("button, input, label, select")) {
-      return;
+  const handleSelectSavedDomain = (domainName: string) => {
+    const current = state.topic.trim().toLowerCase();
+    if (current === domainName.trim().toLowerCase()) {
+      dispatch({ type: "SET_TOPIC", value: "" });
+    } else {
+      dispatch({ type: "SET_TOPIC", value: domainName });
     }
-    selectTopicMode(mode);
-  };
-
-  const handleSelectDomain = (domainId: string) => {
-    if (state.topicMode !== "existing") {
-      dispatch({ type: "SET_TOPIC_MODE", mode: "existing" });
-    }
-    dispatch({ type: "SET_SELECTED_DOMAIN", domain: domainId });
   };
 
   const uploadTermsFile = async (file: File) => {
@@ -201,61 +174,18 @@ export function StepTopic({
     }
   };
 
-  const uploadRefDocFile = async (file: File) => {
-    lastDocFileRef.current = file;
-    setDocError(null);
-    setUploadingDoc(true);
-    try {
-      const res = await api.uploadReferenceDoc(sessionId, file);
-      if (!mountedRef.current) {
-        return;
-      }
-      dispatch({
-        type: "SET_REFERENCE_DOC_INFO",
-        info: { filename: file.name, chars: res.chars },
-      });
-    } catch (err) {
-      if (!mountedRef.current) {
-        return;
-      }
-      setDocError(toApiClientError(err));
-    } finally {
-      if (mountedRef.current) {
-        setUploadingDoc(false);
-      }
-    }
-  };
-
-  const handleDocInputChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (file) {
-      void uploadRefDocFile(file);
-    }
-  };
-
   const activeUploadedFile = uploadedFile ?? state.uploadedFile;
-  const trimmedNewTopic = state.newTopic.trim();
-  const hasNewTopic = trimmedNewTopic.length > 0;
-  const needsPrepare = computeNeedsPrepare(state);
-  const canProceed = canProceedFromTopic(state);
-  const primaryCtaLabel = needsPrepare
-    ? "Chuẩn bị thuật ngữ"
-    : "Bắt đầu chuyển đổi";
+  const trimmedTopic = state.topic.trim();
 
   const configuredOptionalCount =
-    (state.readMode !== "smooth" ? 1 : 0) +
-    (state.userTermsInfo ? 1 : 0) +
-    (state.referenceDocInfo ? 1 : 0);
-
-  const refDocDisabled = !state.useTranscript || uploadingDoc;
+    (state.readMode !== "smooth" ? 1 : 0) + (state.userTermsInfo ? 1 : 0);
 
   return (
     <section
       className="flex flex-col gap-6 font-sans"
       aria-labelledby="step-topic-title"
     >
-      {/* Compact Uploaded File Confirmation Card (Stitch Screen 2) */}
+      {/* Compact Uploaded File Confirmation Card */}
       {activeUploadedFile && (
         <div
           aria-label="Tệp bài giảng đã tải lên"
@@ -302,7 +232,7 @@ export function StepTopic({
         </div>
       )}
 
-      {/* Topic Selection Header */}
+      {/* Single Optional Topic Input Card */}
       <div className="flex flex-col gap-4">
         <header className="flex flex-wrap items-baseline justify-between gap-2">
           <h1
@@ -311,317 +241,139 @@ export function StepTopic({
             tabIndex={-1}
             className="text-[18px] leading-[26px] font-semibold tracking-tight text-on-surface outline-none sm:text-[20px]"
           >
-            Chọn chủ đề &amp; thuật ngữ
+            Chủ đề &amp; Tùy chọn
           </h1>
           <span className="text-xs text-on-surface-variant">
             Giúp nhận diện chính xác từ chuyên ngành khi tách lời
           </span>
         </header>
 
-        {/* 3-Column Equal-Height Interactive Radio Cards */}
-        <fieldset
-          role="radiogroup"
-          aria-labelledby="step-topic-title"
-          className="grid grid-cols-1 gap-4 md:grid-cols-3 md:items-stretch"
-        >
-          <legend className="sr-only">
-            Chọn phương thức chuẩn bị chủ đề và thuật ngữ
-          </legend>
-
-          {/* Card 1: Existing Domain */}
-          <div
-            onClick={(e) => handleCardSurfaceClick(e, "existing")}
-            className={`flex h-full cursor-pointer flex-col justify-between gap-4 rounded-xl bg-card-surface p-4 transition-colors duration-150 ${
-              state.topicMode === "existing"
-                ? "border-2 border-primary"
-                : "border border-card-border hover:border-outline"
-            }`}
-          >
-            <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4 rounded-xl border border-card-border bg-card-surface p-4 sm:p-5">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label
-                htmlFor="topic-mode-existing"
-                className="flex cursor-pointer items-center justify-between gap-2"
+                htmlFor="topic-input"
+                className="flex items-center gap-2 text-[15px] font-semibold text-on-surface"
               >
-                <input
-                  id="topic-mode-existing"
-                  type="radio"
-                  name="topic-mode"
-                  value="existing"
-                  checked={state.topicMode === "existing"}
-                  onChange={() => selectTopicMode("existing")}
-                  className="peer sr-only"
-                />
-                <span className="text-[15px] font-semibold text-on-surface">
-                  <span className="sr-only">Chọn </span>Lĩnh vực có sẵn
-                </span>
-                <span
+                <BookOpen
+                  className="h-4 w-4 text-primary"
                   aria-hidden="true"
-                  className={`h-4 w-4 shrink-0 rounded-full bg-card-surface transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card-surface ${
-                    state.topicMode === "existing"
-                      ? "border-4 border-primary"
-                      : "border border-outline"
-                  }`}
                 />
+                <span>Đề tài bài giảng</span>
               </label>
-
-              {/* Domain Options */}
-              {domainsLoading ? (
-                <div
-                  aria-label="Đang tải danh sách lĩnh vực"
-                  className="flex flex-col gap-1.5"
-                >
-                  <div className="h-9 w-full animate-pulse rounded-lg bg-surface-elevated" />
-                  <div className="h-9 w-full animate-pulse rounded-lg bg-surface-elevated" />
-                </div>
-              ) : domainsError ? (
-                <div
-                  role="status"
-                  className="flex flex-col gap-2 rounded-lg border border-amber-border bg-amber-tint p-2.5 text-xs text-on-amber-tint"
-                >
-                  <div className="flex items-start gap-1.5">
-                    <AlertTriangle
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {domainsError.message_vi} Bạn vẫn có thể chọn đề tài mới
-                      hoặc bỏ qua chủ đề.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setDomainsReloadKey((k) => k + 1)}
-                    className="inline-flex w-fit items-center gap-1 rounded-md border border-amber-border bg-surface px-2.5 py-1 text-xs font-medium text-on-amber-tint transition-colors hover:bg-surface-elevated"
-                  >
-                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                    <span>Tải lại</span>
-                  </button>
-                </div>
-              ) : domains.length === 0 ? (
-                <p className="text-xs text-on-surface-variant">
-                  Chưa có lĩnh vực có sẵn nào trong hệ thống.
-                </p>
-              ) : (
-                <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto pr-0.5">
-                  {domains.map((domain) => {
-                    const isSelected =
-                      state.topicMode === "existing" &&
-                      state.selectedDomain === domain.id;
-                    return (
-                      <button
-                        key={domain.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => handleSelectDomain(domain.id)}
-                        className={`flex min-h-[38px] w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors duration-150 ${
-                          isSelected
-                            ? "border-amber-border bg-amber-tint text-on-amber-tint"
-                            : "border-card-border bg-surface text-on-surface hover:border-outline"
-                        }`}
-                      >
-                        <span className="truncate">{domain.name}</span>
-                        <span
-                          className={`shrink-0 font-mono text-[11px] tabular-nums ${
-                            isSelected
-                              ? "text-on-amber-tint/90"
-                              : "text-on-surface-variant"
-                          }`}
-                        >
-                          · {domain.term_count} thuật ngữ
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {state.topicMode === "existing" && (
-                <label className="flex cursor-pointer items-start gap-2 pt-1 text-xs leading-snug text-on-surface">
-                  <input
-                    type="checkbox"
-                    checked={state.useTranscript}
-                    onChange={(e) =>
-                      dispatch({
-                        type: "SET_USE_TRANSCRIPT",
-                        value: e.target.checked,
-                      })
-                    }
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-primary"
-                  />
-                  <span>Phát hiện thêm thuật ngữ từ chính bản ghi</span>
-                </label>
-              )}
-            </div>
-
-            <p className="text-xs leading-relaxed text-on-surface-variant text-pretty">
-              Tự động chuẩn hóa theo bộ thuật ngữ chuẩn
-            </p>
-          </div>
-
-          {/* Card 2: New Topic */}
-          <div
-            onClick={(e) => handleCardSurfaceClick(e, "new_topic")}
-            className={`flex h-full cursor-pointer flex-col justify-between gap-4 rounded-xl bg-card-surface p-4 transition-colors duration-150 ${
-              state.topicMode === "new_topic"
-                ? "border-2 border-primary"
-                : "border border-card-border hover:border-outline"
-            }`}
-          >
-            <div className="flex flex-col gap-3">
-              <label
-                htmlFor="topic-mode-new"
-                className="flex cursor-pointer items-center justify-between gap-2"
-              >
-                <input
-                  id="topic-mode-new"
-                  type="radio"
-                  name="topic-mode"
-                  value="new_topic"
-                  checked={state.topicMode === "new_topic"}
-                  onChange={() => selectTopicMode("new_topic")}
-                  className="peer sr-only"
-                />
-                <span className="text-[15px] font-semibold text-on-surface">
-                  <span className="sr-only">Nhập </span>Đề tài mới
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`h-4 w-4 shrink-0 rounded-full bg-card-surface transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card-surface ${
-                    state.topicMode === "new_topic"
-                      ? "border-4 border-primary"
-                      : "border border-outline"
-                  }`}
-                />
-              </label>
-
-              <div>
-                <label htmlFor="new-topic-input" className="sr-only">
-                  Tên đề tài
-                </label>
-                <input
-                  id="new-topic-input"
-                  type="text"
-                  value={state.newTopic}
-                  onFocus={() => selectTopicMode("new_topic")}
-                  onChange={(e) => {
-                    if (state.topicMode !== "new_topic") {
-                      dispatch({ type: "SET_TOPIC_MODE", mode: "new_topic" });
-                    }
-                    dispatch({ type: "SET_NEW_TOPIC", value: e.target.value });
-                  }}
-                  placeholder="Nhập tên đề tài (vd: Kinh tế lượng)..."
-                  className="min-h-[38px] w-full rounded-lg border border-card-border bg-surface px-2.5 py-2 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
-                />
-              </div>
-
-              {state.topicMode === "new_topic" && (
-                <div className="flex flex-col gap-2 pt-0.5">
-                  <label className="flex cursor-pointer items-start gap-2 text-xs leading-snug text-on-surface">
-                    <input
-                      type="checkbox"
-                      checked={state.useTranscript}
-                      onChange={(e) =>
-                        dispatch({
-                          type: "SET_USE_TRANSCRIPT",
-                          value: e.target.checked,
-                        })
-                      }
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-primary"
-                    />
-                    <span>Phát hiện thuật ngữ từ chính bản ghi</span>
-                  </label>
-
-                  <div className="space-y-1">
-                    <label
-                      className={`flex items-start gap-2 text-xs leading-snug ${
-                        hasNewTopic
-                          ? "cursor-pointer text-on-surface"
-                          : "cursor-not-allowed text-on-surface-variant"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={state.useWiki && hasNewTopic}
-                        disabled={!hasNewTopic}
-                        onChange={(e) =>
-                          dispatch({
-                            type: "SET_USE_WIKI",
-                            value: e.target.checked,
-                          })
-                        }
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-primary disabled:opacity-45"
-                      />
-                      <span>
-                        Tra cứu thêm thuật ngữ trên Wikipedia theo đề tài
-                      </span>
-                    </label>
-                    {!hasNewTopic && (
-                      <p className="pl-5.5 text-[11px] leading-snug text-on-surface-variant">
-                        Nhập tên đề tài ở trên để bật tra cứu Wikipedia.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <p className="text-xs leading-relaxed text-on-surface-variant text-pretty">
-              Tự động tra Wikipedia &amp; áp dụng từ khóa chuyên ngành
-            </p>
-          </div>
-
-          {/* Card 3: Skip Topic */}
-          <div
-            onClick={(e) => handleCardSurfaceClick(e, "skip")}
-            className={`flex h-full cursor-pointer flex-col justify-between gap-4 rounded-xl bg-card-surface p-4 transition-colors duration-150 ${
-              state.topicMode === "skip"
-                ? "border-2 border-primary"
-                : "border border-card-border hover:border-outline"
-            }`}
-          >
-            <div className="flex flex-col gap-3">
-              <label
-                htmlFor="topic-mode-skip"
-                className="flex cursor-pointer items-center justify-between gap-2"
-              >
-                <input
-                  id="topic-mode-skip"
-                  type="radio"
-                  name="topic-mode"
-                  value="skip"
-                  checked={state.topicMode === "skip"}
-                  onChange={() => selectTopicMode("skip")}
-                  className="peer sr-only"
-                />
-                <span className="text-[15px] font-semibold text-on-surface">
-                  Bỏ qua chủ đề
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`h-4 w-4 shrink-0 rounded-full bg-card-surface transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card-surface ${
-                    state.topicMode === "skip"
-                      ? "border-4 border-primary"
-                      : "border border-outline"
-                  }`}
-                />
-              </label>
-
-              <p className="text-xs leading-relaxed text-on-surface-variant text-pretty">
-                Chuyển đổi trực tiếp không dùng từ điển thuật ngữ
-              </p>
-            </div>
-
-            <div className="flex items-center gap-1.5 text-on-surface-variant">
-              <Zap
-                className="h-3.5 w-3.5 shrink-0 text-secondary-blue"
-                aria-hidden="true"
-              />
-              <span className="text-xs font-medium">
-                Phù hợp bản ghi phổ thông
+              <span className="inline-flex items-center rounded-full border border-card-border bg-surface-elevated px-2.5 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                Không bắt buộc
               </span>
             </div>
+
+            <div className="relative">
+              <input
+                id="topic-input"
+                type="text"
+                value={state.topic}
+                onChange={(e) =>
+                  dispatch({ type: "SET_TOPIC", value: e.target.value })
+                }
+                placeholder="Nhập tên đề tài (vd: cntt, Kinh tế lượng, Logistics)... hoặc để trống"
+                className="min-h-[44px] w-full rounded-lg border border-card-border bg-surface py-2.5 pr-10 pl-3 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+              />
+              {trimmedTopic.length > 0 && (
+                <button
+                  type="button"
+                  aria-label="Xóa đề tài"
+                  onClick={() => dispatch({ type: "SET_TOPIC", value: "" })}
+                  className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-elevated hover:text-on-surface"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <p className="text-xs leading-relaxed text-on-surface-variant">
+              Nếu nhập đề tài, hệ thống sẽ dùng gói thuật ngữ đã lưu; nếu có từ
+              mới sẽ tự tra Wikipedia và bổ sung vào gói. Để trống để chuyển đổi
+              trực tiếp.
+            </p>
           </div>
-        </fieldset>
+
+          {/* Saved Glossaries Quick-Select Chips */}
+          <div className="flex flex-col gap-2 border-t border-card-border pt-3.5">
+            <span className="text-xs font-medium text-on-surface-variant">
+              Gói thuật ngữ đã lưu:
+            </span>
+
+            {domainsLoading ? (
+              <div
+                aria-label="Đang tải danh sách gói thuật ngữ"
+                className="flex flex-wrap gap-2"
+              >
+                <div className="h-8 w-28 animate-pulse rounded-lg bg-surface-elevated" />
+                <div className="h-8 w-36 animate-pulse rounded-lg bg-surface-elevated" />
+              </div>
+            ) : domainsError ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-border bg-amber-tint px-3 py-2 text-xs text-on-amber-tint"
+              >
+                <div className="flex items-center gap-1.5">
+                  <AlertTriangle
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {domainsError.message_vi} Bạn vẫn có thể tự nhập đề tài hoặc
+                    để trống.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDomainsReloadKey((k) => k + 1)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-border bg-surface px-2.5 py-1 text-xs font-medium text-on-amber-tint transition-colors hover:bg-surface-elevated"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  <span>Tải lại</span>
+                </button>
+              </div>
+            ) : domains.length === 0 ? (
+              <p className="text-xs text-on-surface-variant">
+                Chưa có gói thuật ngữ nào được lưu. Nhập đề tài ở trên để hệ
+                thống tự tra Wikipedia và tạo gói mới.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {domains.map((domain) => {
+                  const isSelected =
+                    trimmedTopic.toLowerCase() ===
+                    domain.name.trim().toLowerCase();
+                  return (
+                    <button
+                      key={domain.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => handleSelectSavedDomain(domain.name)}
+                      className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                        isSelected
+                          ? "border-amber-border bg-amber-tint text-on-amber-tint"
+                          : "border-card-border bg-surface text-on-surface hover:border-outline hover:bg-surface-elevated"
+                      }`}
+                    >
+                      <span>{domain.name}</span>
+                      <span
+                        className={`font-mono text-[11px] tabular-nums ${
+                          isSelected
+                            ? "text-on-amber-tint/90"
+                            : "text-on-surface-variant"
+                        }`}
+                      >
+                        · {domain.term_count} thuật ngữ
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Preferences & Collapsible Accordion */}
@@ -753,9 +505,8 @@ export function StepTopic({
                 </div>
               </fieldset>
 
-              {/* 2-Column Upload Slots Grid */}
-              <div className="grid grid-cols-1 gap-4 border-t border-card-border pt-4 md:grid-cols-2">
-                {/* Slot 1: User Terms (.csv / .txt — Always enabled) */}
+              {/* User Terms (.csv / .txt) */}
+              <div className="border-t border-card-border pt-4">
                 <div className="flex flex-col gap-2.5 rounded-lg border border-card-border bg-surface p-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 flex-col gap-1">
@@ -774,7 +525,8 @@ export function StepTopic({
                         )}
                       </div>
                       <span className="text-xs text-on-surface-variant">
-                        .csv, .txt ≤ 20 MB · Dùng được ở mọi chế độ chủ đề
+                        .csv, .txt ≤ 20 MB · Ưu tiên cao nhất trong phiên hiện
+                        tại
                       </span>
                       {state.userTermsInfo && (
                         <span className="font-mono text-[11px] text-on-surface-variant wrap-anywhere">
@@ -801,16 +553,22 @@ export function StepTopic({
                       >
                         {uploadingTerms ? (
                           <Loader2
-                            className="h-3.5 w-3.5 motion-safe:animate-spin text-primary"
+                            className="h-3.5 w-3.5 animate-spin"
                             aria-hidden="true"
                           />
                         ) : (
-                          <Paperclip
-                            className="h-3.5 w-3.5 text-primary"
+                          <FileText
+                            className="h-3.5 w-3.5 text-on-surface-variant"
                             aria-hidden="true"
                           />
                         )}
-                        <span>{uploadingTerms ? "Đang tải…" : "Tải lên"}</span>
+                        <span>
+                          {uploadingTerms
+                            ? "Đang tải..."
+                            : state.userTermsInfo
+                              ? "Đổi tệp"
+                              : "Tải tệp"}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -828,88 +586,7 @@ export function StepTopic({
                             }
                           : undefined
                       }
-                    />
-                  )}
-                </div>
-
-                {/* Slot 2: Reference Document (.txt / .md / .pdf, gated by useTranscript) */}
-                <div className="flex flex-col gap-2.5 rounded-lg border border-card-border bg-surface p-3.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label
-                          htmlFor="reference-doc-input"
-                          className={`text-[13px] font-semibold ${
-                            state.useTranscript
-                              ? "text-on-surface"
-                              : "text-on-surface-variant"
-                          }`}
-                        >
-                          Tài liệu tham khảo
-                        </label>
-                        {state.referenceDocInfo && (
-                          <span className="inline-flex shrink-0 items-center rounded-sm border border-secondary-blue-border bg-secondary-blue-soft px-2 py-0.5 text-xs font-medium text-secondary-blue tabular-nums">
-                            Đã trích {state.referenceDocInfo.chars} ký tự
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-xs text-on-surface-variant">
-                        {state.useTranscript
-                          ? ".txt, .md, .pdf ≤ 20 MB · Tự động trích thuật ngữ khi chuyển đổi"
-                          : "Chỉ dùng khi bật 'Phát hiện thuật ngữ từ chính bản ghi'"}
-                      </span>
-                      {state.referenceDocInfo && (
-                        <span className="font-mono text-[11px] text-on-surface-variant wrap-anywhere">
-                          {state.referenceDocInfo.filename}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="shrink-0">
-                      <input
-                        id="reference-doc-input"
-                        ref={docInputRef}
-                        type="file"
-                        accept=".txt,.md,.pdf"
-                        disabled={refDocDisabled}
-                        onChange={handleDocInputChange}
-                        className="sr-only"
-                      />
-                      <button
-                        type="button"
-                        disabled={refDocDisabled}
-                        onClick={() => docInputRef.current?.click()}
-                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-card-border bg-card-surface px-2.5 py-1.5 text-xs font-medium text-on-surface transition-colors duration-150 hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-45"
-                      >
-                        {uploadingDoc ? (
-                          <Loader2
-                            className="h-3.5 w-3.5 motion-safe:animate-spin text-primary"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <FileText
-                            className="h-3.5 w-3.5 text-primary"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span>{uploadingDoc ? "Đang trích…" : "Tải lên"}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {docError && (
-                    <ErrorAlert
-                      message_vi={docError.message_vi}
-                      hint_vi={docError.hint_vi}
-                      onRetry={
-                        lastDocFileRef.current
-                          ? () => {
-                              if (lastDocFileRef.current) {
-                                void uploadRefDocFile(lastDocFileRef.current);
-                              }
-                            }
-                          : undefined
-                      }
+                      retryLabel="Thử tải lại"
                     />
                   )}
                 </div>
@@ -919,58 +596,48 @@ export function StepTopic({
         </div>
       </div>
 
+      {/* Submit Error */}
       {submitError && (
         <ErrorAlert
           message_vi={submitError.message_vi}
           hint_vi={submitError.hint_vi}
           autoFocus
-          onRetry={() => {
-            void onSubmit();
-          }}
         />
       )}
 
-      {/* Bottom Action Bar */}
-      <footer className="space-y-2 border-t border-card-border pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            disabled={isSubmitting}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-card-border bg-card-surface px-5 py-2.5 text-sm font-medium text-on-surface transition-colors duration-150 hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Quay lại</span>
-          </button>
+      {/* Footer Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <button
+          type="button"
+          onClick={onBack}
+          disabled={isSubmitting}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-card-border bg-card-surface px-4 py-2.5 text-sm font-medium text-on-surface transition-colors duration-150 hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Quay lại</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              void onSubmit();
-            }}
-            disabled={!canProceed || isSubmitting}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-semibold text-on-primary transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {isSubmitting ? (
-              <Loader2
-                className="h-4 w-4 motion-safe:animate-spin"
-                aria-hidden="true"
-              />
-            ) : null}
-            <span>{primaryCtaLabel}</span>
-            {!isSubmitting ? (
+        <button
+          type="button"
+          disabled={isSubmitting}
+          onClick={() => {
+            void onSubmit();
+          }}
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-semibold text-on-primary transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <span>Đang khởi tạo...</span>
+            </>
+          ) : (
+            <>
+              <span>Bắt đầu chuyển đổi</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            ) : null}
-          </button>
-        </div>
-
-        {!canProceed && !isSubmitting && (
-          <p className="text-right text-xs text-on-surface-variant">
-            Hãy chọn một lĩnh vực có sẵn, nhập đề tài mới hoặc chọn Bỏ qua để
-            tiếp tục.
-          </p>
-        )}
-      </footer>
+            </>
+          )}
+        </button>
+      </div>
     </section>
   );
 }

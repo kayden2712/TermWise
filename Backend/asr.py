@@ -17,6 +17,7 @@ import io
 import json
 import logging
 import math
+import os
 import re
 import sys
 import tempfile
@@ -139,10 +140,66 @@ def _norm_for_dedup(text: str) -> str:
     return " ".join(cleaned.split())
 
 
+_CUDA_LIBS_REGISTERED = False
+
+
+def _register_cuda_libs() -> None:
+    """Nạp thư viện CUDA 12 / cuDNN 9 từ gói pip nvidia-* trong .venv trước khi gọi CTranslate2."""
+    global _CUDA_LIBS_REGISTERED
+    if _CUDA_LIBS_REGISTERED:
+        return
+    _CUDA_LIBS_REGISTERED = True
+
+    if sys.platform == "win32":
+        nvidia_root = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
+        for pkg in ("cublas", "cudnn"):
+            bin_dir = nvidia_root / pkg / "bin"
+            if bin_dir.is_dir():
+                if hasattr(os, "add_dll_directory"):
+                    try:
+                        os.add_dll_directory(str(bin_dir))
+                    except OSError:
+                        pass
+                os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+        return
+
+    nvidia_roots: list[Path] = [
+        Path(sys.prefix)
+        / "lib"
+        / f"python{sys.version_info.major}.{sys.version_info.minor}"
+        / "site-packages"
+        / "nvidia"
+    ]
+    for entry in sys.path:
+        cand = Path(entry) / "nvidia"
+        if cand.is_dir() and cand not in nvidia_roots:
+            nvidia_roots.append(cand)
+
+    rel_libs = (
+        "cublas/lib/libcublasLt.so.12",
+        "cublas/lib/libcublas.so.12",
+        "cudnn/lib/libcudnn_ops.so.9",
+        "cudnn/lib/libcudnn_cnn.so.9",
+        "cudnn/lib/libcudnn.so.9",
+    )
+    rtld_global = getattr(ctypes, "RTLD_GLOBAL", 0)
+    for root in nvidia_roots:
+        if not root.is_dir():
+            continue
+        for rel in rel_libs:
+            lib_path = root / rel
+            if lib_path.is_file():
+                try:
+                    ctypes.CDLL(str(lib_path), mode=rtld_global)
+                except OSError:
+                    pass
+
+
 def _can_load_any_library(candidates: tuple[str, ...]) -> bool:
+    rtld_global = getattr(ctypes, "RTLD_GLOBAL", 0)
     for lib_name in candidates:
         try:
-            ctypes.CDLL(lib_name)
+            ctypes.CDLL(lib_name, mode=rtld_global)
             return True
         except OSError:
             continue
@@ -151,6 +208,7 @@ def _can_load_any_library(candidates: tuple[str, ...]) -> bool:
 
 def _is_cuda_runtime_available() -> bool:
     """Kiểm tra CUDA + cuBLAS + cuDNN thật sự nạp được trước khi chọn GPU (tránh crash CTranslate2)."""
+    _register_cuda_libs()
     try:
         import ctranslate2  # type: ignore[import-not-found]
 
@@ -164,7 +222,7 @@ def _is_cuda_runtime_available() -> bool:
         cudnn_libs = ("cudnn_ops64_9.dll", "cudnn_ops_infer64_8.dll")
     else:
         cublas_libs = ("libcublas.so.12",)
-        cudnn_libs = ("libcudnn_ops.so.9", "libcudnn_ops_infer.so.8")
+        cudnn_libs = ("libcudnn_ops.so.9", "libcudnn_ops_infer64_8.so", "libcudnn_ops_infer.so.8")
 
     return _can_load_any_library(cublas_libs) and _can_load_any_library(cudnn_libs)
 
@@ -180,6 +238,8 @@ class FasterWhisperBackend:
         language: str = "vi",
         batch_size: int = 8,
         default_pipeline: str = "standard",
+        compute_type: str = "default",
+        beam_size: int = 5,
     ) -> None:
         if default_pipeline not in _VALID_PIPELINES:
             raise UserError(
@@ -197,6 +257,8 @@ class FasterWhisperBackend:
         self.language = language
         self.batch_size = batch_size
         self.default_pipeline = default_pipeline
+        self.compute_type = compute_type
+        self.beam_size = beam_size
         self._model: Any = None
         self._batched_model: Any = None
         self._device: str = "cpu"
@@ -214,10 +276,16 @@ class FasterWhisperBackend:
 
         if _is_cuda_runtime_available():
             try:
-                self._model = WhisperModel(self.model_name, device="cuda", compute_type="default")
+                self._model = WhisperModel(self.model_name, device="cuda", compute_type=self.compute_type)
                 self._device = "cuda"
+                _LOGGER.info(
+                    "ASR đã nạp mô hình '%s' trên device=cuda (compute_type=%s).",
+                    self.model_name,
+                    self.compute_type,
+                )
                 return self._model
-            except Exception:
+            except Exception as exc:
+                _LOGGER.warning("Không thể nạp ASR trên CUDA (%s), fallback về CPU int8.", exc)
                 pass
 
         try:
@@ -297,6 +365,7 @@ class FasterWhisperBackend:
                 without_timestamps=False,
                 word_timestamps=active_wt,
                 batch_size=self.batch_size,
+                beam_size=self.beam_size,
             )
         else:
             raw_segments, _ = _call_with_audio_compat(
@@ -307,6 +376,7 @@ class FasterWhisperBackend:
                 hotwords=hw,
                 vad_filter=self.vad_filter,
                 word_timestamps=active_wt,
+                beam_size=self.beam_size,
             )
 
         segments: list[Segment] = []
@@ -356,6 +426,8 @@ class PhoWhisperBackend(FasterWhisperBackend):
         language: str = "vi",
         batch_size: int = 8,
         default_pipeline: str = "standard",
+        compute_type: str = "default",
+        beam_size: int = 5,
     ) -> None:
         resolved = model_name if model_name else "vinai/PhoWhisper-small"
         super().__init__(
@@ -365,6 +437,8 @@ class PhoWhisperBackend(FasterWhisperBackend):
             language=language,
             batch_size=batch_size,
             default_pipeline=default_pipeline,
+            compute_type=compute_type,
+            beam_size=beam_size,
         )
 
 
@@ -378,6 +452,8 @@ def get_backend(cfg: Config) -> ASRBackend:
             vad_filter=True,
             batch_size=cfg.asr.batch_size,
             default_pipeline=cfg.asr.main_pipeline,
+            compute_type=cfg.asr.compute_type,
+            beam_size=cfg.asr.beam_size,
         )
     if name in {"phowhisper", "pho-whisper"}:
         return PhoWhisperBackend(
@@ -386,6 +462,8 @@ def get_backend(cfg: Config) -> ASRBackend:
             vad_filter=True,
             batch_size=cfg.asr.batch_size,
             default_pipeline=cfg.asr.main_pipeline,
+            compute_type=cfg.asr.compute_type,
+            beam_size=cfg.asr.beam_size,
         )
     raise UserError(
         message_vi=f"Mô hình/backend ASR '{cfg.asr.backend}' không được hỗ trợ.",

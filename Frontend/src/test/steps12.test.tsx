@@ -27,10 +27,8 @@ function createUploadApiMock(
 }
 
 function createTopicApiMock(
-  overrides?: Partial<
-    Pick<ApiClient, "getDomains" | "uploadUserTerms" | "uploadReferenceDoc">
-  >
-): Pick<ApiClient, "getDomains" | "uploadUserTerms" | "uploadReferenceDoc"> {
+  overrides?: Partial<Pick<ApiClient, "getDomains" | "uploadUserTerms">>
+): Pick<ApiClient, "getDomains" | "uploadUserTerms"> {
   return {
     getDomains: vi.fn().mockResolvedValue({
       domains: [
@@ -39,13 +37,12 @@ function createTopicApiMock(
       ],
     }),
     uploadUserTerms: vi.fn().mockResolvedValue({ count: 14 }),
-    uploadReferenceDoc: vi.fn().mockResolvedValue({ chars: 4200 }),
     ...overrides,
   };
 }
 
 interface StepTopicHarnessProps {
-  api: Pick<ApiClient, "getDomains" | "uploadUserTerms" | "uploadReferenceDoc">;
+  api: Pick<ApiClient, "getDomains" | "uploadUserTerms">;
   initialOverrides?: Partial<WizardState>;
   onBack?: () => void;
   onSubmit?: () => void | Promise<void>;
@@ -114,7 +111,8 @@ describe("StepUpload", () => {
     expect(screen.getByText("Local Whisper")).toBeInTheDocument();
     expect(screen.getByText(/\.mp3, \.wav, \.m4a, \.mp4/i)).toBeInTheDocument();
     expect(screen.getByText(/500 MB/i)).toBeInTheDocument();
-    expect(screen.getByText(/120 phút/i)).toBeInTheDocument();
+    expect(screen.getByText(/Không giới hạn thời lượng/i)).toBeInTheDocument();
+    expect(screen.queryByText(/120 phút/i)).not.toBeInTheDocument();
 
     const nextBtn = screen.getByRole("button", {
       name: /Tiếp tục chọn chủ đề/i,
@@ -371,12 +369,12 @@ describe("StepUpload", () => {
 });
 
 describe("StepTopic", () => {
-  it("disables Primary CTA initially, defaults keepOriginal to checked, and renders fetched domains", async () => {
+  it("enables Primary CTA immediately (topic optional), defaults keepOriginal to checked, and renders saved glossary chips", async () => {
     const api = createTopicApiMock();
     render(<StepTopicHarness api={api} />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "Chọn chủ đề & thuật ngữ" })
+      screen.getByRole("heading", { level: 1, name: "Chủ đề & Tùy chọn" })
     ).toBeInTheDocument();
 
     await waitFor(() => {
@@ -393,52 +391,11 @@ describe("StepTopic", () => {
     const primaryCta = screen.getByRole("button", {
       name: /Bắt đầu chuyển đổi/i,
     });
-    expect(primaryCta).toBeDisabled();
-    expect(
-      screen.getByText(
-        /Hãy chọn một lĩnh vực có sẵn, nhập đề tài mới hoặc chọn Bỏ qua để tiếp tục\./i
-      )
-    ).toBeInTheDocument();
-  });
-
-  it("auto-checks useTranscript and updates CTA to 'Chuẩn bị thuật ngữ' when choosing new topic", async () => {
-    const api = createTopicApiMock();
-    const user = userEvent.setup();
-    render(<StepTopicHarness api={api} />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/cntt/i)).toBeInTheDocument();
-    });
-
-    const newTopicRadio = screen.getByRole("radio", {
-      name: /Nhập đề tài mới/i,
-    });
-    await user.click(newTopicRadio);
-
-    const transcriptCheckbox = screen.getByRole("checkbox", {
-      name: /Phát hiện thuật ngữ từ chính bản ghi/i,
-    });
-    expect(transcriptCheckbox).toBeChecked();
-
-    const wikiCheckbox = screen.getByRole("checkbox", {
-      name: /Tra cứu thêm thuật ngữ trên Wikipedia theo đề tài/i,
-    });
-    expect(wikiCheckbox).toBeDisabled();
-    expect(wikiCheckbox).not.toBeChecked();
-
-    const primaryCta = screen.getByRole("button", {
-      name: /Chuẩn bị thuật ngữ/i,
-    });
     expect(primaryCta).toBeEnabled();
-
-    const topicInput = screen.getByLabelText(/Tên đề tài/i);
-    await user.type(topicInput, "Kinh tế vĩ mô");
-
-    expect(wikiCheckbox).toBeEnabled();
-    expect(wikiCheckbox).toBeChecked();
+    expect(screen.getByText("Không bắt buộc")).toBeInTheDocument();
   });
 
-  it("enables CTA with 'Bắt đầu chuyển đổi' when choosing Skip and supports existing domain + transcript option", async () => {
+  it("allows typing a custom topic, clicking saved domain chips to fill/toggle, and clearing topic", async () => {
     const api = createTopicApiMock();
     const onSubmit = vi.fn();
     const onBack = vi.fn();
@@ -452,42 +409,38 @@ describe("StepTopic", () => {
       expect(screen.getByText(/cntt/i)).toBeInTheDocument();
     });
 
-    // Choose Skip
-    await user.click(screen.getByRole("radio", { name: /Bỏ qua chủ đề/i }));
-    const runCta = screen.getByRole("button", { name: /Bắt đầu chuyển đổi/i });
-    expect(runCta).toBeEnabled();
+    const topicInput = screen.getByLabelText(/Đề tài bài giảng/i);
+    expect(topicInput).toHaveValue("");
 
-    await user.click(runCta);
+    // Clicking saved domain chip fills input and toggles aria-pressed
+    const cnttChip = screen.getByRole("button", { name: /cntt/i });
+    await user.click(cnttChip);
+    expect(topicInput).toHaveValue("cntt");
+    expect(cnttChip).toHaveAttribute("aria-pressed", "true");
+
+    // Clicking same chip again clears input
+    await user.click(cnttChip);
+    expect(topicInput).toHaveValue("");
+    expect(cnttChip).toHaveAttribute("aria-pressed", "false");
+
+    // Typing custom topic and clearing via X button
+    await user.type(topicInput, "Kinh tế lượng");
+    expect(topicInput).toHaveValue("Kinh tế lượng");
+
+    await user.click(screen.getByRole("button", { name: "Xóa đề tài" }));
+    expect(topicInput).toHaveValue("");
+
+    // Submit works even with empty topic
+    await user.click(
+      screen.getByRole("button", { name: /Bắt đầu chuyển đổi/i })
+    );
     expect(onSubmit).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: /Quay lại/i }));
     expect(onBack).toHaveBeenCalledTimes(1);
-
-    // Choose Existing domain
-    await user.click(
-      screen.getByRole("radio", { name: /Chọn lĩnh vực có sẵn/i })
-    );
-    expect(
-      screen.getByRole("button", { name: /Bắt đầu chuyển đổi/i })
-    ).toBeDisabled();
-
-    await user.click(screen.getByRole("button", { name: /cntt/i }));
-    expect(
-      screen.getByRole("button", { name: /Bắt đầu chuyển đổi/i })
-    ).toBeEnabled();
-
-    const existingTranscriptCheckbox = screen.getByRole("checkbox", {
-      name: /Phát hiện thêm thuật ngữ từ chính bản ghi/i,
-    });
-    expect(existingTranscriptCheckbox).not.toBeChecked();
-
-    await user.click(existingTranscriptCheckbox);
-    expect(
-      screen.getByRole("button", { name: /Chuẩn bị thuật ngữ/i })
-    ).toBeEnabled();
   });
 
-  it("shows inline warning if getDomains fails while still allowing Card 2 and Card 3", async () => {
+  it("shows inline warning if getDomains fails while still allowing submission", async () => {
     const api = createTopicApiMock({
       getDomains: vi
         .fn()
@@ -499,7 +452,6 @@ describe("StepTopic", () => {
           )
         ),
     });
-    const user = userEvent.setup();
 
     render(<StepTopicHarness api={api} />);
 
@@ -509,13 +461,12 @@ describe("StepTopic", () => {
       ).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("radio", { name: /Bỏ qua chủ đề/i }));
     expect(
       screen.getByRole("button", { name: /Bắt đầu chuyển đổi/i })
     ).toBeEnabled();
   });
 
-  it("gates reference doc upload on useTranscript while keeping user terms upload always enabled", async () => {
+  it("supports advanced options: read mode toggle and user terms upload", async () => {
     const api = createTopicApiMock();
     const user = userEvent.setup();
 
@@ -525,27 +476,15 @@ describe("StepTopic", () => {
       expect(api.getDomains).toHaveBeenCalledTimes(1);
     });
 
-    // Pick Skip (useTranscript === false)
-    await user.click(screen.getByRole("radio", { name: /Bỏ qua chủ đề/i }));
-
-    // Open collapsible "Tùy chọn thêm"
     const toggleBtn = screen.getByRole("button", { name: /Tùy chọn thêm/i });
     expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
     await user.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
 
-    // Reference doc upload must be disabled when useTranscript is false
-    expect(
-      screen.getByText(
-        /Chỉ dùng khi bật 'Phát hiện thuật ngữ từ chính bản ghi'/i
-      )
-    ).toBeInTheDocument();
-    const docInput = screen.getByLabelText(
-      /Tài liệu tham khảo/i
-    ) as HTMLInputElement;
-    expect(docInput).toBeDisabled();
+    // Reference doc slot is removed
+    expect(screen.queryByLabelText(/Tài liệu tham khảo/i)).not.toBeInTheDocument();
 
-    // User terms upload must work even in Skip mode
+    // User terms upload works
     const termsInput = screen.getByLabelText(
       /Danh sách thuật ngữ riêng/i
     ) as HTMLInputElement;
@@ -564,35 +503,18 @@ describe("StepTopic", () => {
       expect(screen.getByText(/Đã nạp 14 thuật ngữ/i)).toBeInTheDocument();
     });
 
-    // Switch to New Topic -> useTranscript becomes true -> doc upload enabled
-    await user.click(screen.getByRole("radio", { name: /Nhập đề tài mới/i }));
-    expect(docInput).toBeEnabled();
-
-    const refDocFile = new File(["slide text"], "slides.pdf", {
-      type: "application/pdf",
-    });
-    fireEvent.change(docInput, { target: { files: [refDocFile] } });
-
-    await waitFor(() => {
-      expect(api.uploadReferenceDoc).toHaveBeenCalledWith(
-        "sess-topic-1",
-        refDocFile
-      );
-      expect(screen.getByText(/Đã trích 4\.?200 ký tự|Đã trích 4200 ký tự/i)).toBeInTheDocument();
-    });
-
     // Switch read mode to verbatim
     const verbatimRadio = screen.getByRole("radio", { name: /Nguyên văn/i });
     expect(screen.getByRole("radio", { name: /Mượt mà/i })).toBeChecked();
     await user.click(verbatimRadio);
     expect(verbatimRadio).toBeChecked();
 
-    // Collapsing shows badge count of configured optional items (3 mục: read_mode + user terms + ref doc)
+    // Collapsing shows badge count of configured optional items (2 mục: read_mode + user terms)
     await user.click(toggleBtn);
-    expect(screen.getByText(/3 mục/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 mục/i)).toBeInTheDocument();
   });
 
-  it("renders message_vi and hint_vi on user terms, reference doc, and submit errors", async () => {
+  it("renders message_vi and hint_vi on user terms and submit errors", async () => {
     const api = createTopicApiMock({
       uploadUserTerms: vi
         .fn()
@@ -601,15 +523,6 @@ describe("StepTopic", () => {
             "Tệp thuật ngữ không hợp lệ.",
             "Vui lòng dùng tệp .csv hoặc .txt mã hóa UTF-8.",
             400
-          )
-        ),
-      uploadReferenceDoc: vi
-        .fn()
-        .mockRejectedValue(
-          new ApiClientError(
-            "Tài liệu tham khảo vượt quá 20 MB.",
-            "Hãy chọn tệp nhỏ hơn hoặc rút gọn nội dung.",
-            413
           )
         ),
     });
@@ -635,7 +548,6 @@ describe("StepTopic", () => {
       expect(api.getDomains).toHaveBeenCalledTimes(1);
     });
 
-    // Submit error is rendered
     expect(
       screen.getByText("Không thể khởi chạy phiên xử lý.")
     ).toBeInTheDocument();
@@ -643,8 +555,6 @@ describe("StepTopic", () => {
       screen.getByText("Kiểm tra máy chủ rồi bấm thử lại.")
     ).toBeInTheDocument();
 
-    // Enable new_topic so both terms and doc uploads are active
-    await user.click(screen.getByRole("radio", { name: /Nhập đề tài mới/i }));
     await user.click(screen.getByRole("button", { name: /Tùy chọn thêm/i }));
 
     const termsInput = screen.getByLabelText(
@@ -660,24 +570,6 @@ describe("StepTopic", () => {
       ).toBeInTheDocument();
       expect(
         screen.getByText("Vui lòng dùng tệp .csv hoặc .txt mã hóa UTF-8.")
-      ).toBeInTheDocument();
-    });
-
-    const docInput = screen.getByLabelText(
-      /Tài liệu tham khảo/i
-    ) as HTMLInputElement;
-    fireEvent.change(docInput, {
-      target: {
-        files: [new File(["big"], "big.pdf", { type: "application/pdf" })],
-      },
-    });
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Tài liệu tham khảo vượt quá 20 MB.")
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText("Hãy chọn tệp nhỏ hơn hoặc rút gọn nội dung.")
       ).toBeInTheDocument();
     });
   });

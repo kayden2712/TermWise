@@ -1,0 +1,10 @@
+# Cấu hình tối ưu tốc độ cho GPU RTX 3050 Laptop (4 GB VRAM)
+max_duration_min: 180
+loudnorm_mode: "off"
+
+asr:
+  model: large-v3-turbo
+  compute_type: int8_float16
+  main_pipeline: batched
+  batch_size: 6
+  beam_size: 3

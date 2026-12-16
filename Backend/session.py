@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from api_schemas import APIError
-from schemas import Candidate, Paragraph, Replacement, Segment, Term
+from schemas import Paragraph, Replacement, Segment, Term
 from summarize import Summary
 
 _LOGGER = logging.getLogger(__name__)
@@ -57,19 +57,10 @@ class SessionData:
     user_terms_path: Path | None = None
     user_terms: list[Term] = field(default_factory=list)
 
-    doc_path: Path | None = None
-    doc_text: str | None = None
-
-    raw_segments: list[Segment] | None = None
-    raw_pass_rtf: float | None = None
-    prepare_done: bool = False
-    candidates: list[Candidate] = field(default_factory=list)
-    candidate_warnings: list[str] = field(default_factory=list)
-
     stage: str = "chờ xử lý"
     progress: float = 0.0
     state: str = "idle"  # idle | queued | running | done | error
-    job_type: str | None = None  # prepare | run
+    job_type: str | None = None  # run
     error: tuple[str, str] | None = None
 
     result_raw: list[Segment] | None = None
@@ -176,11 +167,6 @@ class SessionManager:
             session.audio_path = None
             session.audio_filename = None
             session.duration = 0.0
-            session.raw_segments = None
-            session.raw_pass_rtf = None
-            session.prepare_done = False
-            session.candidates = []
-            session.candidate_warnings = []
             session.result_raw = None
             session.result_processed = None
             session.result_paragraphs = None

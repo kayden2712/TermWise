@@ -1,0 +1,2521 @@
+{
+  "domain": "music",
+  "terms": [
+    {
+      "term": "Color Outside the Lines",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 7.0
+    },
+    {
+      "term": "K-pop",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 7.0
+    },
+    {
+      "term": "NBA",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 6.0
+    },
+    {
+      "term": "Trung Quốc",
+      "variants": [
+        "trung quoc"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 5.5
+    },
+    {
+      "term": "China",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Trung Quốc",
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 5.5
+    },
+    {
+      "term": "Hàn Quốc",
+      "variants": [
+        "han quoc"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 5.0
+    },
+    {
+      "term": "South Korea",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Hàn Quốc",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 5.0
+    },
+    {
+      "term": "Los Angeles",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 4.0
+    },
+    {
+      "term": "Nhóm nhạc nam",
+      "variants": [
+        "nhom nhac nam"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 4.0
+    },
+    {
+      "term": "Tencent",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 4.0
+    },
+    {
+      "term": "Boy band",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Nhóm nhạc nam",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 4.0
+    },
+    {
+      "term": "Billboard",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 3.0
+    },
+    {
+      "term": "DRM",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 3.0
+    },
+    {
+      "term": "Spotify",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 3.0
+    },
+    {
+      "term": "Streaming",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 3.0
+    },
+    {
+      "term": "Tomorrow X Together",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 3.0
+    },
+    {
+      "term": "Asia Artist Awards",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "BTS",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Bóng đá",
+      "variants": [
+        "bong da"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Châu Á",
+      "variants": [
+        "chau a"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "EXO",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Freemium",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Golden Disc Awards",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Illit",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "M Countdown",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Magnetic",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "MAMA Awards",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Giải MAMA",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Music Bank",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Nhật Bản",
+      "variants": [
+        "nhat ban"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Sản xuất âm nhạc",
+      "variants": [
+        "san xuat am nhac"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Tencent Music",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "TikTok",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Asia",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Châu Á",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Association football",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Bóng đá",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Japan",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Nhật Bản",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "Tencent Music Entertainment",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Tencent Music",
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 2.0
+    },
+    {
+      "term": "AllDay Project",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Apple Music",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Ariana Grande",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Big Hit Music",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Billboard 200",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Billboard Global 200",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Billboard Global Excl. U.S.",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Bắc Mỹ",
+      "variants": [
+        "bac my"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Canada",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Cherish",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Chet Baker",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Christchurch",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Circle Album Chart",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Circle Digital Chart",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Digital rights management",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Elliott Smith",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Enhypen",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "EXO-CBX",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "FIFA World Cup 2026",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "FLAC",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Forbes",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Girls' Generation",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hip hop",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hoa Kỳ",
+      "variants": [
+        "hoa ky"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hệ điều hành",
+      "variants": [
+        "he dieu hanh"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Iceland",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Inkigayo",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "IOS",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Joox",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Jungkook",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "KBS2",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Kia Forum",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Kugou",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Kuwo",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Le Sserafim",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Lngshot",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Ludacris",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Luna",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Mac Miller",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "MeloMance",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Meovv",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Mic Drop",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Mnet",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "More Vision",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "MP3",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "New Zealand",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Người mẫu nhí",
+      "variants": [
+        "nguoi mau nhi"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Noah Cyrus",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "QQ Music Awards",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Quảng trường Gwanghwamun",
+      "variants": [
+        "quang truong gwanghwamun"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Rolling Stone",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Seven",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Show Champion",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Show! Music Core",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "SM Entertainment",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Sản xuất video",
+      "variants": [
+        "san xuat video"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Tame Impala",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Taylor Swift",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "The Hollywood Reporter",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "The Korea Herald",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Tiếng Trung Quốc",
+      "variants": [
+        "tieng trung quoc"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Tokyo",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Tyler, the Creator",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "VIXX",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Weverse",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "YouTube",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Zerobaseone",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Zion.T",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "BigHit Music",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Big Hit Music",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Child model",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Người mẫu nhí",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Chinese language",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Tiếng Trung Quốc",
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Gwanghwamun Square",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Quảng trường Gwanghwamun",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hip-hop",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Hip hop",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Jung Kook",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Jungkook",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "North America",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Bắc Mỹ",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "Operating system",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Hệ điều hành",
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "United States",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Hoa Kỳ",
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 1.0
+    },
+    {
+      "term": "&Team",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "2AM",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "8Eight",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "ADOR",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "After School",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Android",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Android Auto",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Aoen",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Atlanta",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Baekho",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Bang Si-hyuk",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "BELIFT LAB",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Billboard Japan",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Billboard Japan Hot 100",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Billboard Japan Hot Albums",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Billboard Vietnam",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Billboard Vietnam Hot 100",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Biên đạo múa",
+      "variants": [
+        "bien dao mua"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "BoyNextDoor",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Brooklyn",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Cao Hùng",
+      "variants": [
+        "cao hung"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "CD",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Chu Khiết Quỳnh",
+      "variants": [
+        "chu khiet quynh"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Chữ Hán giản thể",
+      "variants": [
+        "chu han gian the"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Circle Chart",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Circle Download Chart",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Evan",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Facebook",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Fox Theater, Westwood Village",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Fromis 9",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Geffen Records",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "GfK Entertainment charts",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "GFriend",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Giải MAMA",
+      "variants": [
+        "giai mama"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Giấy phép phần mềm",
+      "variants": [
+        "giay phep phan mem"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Giấy phép độc quyền",
+      "variants": [
+        "giay phep doc quyen"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "QQ Music",
+      "source_page": "https://vi.wikipedia.org/wiki/QQ_Music (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Glam",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-14T06:47:53Z",
+      "score": 0.5
+    },
+    {
+      "term": "Công ty con",
+      "variants": [
+        "cong ty con"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 12.0
+    },
+    {
+      "term": "Subsidiary",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Công ty con",
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 12.0
+    },
+    {
+      "term": "Giải trí",
+      "variants": [
+        "giai tri"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 8.0
+    },
+    {
+      "term": "Entertainment",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Giải trí",
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 8.0
+    },
+    {
+      "term": "Doanh thu",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 6.0
+    },
+    {
+      "term": "Revenue",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Doanh thu",
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 6.0
+    },
+    {
+      "term": "Công nghệ",
+      "variants": [
+        "cong nghe"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 5.0
+    },
+    {
+      "term": "Technology",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Công nghệ",
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 5.0
+    },
+    {
+      "term": "Source Music",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 4.5
+    },
+    {
+      "term": "Scooter Braun",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 4.0
+    },
+    {
+      "term": "Lee Hyun",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 3.5
+    },
+    {
+      "term": "Pledis Entertainment",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 3.5
+    },
+    {
+      "term": "Công ty giải trí",
+      "variants": [
+        "cong ty giai tri"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 3.0
+    },
+    {
+      "term": "Mạng xã hội",
+      "variants": [
+        "mang xa hoi"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 3.0
+    },
+    {
+      "term": "V",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 3.0
+    },
+    {
+      "term": "Social network",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Mạng xã hội",
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 3.0
+    },
+    {
+      "term": "Talent agency",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Công ty giải trí",
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 3.0
+    },
+    {
+      "term": "Naver",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.5
+    },
+    {
+      "term": "Seventeen",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.5
+    },
+    {
+      "term": "Zico",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.5
+    },
+    {
+      "term": "CJ E&M",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.0
+    },
+    {
+      "term": "I-Land",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.0
+    },
+    {
+      "term": "JYP Entertainment",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.0
+    },
+    {
+      "term": "Lee Chang-min",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.0
+    },
+    {
+      "term": "Netmarble",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.0
+    },
+    {
+      "term": "RM",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.0
+    },
+    {
+      "term": "Seoyeon",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.0
+    },
+    {
+      "term": "Universal Music Group",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.0
+    },
+    {
+      "term": "V Live",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.0
+    },
+    {
+      "term": "CJ ENM Entertainment Division",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "CJ E&M",
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 2.0
+    },
+    {
+      "term": "Nana",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.5
+    },
+    {
+      "term": "NewJeans",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.5
+    },
+    {
+      "term": "Tuide",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.5
+    },
+    {
+      "term": "TWS",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.5
+    },
+    {
+      "term": "&Audition – The Howling",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Big Machine Records",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Chaeyoung",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Choi Beomgyu",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Choi Soobin",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "CJ ENM",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Cortis",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Dino",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "DK",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Dohoon",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "EJ",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Fuma",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Haerin",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hanni",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Harua",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hayoung",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "HBO Max",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hello Venus",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hirate Yurina",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hong Eunchae",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hoshi",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Huening Kai",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hulu Japan",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hwang Min-hyun",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Cortis",
+      "source_page": "https://vi.wikipedia.org/wiki/Cortis (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Hyein",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Iroha",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "J-Hope",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Jake",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "James",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Jeonghan",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Ji-sun",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Jiheon",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Jihoon",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Jimin",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Jiwon",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Jo",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "JTBC",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Juhoon",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Jungwon",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    },
+    {
+      "term": "Justin Bieber",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Hybe Corporation",
+      "source_page": "https://vi.wikipedia.org/wiki/Hybe_Corporation (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-16T13:40:38Z",
+      "score": 1.0
+    }
+  ]
+}

@@ -12,7 +12,7 @@ from pathlib import Path
 from config import Config
 from errors import UserError
 
-SUPPORTED_EXTENSIONS: tuple[str, ...] = (".mp3", ".wav", ".m4a", ".mp4")
+SUPPORTED_EXTENSIONS: tuple[str, ...] = (".mp3", ".wav", ".m4a", ".mp4", ".webm")
 TARGET_SAMPLE_RATE = 16000
 TARGET_CHANNELS = 1
 _FFPROBE_TIMEOUT_S = 30
@@ -161,16 +161,17 @@ def validate_input(path: Path, cfg: Config) -> float:
             hint_vi="Kiểm tra lại tệp nguồn hoặc chuyển đổi lại sang .wav/.mp3 chuẩn.",
         )
 
-    max_duration_s = cfg.max_duration_min * 60.0
-    if duration_s > max_duration_s:
-        actual_min = round(duration_s / 60.0, 2)
-        raise UserError(
-            message_vi=(
-                f"Tệp '{src.name}' có độ dài {actual_min:g} phút, "
-                f"vượt giới hạn cho phép hiện hành là {cfg.max_duration_min:g} phút."
-            ),
-            hint_vi="Hãy cắt bài giảng thành các đoạn ngắn hơn hoặc tăng max_duration_min trong config.yaml.",
-        )
+    if cfg.max_duration_min is not None:
+        max_duration_s = cfg.max_duration_min * 60.0
+        if duration_s > max_duration_s:
+            actual_min = round(duration_s / 60.0, 2)
+            raise UserError(
+                message_vi=(
+                    f"Tệp '{src.name}' có độ dài {actual_min:g} phút, "
+                    f"vượt giới hạn cho phép hiện hành là {cfg.max_duration_min:g} phút."
+                ),
+                hint_vi="Hãy cắt bài giảng thành các đoạn ngắn hơn hoặc tăng max_duration_min trong config.yaml.",
+            )
 
     return duration_s
 
@@ -235,39 +236,49 @@ def prepare_audio(path: Path, out_dir: Path, cfg: Config) -> Path:
     out_wav = target_dir / f"{src.stem}_16k_mono.wav"
 
     ffmpeg = _require_binary("ffmpeg")
-    target_lufs = cfg.loudness_lufs
-    measured = _measure_mono_loudness(src, target_lufs)
-
-    if _stats_are_finite(measured):
-        assert measured is not None
-        loudnorm_expr = (
-            f"loudnorm=I={target_lufs}:TP={_LOUDNORM_TP}:LRA={_LOUDNORM_LRA}:"
-            f"measured_I={measured['input_i']}:measured_TP={measured['input_tp']}:"
-            f"measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}:"
-            f"offset={measured['target_offset']}:linear=true"
-        )
-    else:
+    loudnorm_mode = getattr(cfg, "loudnorm_mode", "2pass")
+    cmd = [
+        ffmpeg,
+        "-hide_banner",
+        "-y",
+        "-i",
+        str(src),
+        "-vn",
+    ]
+    if loudnorm_mode == "off":
+        pass
+    elif loudnorm_mode == "1pass":
+        target_lufs = cfg.loudness_lufs
         loudnorm_expr = f"loudnorm=I={target_lufs}:TP={_LOUDNORM_TP}:LRA={_LOUDNORM_LRA}"
+        cmd.extend(["-af", f"aformat=channel_layouts=mono,{loudnorm_expr}"])
+    else:
+        target_lufs = cfg.loudness_lufs
+        measured = _measure_mono_loudness(src, target_lufs)
 
-    filter_chain = f"aformat=channel_layouts=mono,{loudnorm_expr}"
+        if _stats_are_finite(measured):
+            assert measured is not None
+            loudnorm_expr = (
+                f"loudnorm=I={target_lufs}:TP={_LOUDNORM_TP}:LRA={_LOUDNORM_LRA}:"
+                f"measured_I={measured['input_i']}:measured_TP={measured['input_tp']}:"
+                f"measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}:"
+                f"offset={measured['target_offset']}:linear=true"
+            )
+        else:
+            loudnorm_expr = f"loudnorm=I={target_lufs}:TP={_LOUDNORM_TP}:LRA={_LOUDNORM_LRA}"
+
+        cmd.extend(["-af", f"aformat=channel_layouts=mono,{loudnorm_expr}"])
+
+    cmd.extend([
+        "-ar",
+        str(TARGET_SAMPLE_RATE),
+        "-ac",
+        str(TARGET_CHANNELS),
+        "-c:a",
+        "pcm_s16le",
+        str(out_wav),
+    ])
     _run_cmd(
-        cmd=[
-            ffmpeg,
-            "-hide_banner",
-            "-y",
-            "-i",
-            str(src),
-            "-vn",
-            "-af",
-            filter_chain,
-            "-ar",
-            str(TARGET_SAMPLE_RATE),
-            "-ac",
-            str(TARGET_CHANNELS),
-            "-c:a",
-            "pcm_s16le",
-            str(out_wav),
-        ],
+        cmd=cmd,
         timeout_s=_FFMPEG_TIMEOUT_S,
         message_vi=f"Không thể tách hoặc chuẩn hóa âm thanh từ tệp '{src.name}'.",
         hint_vi="Kiểm tra tệp nguồn có bị lỗi mã hóa không và thử lại.",

@@ -1,0 +1,1265 @@
+{
+  "domain": "cntt",
+  "terms": [
+    {
+      "term": "Python",
+      "variants": ["pai thon", "py thon"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "JavaScript",
+      "variants": ["gia va sờ cờ ríp", "da va sờ cờ ríp"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "TypeScript",
+      "variants": ["tai sờ cờ ríp", "thai sờ cờ ríp"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Java",
+      "variants": ["gia va", "ngôn ngữ gia va"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "C++",
+      "variants": ["xi cộng cộng", "cê cộng cộng"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Rust",
+      "variants": ["rớt sờ", "ngôn ngữ rớt"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Golang",
+      "variants": ["gô lang", "go lang"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "SQL",
+      "variants": ["ét quy eo", "ét kiu eo"],
+      "keep_english": true,
+      "vi_equivalent": "ngôn ngữ truy vấn có cấu trúc",
+      "source": "builtin"
+    },
+    {
+      "term": "HTML",
+      "variants": ["hát ti em eo", "hát tê mờ lờ"],
+      "keep_english": true,
+      "vi_equivalent": "ngôn ngữ đánh dấu siêu văn bản",
+      "source": "builtin"
+    },
+    {
+      "term": "CSS",
+      "variants": ["xi ét ét", "cê ét ét"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "JSON",
+      "variants": ["giây sơn", "dây sơn"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "YAML",
+      "variants": ["yam mờ", "i a mờ lờ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "XML",
+      "variants": ["ích em eo", "ích mờ lờ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Regex",
+      "variants": ["ri gếch", "re gếch"],
+      "keep_english": true,
+      "vi_equivalent": "biểu thức chính quy",
+      "source": "builtin"
+    },
+    {
+      "term": "Git",
+      "variants": ["lệnh gít", "công cụ gít"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "GitHub",
+      "variants": ["gít hắp", "ghít hắp"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "GitLab",
+      "variants": ["gít láp", "ghít láp"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Pull Request",
+      "variants": ["pun rì quét", "pu rì quét"],
+      "keep_english": true,
+      "vi_equivalent": "yêu cầu hợp nhất mã",
+      "source": "builtin"
+    },
+    {
+      "term": "Commit",
+      "variants": ["cờ mít", "com mít"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Branch",
+      "variants": ["bờ rách", "bờ ren chơ"],
+      "keep_english": true,
+      "vi_equivalent": "nhánh mã nguồn",
+      "source": "builtin"
+    },
+    {
+      "term": "Merge",
+      "variants": ["mớt nhánh", "lệnh mớt"],
+      "keep_english": true,
+      "vi_equivalent": "hợp nhất",
+      "source": "builtin"
+    },
+    {
+      "term": "Rebase",
+      "variants": ["rì bây", "ri bây dơ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Cherry-pick",
+      "variants": ["che ri pích"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Refactoring",
+      "variants": ["rì phách tơ rinh", "ri phách tơ"],
+      "keep_english": true,
+      "vi_equivalent": "tái cấu trúc mã nguồn",
+      "source": "builtin"
+    },
+    {
+      "term": "Code Review",
+      "variants": ["cốt rì viu", "cô rì viu"],
+      "keep_english": true,
+      "vi_equivalent": "duyệt mã nguồn",
+      "source": "builtin"
+    },
+    {
+      "term": "Unit Test",
+      "variants": ["iu nít tét", "du nít tét"],
+      "keep_english": true,
+      "vi_equivalent": "kiểm thử đơn vị",
+      "source": "builtin"
+    },
+    {
+      "term": "Integration Test",
+      "variants": ["in tơ gờ rây sần tét"],
+      "keep_english": true,
+      "vi_equivalent": "kiểm thử tích hợp",
+      "source": "builtin"
+    },
+    {
+      "term": "Mocking",
+      "variants": ["móc kinh"],
+      "keep_english": true,
+      "vi_equivalent": "giả lập thành phần",
+      "source": "builtin"
+    },
+    {
+      "term": "Compiler",
+      "variants": ["cơm pai lơ", "com pai lơ"],
+      "keep_english": true,
+      "vi_equivalent": "trình biên dịch",
+      "source": "builtin"
+    },
+    {
+      "term": "Interpreter",
+      "variants": ["in tơ pờ rít tơ"],
+      "keep_english": true,
+      "vi_equivalent": "trình thông dịch",
+      "source": "builtin"
+    },
+    {
+      "term": "API",
+      "variants": ["ây pi ai", "a pi ai"],
+      "keep_english": true,
+      "vi_equivalent": "giao diện lập trình ứng dụng",
+      "source": "builtin"
+    },
+    {
+      "term": "REST API",
+      "variants": ["rét ây pi ai", "rét phờ ây pi ai"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "GraphQL",
+      "variants": ["gờ ráp kiu eo", "gờ ráp quy eo"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "gRPC",
+      "variants": ["gờ rờ pi xi", "gi a pi xi"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "HTTP",
+      "variants": ["hát ti ti pi", "hát tê tê pê"],
+      "keep_english": true,
+      "vi_equivalent": "giao thức truyền tải siêu văn bản",
+      "source": "builtin"
+    },
+    {
+      "term": "HTTPS",
+      "variants": ["hát ti ti pi ét", "hát tê tê pê ét"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "WebSocket",
+      "variants": ["uép sóc kít", "oép sóc két"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Webhook",
+      "variants": ["uép húc", "oép húc"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Middleware",
+      "variants": ["mít đồ que", "mít đờ que"],
+      "keep_english": true,
+      "vi_equivalent": "phần mềm trung gian",
+      "source": "builtin"
+    },
+    {
+      "term": "ORM",
+      "variants": ["ô rờ em", "o rờ mờ"],
+      "keep_english": true,
+      "vi_equivalent": "ánh xạ quan hệ đối tượng",
+      "source": "builtin"
+    },
+    {
+      "term": "CRUD",
+      "variants": ["cờ rút đơ", "cơ rút"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Backend",
+      "variants": ["bách en", "bắc en"],
+      "keep_english": true,
+      "vi_equivalent": "hệ thống phía máy chủ",
+      "source": "builtin"
+    },
+    {
+      "term": "Frontend",
+      "variants": ["phờ răn en", "phờ ron en"],
+      "keep_english": true,
+      "vi_equivalent": "giao diện người dùng",
+      "source": "builtin"
+    },
+    {
+      "term": "Fullstack",
+      "variants": ["phun sờ tách", "phun tách"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Node.js",
+      "variants": ["nốt gi ét", "nốt dây ét"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "React",
+      "variants": ["ri ách", "rì ách"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Next.js",
+      "variants": ["nếch gi ét", "nếch dây ét"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Vue.js",
+      "variants": ["viu gi ét", "viu dây ét"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "FastAPI",
+      "variants": ["phát ây pi ai", "phát a pi ai"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Django",
+      "variants": ["đờ giang gô", "giang gô"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Flask",
+      "variants": ["phờ lát sờ", "phờ lắc"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Spring Boot",
+      "variants": ["sờ pờ rinh bút"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Nginx",
+      "variants": ["en gờ ginx", "en gin ích"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Express",
+      "variants": ["ích sờ pờ rét"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Cookie",
+      "variants": ["cúc ki"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Session",
+      "variants": ["sét sần", "xét sần"],
+      "keep_english": true,
+      "vi_equivalent": "phiên làm việc",
+      "source": "builtin"
+    },
+    {
+      "term": "DOM",
+      "variants": ["cây đom", "đom trình duyệt"],
+      "keep_english": true,
+      "vi_equivalent": "mô hình đối tượng tài liệu",
+      "source": "builtin"
+    },
+    {
+      "term": "Async",
+      "variants": ["ơ sin cờ", "a sin cờ", "hàm ơ sinh"],
+      "keep_english": true,
+      "vi_equivalent": "bất đồng bộ",
+      "source": "builtin"
+    },
+    {
+      "term": "Promise",
+      "variants": ["pờ ro mít"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Callback",
+      "variants": ["côn bách", "co bách"],
+      "keep_english": true,
+      "vi_equivalent": "hàm gọi lại",
+      "source": "builtin"
+    },
+    {
+      "term": "Closure",
+      "variants": ["cờ lâu giơ"],
+      "keep_english": true,
+      "vi_equivalent": "bao đóng",
+      "source": "builtin"
+    },
+    {
+      "term": "Endpoint",
+      "variants": ["en poi", "en poin"],
+      "keep_english": true,
+      "vi_equivalent": "điểm cuối",
+      "source": "builtin"
+    },
+    {
+      "term": "Database",
+      "variants": ["đây tơ bây", "đa ta bết"],
+      "keep_english": true,
+      "vi_equivalent": "cơ sở dữ liệu",
+      "source": "builtin"
+    },
+    {
+      "term": "PostgreSQL",
+      "variants": ["pốt gờ rét", "pốt gờ rét ét quy eo"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "MySQL",
+      "variants": ["mai ét quy eo", "mai ét kiu eo"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "SQLite",
+      "variants": ["ét quy eo lai", "ét kiu lai"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "MongoDB",
+      "variants": ["mông gô đi bi", "mông gô"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Redis",
+      "variants": ["re đít", "rè đít"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Elasticsearch",
+      "variants": ["i lát tích sớt", "ê lát tích sớt"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "NoSQL",
+      "variants": ["nô ét quy eo", "nâu ét quy eo"],
+      "keep_english": true,
+      "vi_equivalent": "cơ sở dữ liệu phi quan hệ",
+      "source": "builtin"
+    },
+    {
+      "term": "ACID",
+      "variants": ["tính chất a xít", "chuẩn a xít"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Schema",
+      "variants": ["sờ ki ma", "xì ki ma"],
+      "keep_english": true,
+      "vi_equivalent": "lược đồ",
+      "source": "builtin"
+    },
+    {
+      "term": "Query",
+      "variants": ["que ri", "khe ri"],
+      "keep_english": true,
+      "vi_equivalent": "truy vấn",
+      "source": "builtin"
+    },
+    {
+      "term": "Index",
+      "variants": ["in đếc", "in đếch"],
+      "keep_english": true,
+      "vi_equivalent": "chỉ mục",
+      "source": "builtin"
+    },
+    {
+      "term": "Trigger",
+      "variants": ["tờ rích gơ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Cursor",
+      "variants": ["kơ sơ", "con trỏ kơ sơ"],
+      "keep_english": true,
+      "vi_equivalent": "con trỏ dữ liệu",
+      "source": "builtin"
+    },
+    {
+      "term": "Sharding",
+      "variants": ["sa đinh", "sát đinh dữ liệu"],
+      "keep_english": true,
+      "vi_equivalent": "phân mảnh dữ liệu",
+      "source": "builtin"
+    },
+    {
+      "term": "Replica",
+      "variants": ["rép li ca", "rép bờ li ca"],
+      "keep_english": true,
+      "vi_equivalent": "bản sao",
+      "source": "builtin"
+    },
+    {
+      "term": "Transaction",
+      "variants": ["tờ ran xác sần", "chan dác sần"],
+      "keep_english": true,
+      "vi_equivalent": "giao tác",
+      "source": "builtin"
+    },
+    {
+      "term": "Migration",
+      "variants": ["mai gờ rây sần"],
+      "keep_english": true,
+      "vi_equivalent": "di trú dữ liệu",
+      "source": "builtin"
+    },
+    {
+      "term": "Cache",
+      "variants": ["bộ nhớ két", "cát chơ"],
+      "keep_english": true,
+      "vi_equivalent": "bộ nhớ đệm",
+      "source": "builtin"
+    },
+    {
+      "term": "data",
+      "variants": ["đa ta", "đây ta"],
+      "keep_english": true,
+      "vi_equivalent": "dữ liệu",
+      "source": "builtin"
+    },
+    {
+      "term": "LLM",
+      "variants": ["eo eo em", "lờ lờ mờ"],
+      "keep_english": true,
+      "vi_equivalent": "mô hình ngôn ngữ lớn",
+      "source": "builtin"
+    },
+    {
+      "term": "RAG",
+      "variants": ["mô hình rắc", "kỹ thuật rắc"],
+      "keep_english": true,
+      "vi_equivalent": "tạo sinh tăng cường truy xuất",
+      "source": "builtin"
+    },
+    {
+      "term": "Transformer",
+      "variants": ["tờ ran pho mơ", "chan pho mơ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Attention",
+      "variants": ["ơ ten sần", "cơ chế ơ ten sần"],
+      "keep_english": true,
+      "vi_equivalent": "cơ chế chú ý",
+      "source": "builtin"
+    },
+    {
+      "term": "Embedding",
+      "variants": ["em bét đinh", "im bét đinh"],
+      "keep_english": true,
+      "vi_equivalent": "véc-tơ nhúng",
+      "source": "builtin"
+    },
+    {
+      "term": "Token",
+      "variants": ["tô kèn", "tốc kèn"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Tokenization",
+      "variants": ["tốc cần nai giây sần"],
+      "keep_english": true,
+      "vi_equivalent": "tách từ",
+      "source": "builtin"
+    },
+    {
+      "term": "Fine-tuning",
+      "variants": ["phai tiu ninh", "phai tun ninh"],
+      "keep_english": true,
+      "vi_equivalent": "tinh chỉnh mô hình",
+      "source": "builtin"
+    },
+    {
+      "term": "Quantization",
+      "variants": ["quan tai giây sần"],
+      "keep_english": true,
+      "vi_equivalent": "lượng tử hóa",
+      "source": "builtin"
+    },
+    {
+      "term": "Inference",
+      "variants": ["in phơ rần", "in phơ rân"],
+      "keep_english": true,
+      "vi_equivalent": "suy luận",
+      "source": "builtin"
+    },
+    {
+      "term": "Prompt",
+      "variants": ["pờ rôm", "pờ rom"],
+      "keep_english": true,
+      "vi_equivalent": "câu lệnh gợi ý",
+      "source": "builtin"
+    },
+    {
+      "term": "Agent",
+      "variants": ["ây giần", "ê giần"],
+      "keep_english": true,
+      "vi_equivalent": "tác tử",
+      "source": "builtin"
+    },
+    {
+      "term": "Vector",
+      "variants": ["véc tơ", "vét tơ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Tensor",
+      "variants": ["ten xơ", "ten sơ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "PyTorch",
+      "variants": ["pai tót", "pai tọt"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "TensorFlow",
+      "variants": ["tăng xơ phơ lâu", "ten xơ phơ lâu"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Pandas",
+      "variants": ["pan đát", "phan đát"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "NumPy",
+      "variants": ["năm pai", "nam pai"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Scikit-learn",
+      "variants": ["sai kít lơn", "xi kít lơn"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "overfitting",
+      "variants": ["ô vơ phít tinh", "ô vơ phít tin", "over fitting"],
+      "keep_english": true,
+      "vi_equivalent": "quá khớp",
+      "source": "builtin"
+    },
+    {
+      "term": "underfitting",
+      "variants": ["ăn đơ phít tinh", "ăn đơ phít tin", "under fitting"],
+      "keep_english": true,
+      "vi_equivalent": "chưa khớp",
+      "source": "builtin"
+    },
+    {
+      "term": "Regularization",
+      "variants": ["re giu lơ rai giây sần"],
+      "keep_english": true,
+      "vi_equivalent": "chính quy hóa",
+      "source": "builtin"
+    },
+    {
+      "term": "Dropout",
+      "variants": ["đờ róp ao", "dờ róp ao"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Backpropagation",
+      "variants": ["bách pờ rô pa gây sần"],
+      "keep_english": true,
+      "vi_equivalent": "lan truyền ngược",
+      "source": "builtin"
+    },
+    {
+      "term": "Gradient Descent",
+      "variants": ["gờ ra đi ần đi xen", "gờ ra đi en đi xen"],
+      "keep_english": true,
+      "vi_equivalent": "hạ độ dốc",
+      "source": "builtin"
+    },
+    {
+      "term": "Loss function",
+      "variants": ["lót phăng sần"],
+      "keep_english": true,
+      "vi_equivalent": "hàm mất mát",
+      "source": "builtin"
+    },
+    {
+      "term": "Epoch",
+      "variants": ["i pốc", "ê pốc"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Batch",
+      "variants": ["bát chơ", "bát sờ"],
+      "keep_english": true,
+      "vi_equivalent": "lô dữ liệu",
+      "source": "builtin"
+    },
+    {
+      "term": "Layer",
+      "variants": ["lây ơ", "lê ơ"],
+      "keep_english": true,
+      "vi_equivalent": "lớp mạng",
+      "source": "builtin"
+    },
+    {
+      "term": "Hyperparameter",
+      "variants": ["hai pơ pa ra mét tơ"],
+      "keep_english": true,
+      "vi_equivalent": "siêu tham số",
+      "source": "builtin"
+    },
+    {
+      "term": "Cross-validation",
+      "variants": ["cờ rót va li đây sần"],
+      "keep_english": true,
+      "vi_equivalent": "kiểm định chéo",
+      "source": "builtin"
+    },
+    {
+      "term": "Dataset",
+      "variants": ["đây tơ sét", "đa tơ sét"],
+      "keep_english": true,
+      "vi_equivalent": "tập dữ liệu",
+      "source": "builtin"
+    },
+    {
+      "term": "Benchmark",
+      "variants": ["bén mác", "ben mác"],
+      "keep_english": true,
+      "vi_equivalent": "bài đo chuẩn",
+      "source": "builtin"
+    },
+    {
+      "term": "Hallucination",
+      "variants": ["ha lu xi nây sần"],
+      "keep_english": true,
+      "vi_equivalent": "ảo giác mô hình",
+      "source": "builtin"
+    },
+    {
+      "term": "Context window",
+      "variants": ["cân tếch uyn đâu"],
+      "keep_english": true,
+      "vi_equivalent": "cửa sổ ngữ cảnh",
+      "source": "builtin"
+    },
+    {
+      "term": "System prompt",
+      "variants": ["xít tầm pờ rôm"],
+      "keep_english": true,
+      "vi_equivalent": "chỉ dẫn hệ thống",
+      "source": "builtin"
+    },
+    {
+      "term": "Function calling",
+      "variants": ["phăng sần côn linh"],
+      "keep_english": true,
+      "vi_equivalent": "gọi hàm",
+      "source": "builtin"
+    },
+    {
+      "term": "Grounding",
+      "variants": ["gờ rao đinh"],
+      "keep_english": true,
+      "vi_equivalent": "neo căn cứ",
+      "source": "builtin"
+    },
+    {
+      "term": "Activation function",
+      "variants": ["ách ti vây sần phăng sần"],
+      "keep_english": true,
+      "vi_equivalent": "hàm kích hoạt",
+      "source": "builtin"
+    },
+    {
+      "term": "Learning rate",
+      "variants": ["lơn ninh rết"],
+      "keep_english": true,
+      "vi_equivalent": "tốc độ học",
+      "source": "builtin"
+    },
+    {
+      "term": "Neural network",
+      "variants": ["niu rồ nét guốc", "niu rần nét guốc"],
+      "keep_english": true,
+      "vi_equivalent": "mạng nơ-ron",
+      "source": "builtin"
+    },
+    {
+      "term": "Reinforcement learning",
+      "variants": ["ri in phót mờn lơn ninh"],
+      "keep_english": true,
+      "vi_equivalent": "học tăng cường",
+      "source": "builtin"
+    },
+    {
+      "term": "Docker",
+      "variants": ["đốc cơ", "đóc cơ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Kubernetes",
+      "variants": ["cu bơ nét tít", "ca tám ét"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Helm",
+      "variants": ["hem chạt", "heo chạt"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Terraform",
+      "variants": ["te ra phom", "tê ra phom"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Ansible",
+      "variants": ["an xi bồ", "en xi bồ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "CI/CD",
+      "variants": ["xi ai xi đi", "xê i xê đê"],
+      "keep_english": true,
+      "vi_equivalent": "tích hợp và triển khai liên tục",
+      "source": "builtin"
+    },
+    {
+      "term": "DevOps",
+      "variants": ["đép óp", "đép óp sờ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Container",
+      "variants": ["cân tên nơ", "con ten nơ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Virtual Machine",
+      "variants": ["vơ chuồ mờ sin"],
+      "keep_english": true,
+      "vi_equivalent": "máy ảo",
+      "source": "builtin"
+    },
+    {
+      "term": "Hypervisor",
+      "variants": ["hai pơ vai dơ"],
+      "keep_english": true,
+      "vi_equivalent": "trình giám sát máy ảo",
+      "source": "builtin"
+    },
+    {
+      "term": "Microservices",
+      "variants": ["míc rô sơ vít", "mai cờ rô sơ vít"],
+      "keep_english": true,
+      "vi_equivalent": "kiến trúc vi dịch vụ",
+      "source": "builtin"
+    },
+    {
+      "term": "Monolith",
+      "variants": ["mô nô lít"],
+      "keep_english": true,
+      "vi_equivalent": "kiến trúc nguyên khối",
+      "source": "builtin"
+    },
+    {
+      "term": "Load Balancer",
+      "variants": ["lốt ba lan xơ", "lốt ba lăn xơ"],
+      "keep_english": true,
+      "vi_equivalent": "bộ cân bằng tải",
+      "source": "builtin"
+    },
+    {
+      "term": "Message Queue",
+      "variants": ["mét xịt kiu"],
+      "keep_english": true,
+      "vi_equivalent": "hàng đợi thông điệp",
+      "source": "builtin"
+    },
+    {
+      "term": "Kafka",
+      "variants": ["cà phờ ca", "cáp ca"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "RabbitMQ",
+      "variants": ["ra bít em kiu"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "AWS",
+      "variants": ["ây đúp liu ét", "a đúp liu ét"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "GCP",
+      "variants": ["gờ xi pi", "giê xê pê"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Azure",
+      "variants": ["a giua", "ơ giua"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "AWS S3",
+      "variants": ["ét ba", "a ma dôn ét ba"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "EC2",
+      "variants": ["i xi tu", "e xê hai"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "AWS Lambda",
+      "variants": ["hàm lam đa", "lam đa ây đúp liu ét"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Linux",
+      "variants": ["li núc", "lai nắc"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Ubuntu",
+      "variants": ["u bun tu", "u bơn tu"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Kernel",
+      "variants": ["kơ nồ", "nhân kơ nồ"],
+      "keep_english": true,
+      "vi_equivalent": "nhân hệ điều hành",
+      "source": "builtin"
+    },
+    {
+      "term": "Thread",
+      "variants": ["thờ rét", "sờ rét"],
+      "keep_english": true,
+      "vi_equivalent": "luồng thực thi",
+      "source": "builtin"
+    },
+    {
+      "term": "Latency",
+      "variants": ["lây tần xi", "la tần xi"],
+      "keep_english": true,
+      "vi_equivalent": "độ trễ",
+      "source": "builtin"
+    },
+    {
+      "term": "Throughput",
+      "variants": ["thờ ru pút", "sờ ru pút"],
+      "keep_english": true,
+      "vi_equivalent": "thông lượng",
+      "source": "builtin"
+    },
+    {
+      "term": "TCP",
+      "variants": ["ti xi pi", "tê xê pê"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "UDP",
+      "variants": ["u đi pi", "iu đi pi"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "DNS",
+      "variants": ["đi en ét", "đê en ét"],
+      "keep_english": true,
+      "vi_equivalent": "hệ thống phân giải tên miền",
+      "source": "builtin"
+    },
+    {
+      "term": "VPN",
+      "variants": ["vi pi en", "vê pê en"],
+      "keep_english": true,
+      "vi_equivalent": "mạng riêng ảo",
+      "source": "builtin"
+    },
+    {
+      "term": "SSH",
+      "variants": ["ét ét hát", "ét hát hát"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "TLS",
+      "variants": ["ti eo ét", "tê lờ ét"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "SSL",
+      "variants": ["ét ét eo", "ét ét lờ"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "OAuth",
+      "variants": ["ô ót", "o ót"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "JWT",
+      "variants": ["giây đúp liu ti", "giót đúp liu ti"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "XSS",
+      "variants": ["ích ét ét", "cờ rót sai sờ cờ ríp tinh"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "CSRF",
+      "variants": ["xi ét a ép", "cê ét rờ ép"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "SQL injection",
+      "variants": ["ét quy eo in giếch sần"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "DDoS",
+      "variants": ["đi đớt", "đê đớt"],
+      "keep_english": true,
+      "vi_equivalent": "tấn công từ chối dịch vụ phân tán",
+      "source": "builtin"
+    },
+    {
+      "term": "Firewall",
+      "variants": ["phai guôn", "phai uôn"],
+      "keep_english": true,
+      "vi_equivalent": "tường lửa",
+      "source": "builtin"
+    },
+    {
+      "term": "Proxy",
+      "variants": ["pờ rốc xi", "pờ ro xi"],
+      "keep_english": true,
+      "vi_equivalent": "máy chủ ủy nhiệm",
+      "source": "builtin"
+    },
+    {
+      "term": "Socket",
+      "variants": ["sóc kít", "sóc két"],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "builtin"
+    },
+    {
+      "term": "Router",
+      "variants": ["rao tơ", "rút tơ"],
+      "keep_english": true,
+      "vi_equivalent": "bộ định tuyến",
+      "source": "builtin"
+    },
+    {
+      "term": "Encryption",
+      "variants": ["en cờ ríp sần"],
+      "keep_english": true,
+      "vi_equivalent": "mã hóa",
+      "source": "builtin"
+    },
+    {
+      "term": "học máy",
+      "variants": ["hoc may"],
+      "keep_english": false,
+      "vi_equivalent": "học máy",
+      "source": "builtin"
+    },
+    {
+      "term": "học sâu",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": "học sâu",
+      "source": "builtin"
+    },
+    {
+      "term": "mạng nơ-ron",
+      "variants": ["mang no ron", "mạng nơ ron"],
+      "keep_english": false,
+      "vi_equivalent": "mạng nơ-ron",
+      "source": "builtin"
+    },
+    {
+      "term": "trí tuệ nhân tạo",
+      "variants": ["tri tue nhan tao"],
+      "keep_english": false,
+      "vi_equivalent": "trí tuệ nhân tạo",
+      "source": "builtin"
+    },
+    {
+      "term": "cơ sở dữ liệu",
+      "variants": ["co so du lieu"],
+      "keep_english": false,
+      "vi_equivalent": "cơ sở dữ liệu",
+      "source": "builtin"
+    },
+    {
+      "term": "thuật toán",
+      "variants": ["thuat toan"],
+      "keep_english": false,
+      "vi_equivalent": "thuật toán",
+      "source": "builtin"
+    },
+    {
+      "term": "cấu trúc dữ liệu",
+      "variants": ["cau truc du lieu"],
+      "keep_english": false,
+      "vi_equivalent": "cấu trúc dữ liệu",
+      "source": "builtin"
+    },
+    {
+      "term": "hệ điều hành",
+      "variants": ["he dieu hanh"],
+      "keep_english": false,
+      "vi_equivalent": "hệ điều hành",
+      "source": "builtin"
+    },
+    {
+      "term": "lập trình hướng đối tượng",
+      "variants": ["lap trinh huong doi tuong"],
+      "keep_english": false,
+      "vi_equivalent": "lập trình hướng đối tượng",
+      "source": "builtin"
+    },
+    {
+      "term": "điện toán đám mây",
+      "variants": ["dien toan dam may"],
+      "keep_english": false,
+      "vi_equivalent": "điện toán đám mây",
+      "source": "builtin"
+    }
+  ]
+}

@@ -23,7 +23,7 @@ def test_config_default_values() -> None:
     cfg = load_config(BACKEND_DIR / "config.yaml")
     assert isinstance(cfg, Config)
     assert cfg.max_file_mb == 500
-    assert cfg.max_duration_min == 120
+    assert cfg.max_duration_min is None
     assert cfg.loudness_lufs == -16
     assert cfg.asr.prompt_max_chars == 400
     assert cfg.llm.max_terms == 60
@@ -261,3 +261,19 @@ def test_llm_invalid_fallback_models_raises_user_error(tmp_path: Path, yaml_body
         load_config(bad)
     assert exc_info.value.message_vi
     assert exc_info.value.hint_vi
+
+
+@pytest.mark.parametrize("bad_val", ["0", "-5", "false", '"120"'])
+def test_invalid_max_duration_min_raises_user_error(tmp_path: Path, bad_val: str) -> None:
+    bad = tmp_path / "bad_dur.yaml"
+    bad.write_text(f"max_duration_min: {bad_val}\n", encoding="utf-8")
+    with pytest.raises(UserError) as exc_info:
+        load_config(bad)
+    assert exc_info.value.message_vi
+    assert exc_info.value.hint_vi
+
+
+def test_positive_max_duration_min_override_loads(tmp_path: Path) -> None:
+    override = tmp_path / "dur.yaml"
+    override.write_text("max_duration_min: 180\n", encoding="utf-8")
+    assert load_config(override).max_duration_min == 180

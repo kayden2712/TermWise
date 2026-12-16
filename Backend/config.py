@@ -104,7 +104,7 @@ class TranscriptConfig:
 @dataclass
 class Config:
     max_file_mb: float = 500
-    max_duration_min: float = 120
+    max_duration_min: float | None = None
     loudness_lufs: float = -16
     loudnorm_mode: str = "2pass"
     asr: ASRConfig = None  # type: ignore[assignment]
@@ -234,10 +234,19 @@ def _validate_config_values(cfg: Config) -> None:
             message_vi=f"Chế độ vận hành mode='{cfg.mode}' không hợp lệ.",
             hint_vi="Chỉ chấp nhận 'web' hoặc 'experiment'.",
         )
-    if cfg.max_file_mb <= 0 or cfg.max_duration_min <= 0:
+    if cfg.max_file_mb <= 0:
         raise UserError(
-            message_vi="Giới hạn dung lượng và độ dài tệp phải lớn hơn 0.",
-            hint_vi="Đặt max_file_mb > 0 và max_duration_min > 0 trong config.yaml.",
+            message_vi="Giới hạn dung lượng tệp phải lớn hơn 0.",
+            hint_vi="Đặt max_file_mb > 0 trong config.yaml.",
+        )
+    if cfg.max_duration_min is not None and (
+        isinstance(cfg.max_duration_min, bool)
+        or not isinstance(cfg.max_duration_min, (int, float))
+        or cfg.max_duration_min <= 0
+    ):
+        raise UserError(
+            message_vi="Giới hạn độ dài tệp phải lớn hơn 0 hoặc để trống (null).",
+            hint_vi="Đặt max_duration_min > 0 hoặc null trong config.yaml.",
         )
     if cfg.asr.bias not in _VALID_ASR_BIAS:
         raise UserError(

@@ -1,6 +1,6 @@
 # Cấu hình mặc định Backend – Đề tài 6 (theo spec.md Task 1)
 max_file_mb: 500
-max_duration_min: 120
+max_duration_min: null
 loudness_lufs: -16
 
 asr:
