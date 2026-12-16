@@ -14,8 +14,8 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from eval.rouge_vi import rouge_vi
-from eval.term_accuracy import term_scores
-from eval.timing import timing_error
+from eval.term_accuracy import term_scores, term_scores_detailed
+from eval.timing import timing_details, timing_error
 from eval.wer import compute_wer
 from schemas import Segment
 
@@ -199,3 +199,85 @@ class TestRougeVi:
         assert rouge_vi("", "") == {"rouge1": pytest.approx(1.0), "rougeL": pytest.approx(1.0)}
         assert rouge_vi("", "xin chào") == {"rouge1": pytest.approx(0.0), "rougeL": pytest.approx(0.0)}
         assert rouge_vi("xin chào", "") == {"rouge1": pytest.approx(0.0), "rougeL": pytest.approx(0.0)}
+
+
+class TestTimingDetails:
+    def test_timing_details_thresholds_and_segments(self) -> None:
+        ref = [
+            Segment(id=0, start=0.0, end=2.0, text="Câu một"),
+            Segment(id=1, start=2.0, end=4.0, text="Câu hai"),
+            Segment(id=2, start=4.0, end=6.0, text="Câu ba"),
+        ]
+        hyp = [
+            Segment(id=0, start=0.1, end=2.1, text="Câu một"),   # drift 0.1 (< 0.2 good)
+            Segment(id=1, start=2.3, end=4.3, text="Câu hai"),   # drift 0.3 (< 0.5 pass)
+            Segment(id=2, start=4.8, end=6.8, text="Câu ba"),    # drift 0.8 (>= 0.5 fail)
+        ]
+        res = timing_details(ref, hyp)
+        assert res["avg_error_s"] == pytest.approx(0.4)
+        assert res["max_error_s"] == pytest.approx(0.8)
+        assert res["within_0_2s_ratio"] == pytest.approx(1 / 3)
+        assert res["within_0_5s_ratio"] == pytest.approx(2 / 3)
+        assert res["num_segments"] == 3
+        assert res["status"] == "pass"
+        assert [s["status"] for s in res["segments"]] == ["good", "pass", "fail"]
+        assert res["segments"][0]["index"] == 0
+        assert res["segments"][0]["ref_start"] == pytest.approx(0.0)
+        assert res["segments"][0]["hyp_start"] == pytest.approx(0.1)
+        assert res["segments"][0]["ref_text"] == "Câu một"
+        assert res["segments"][0]["hyp_text"] == "Câu một"
+
+    def test_timing_details_empty_cases(self) -> None:
+        seg = [Segment(id=0, start=0.0, end=1.0, text="A")]
+        both_empty = timing_details([], [])
+        assert both_empty == {
+            "avg_error_s": 0.0,
+            "max_error_s": 0.0,
+            "within_0_2s_ratio": 1.0,
+            "within_0_5s_ratio": 1.0,
+            "num_segments": 0,
+            "status": "good",
+            "segments": [],
+        }
+
+        missing_hyp = timing_details(seg, [])
+        assert math.isinf(missing_hyp["avg_error_s"])
+        assert math.isinf(missing_hyp["max_error_s"])
+        assert missing_hyp["within_0_2s_ratio"] == 0.0
+        assert missing_hyp["within_0_5s_ratio"] == 0.0
+        assert missing_hyp["num_segments"] == 1
+        assert missing_hyp["status"] == "fail"
+        assert missing_hyp["segments"] == []
+
+
+class TestTermScoresDetailed:
+    def test_term_scores_detailed_splits_without_cross_fp(self) -> None:
+        entries = [
+            {"term": "Python", "variants": ["pai thon"], "domain": "CNTT", "split": "system"},
+            {"term": "Docker", "variants": ["đóc cơ"], "domain": "CNTT", "split": "hidden"},
+        ]
+        res = term_scores_detailed("Học Python và Docker.", "Học Python và đóc cơ.", entries)
+        assert res["mode"] == "count"
+        assert res["system"]["tp"] == 1 and res["system"]["fp"] == 0 and res["system"]["fn"] == 0
+        assert res["hidden"]["tp"] == 0 and res["hidden"]["fp"] == 0 and res["hidden"]["fn"] == 1
+        assert res["missing_terms"][0]["term"] == "Docker"
+        assert res["missing_terms"][0]["found_variants"] == ["đóc cơ"]
+        assert res["extra_terms"] == []
+
+    def test_term_scores_detailed_presence_mode_without_ref(self) -> None:
+        entries = [{"term": "API", "variants": [], "domain": "CNTT", "split": None}]
+        res = term_scores_detailed(None, "Gọi API rồi gọi API thêm lần nữa.", entries)
+        assert res["mode"] == "presence"
+        assert res["overall"]["tp"] == 1 and res["overall"]["fp"] == 0
+        assert res["system"] is None and res["hidden"] is None
+
+    def test_term_scores_detailed_extra_terms_and_dedup(self) -> None:
+        entries = [
+            {"term": "Python", "variants": ["pai thon"], "domain": "CNTT", "split": "system"},
+            {"term": "python", "variants": ["pái thon"], "domain": "CNTT", "split": "system"},
+            {"term": "Docker", "variants": [], "domain": "CNTT", "split": "hidden"},
+        ]
+        res = term_scores_detailed("Học Python.", "Học Python và Docker.", entries)
+        assert res["mode"] == "count"
+        assert res["overall"]["tp"] == 1 and res["overall"]["fp"] == 1 and res["overall"]["fn"] == 0
+        assert res["extra_terms"] == [{"term": "Docker", "expected": 0, "actual": 1, "split": "hidden"}]

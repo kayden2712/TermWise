@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+from typing import Any
 
 
 def _is_case_sensitive_acronym(term: str) -> bool:
@@ -61,6 +62,22 @@ def _count_terms(
     return counts
 
 
+def _summarize_counts(tp: int, fp: int, fn: int) -> dict[str, int | float]:
+    wrong = fn + fp
+    precision = tp / (tp + fp) if (tp + fp) > 0 else (1.0 if fn == 0 else 0.0)
+    recall = tp / (tp + fn) if (tp + fn) > 0 else (1.0 if fp == 0 else 0.0)
+    f1 = (2.0 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
+    return {
+        "wrong": wrong,
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+    }
+
+
 def term_scores(
     ref: str,
     hyp: str,
@@ -93,17 +110,111 @@ def term_scores(
         fn += max(0, expected - actual)
         fp += max(0, actual - expected)
 
-    wrong = fn + fp
-    precision = tp / (tp + fp) if (tp + fp) > 0 else (1.0 if fn == 0 else 0.0)
-    recall = tp / (tp + fn) if (tp + fn) > 0 else (1.0 if fp == 0 else 0.0)
-    f1 = (2.0 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
+    return _summarize_counts(tp, fp, fn)
 
+
+def term_scores_detailed(
+    ref: str | None,
+    hyp: str,
+    entries: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Đánh giá chi tiết thuật ngữ theo phân hoạch system/hidden và phát hiện biến thể."""
+    merged: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        cleaned = unicodedata.normalize("NFC", str(entry["term"])).strip()
+        if not cleaned:
+            continue
+        key = _term_key(cleaned)
+        variants = [
+            v for v in (unicodedata.normalize("NFC", str(raw)).strip() for raw in entry.get("variants", [])) if v
+        ]
+        split = entry.get("split")
+        domain = str(entry.get("domain", ""))
+
+        if key not in merged:
+            merged[key] = {
+                "term": cleaned,
+                "variants": list(dict.fromkeys(variants)),
+                "domain": domain,
+                "split": split,
+            }
+        else:
+            rec = merged[key]
+            rec["variants"] = list(dict.fromkeys([*rec["variants"], *variants]))
+            if not rec["domain"] and domain:
+                rec["domain"] = domain
+            if rec["split"] is None and split is not None:
+                rec["split"] = split
+
+    all_terms = [rec["term"] for rec in merged.values()]
+    compiled_terms = _compile_terms(all_terms, [])
+
+    has_ref = ref is not None and ref.strip() != ""
+    mode = "count" if has_ref else "presence"
+
+    norm_ref = unicodedata.normalize("NFC", ref) if has_ref and ref is not None else ""
+    norm_hyp = unicodedata.normalize("NFC", hyp)
+
+    ref_counts = _count_terms(norm_ref, compiled_terms) if has_ref else Counter()
+    hyp_counts = _count_terms(norm_hyp, compiled_terms)
+
+    totals: dict[str, list[int]] = {
+        "overall": [0, 0, 0],
+        "system": [0, 0, 0],
+        "hidden": [0, 0, 0],
+    }
+    missing_terms: list[dict[str, Any]] = []
+    extra_terms: list[dict[str, Any]] = []
+
+    for key, rec in merged.items():
+        expected = ref_counts[key] if has_ref else 1
+        actual = hyp_counts[key] if has_ref else min(1, hyp_counts[key])
+
+        tp = min(expected, actual)
+        fn = max(0, expected - actual)
+        fp = max(0, actual - expected)
+
+        totals["overall"][0] += tp
+        totals["overall"][1] += fp
+        totals["overall"][2] += fn
+
+        split = rec["split"]
+        if split in ("system", "hidden"):
+            totals[split][0] += tp
+            totals[split][1] += fp
+            totals[split][2] += fn
+
+        if fn > 0:
+            found_variants = [
+                var
+                for var in rec["variants"]
+                if re.search(rf"(?<!\w){re.escape(var)}(?!\w)", norm_hyp, flags=re.IGNORECASE)
+            ]
+            missing_terms.append(
+                {
+                    "term": rec["term"],
+                    "expected": expected,
+                    "actual": actual,
+                    "split": split,
+                    "found_variants": found_variants,
+                }
+            )
+        if fp > 0:
+            extra_terms.append(
+                {
+                    "term": rec["term"],
+                    "expected": expected,
+                    "actual": actual,
+                    "split": split,
+                }
+            )
+
+    has_splits = any(rec["split"] in ("system", "hidden") for rec in merged.values())
     return {
-        "wrong": wrong,
-        "precision": precision,
-        "recall": recall,
-        "f1": f1,
-        "tp": tp,
-        "fp": fp,
-        "fn": fn,
+        "mode": mode,
+        "overall": _summarize_counts(*totals["overall"]),
+        "system": _summarize_counts(*totals["system"]) if has_splits else None,
+        "hidden": _summarize_counts(*totals["hidden"]) if has_splits else None,
+        "missing_terms": missing_terms,
+        "extra_terms": extra_terms,
     }
