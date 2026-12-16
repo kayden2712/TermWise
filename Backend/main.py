@@ -28,6 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 _BACKEND_DIR = Path(__file__).resolve().parent
 _DEFAULT_SESSIONS_DIR = _BACKEND_DIR / "cache" / "sessions"
 _DEFAULT_GLOSSARIES_DIR = _BACKEND_DIR / "glossaries"
+_DEFAULT_RESULTS_DIR = _BACKEND_DIR / "results"
 _FRONTEND_DIST_DIR = _BACKEND_DIR.parent / "Frontend" / "dist"
 
 
@@ -58,6 +59,7 @@ def create_app(
     *,
     sessions_dir: Path | None = None,
     glossaries_dir: Path | None = None,
+    results_dir: Path | None = None,
     asr_backend: ASRBackend | None = None,
     llm_client: LLMClient | None = None,
     wiki_session: Any = None,
@@ -73,6 +75,9 @@ def create_app(
     )
     resolved_glossaries_dir = (
         Path(glossaries_dir) if glossaries_dir is not None else _DEFAULT_GLOSSARIES_DIR
+    )
+    resolved_results_dir = (
+        Path(results_dir) if results_dir is not None else _DEFAULT_RESULTS_DIR
     )
     wiki_cache_dir = (
         resolved_sessions_dir / "_wiki_cache" if sessions_dir is not None else None
@@ -127,6 +132,7 @@ def create_app(
     fastapi_app.state.session_manager = session_manager
     fastapi_app.state.job_worker = job_worker
     fastapi_app.state.glossaries_dir = resolved_glossaries_dir
+    fastapi_app.state.results_dir = resolved_results_dir
 
     @fastapi_app.exception_handler(UserError)
     async def handle_user_error(_request: Request, exc: UserError) -> JSONResponse:

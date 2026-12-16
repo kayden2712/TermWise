@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import unicodedata
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from errors import UserError
-from schemas import Candidate, Paragraph, Replacement, Segment, Term, VariantEvidence, Word
+from schemas import Paragraph, Replacement, Segment, Word
 from summarize import Section, Summary
 
 
@@ -60,119 +60,14 @@ class TermsUploadResponse(BaseModel):
     count: int
 
 
-class DocUploadResponse(BaseModel):
-    chars: int
-
-
-class PrepareRequest(BaseModel):
-    topic: str | None = None
-    use_wiki: bool = False
-    use_transcript: bool = False
-
-
 class JobQueuedResponse(BaseModel):
     status: str = "queued"
     session_id: str
 
 
-class TermDTO(BaseModel):
-    term: str
-    variants: list[str] = Field(default_factory=list)
-    keep_english: bool = True
-    vi_equivalent: str | None = None
-    source: str = "user"
-    source_title: str | None = None
-    source_page: str | None = None
-    retrieved_at: str | None = None
-    score: float | None = None
-
-    def to_term(self) -> Term:
-        return Term(
-            term=normalize_nfc(self.term).strip(),
-            variants=[
-                normalize_nfc(v).strip()
-                for v in self.variants
-                if isinstance(v, str) and normalize_nfc(v).strip()
-            ],
-            keep_english=bool(self.keep_english),
-            vi_equivalent=_nfc_opt(self.vi_equivalent),
-            source=_nfc_opt(self.source) or "user",
-            source_title=_nfc_opt(self.source_title),
-            source_page=_nfc_opt(self.source_page),
-            retrieved_at=_nfc_opt(self.retrieved_at),
-            score=float(self.score) if self.score is not None else None,
-        )
-
-    @classmethod
-    def from_term(cls, item: Term) -> TermDTO:
-        return cls(
-            term=normalize_nfc(item.term),
-            variants=[normalize_nfc(v) for v in item.variants],
-            keep_english=bool(item.keep_english),
-            vi_equivalent=_nfc_opt(item.vi_equivalent),
-            source=normalize_nfc(item.source),
-            source_title=_nfc_opt(item.source_title),
-            source_page=_nfc_opt(item.source_page),
-            retrieved_at=_nfc_opt(item.retrieved_at),
-            score=item.score,
-        )
-
-
-class VariantEvidenceDTO(BaseModel):
-    variant: str
-    segment_id: int
-    sentence: str
-    replaced: str
-    match_count: int
-
-    @classmethod
-    def from_evidence(cls, ev: VariantEvidence) -> VariantEvidenceDTO:
-        return cls(
-            variant=normalize_nfc(ev.variant),
-            segment_id=ev.segment_id,
-            sentence=normalize_nfc(ev.sentence),
-            replaced=normalize_nfc(ev.replaced),
-            match_count=ev.match_count,
-        )
-
-
-class CandidateDTO(BaseModel):
-    term: TermDTO
-    evidence: list[VariantEvidenceDTO] = Field(default_factory=list)
-    status: str = "unverified"
-    flags: list[str] = Field(default_factory=list)
-
-    @classmethod
-    def from_candidate(cls, cand: Candidate) -> CandidateDTO:
-        return cls(
-            term=TermDTO.from_term(cand.term),
-            evidence=[VariantEvidenceDTO.from_evidence(e) for e in cand.evidence],
-            status=normalize_nfc(cand.status),
-            flags=[normalize_nfc(f) for f in cand.flags],
-        )
-
-
-class CandidatesResponse(BaseModel):
-    candidates: list[CandidateDTO]
-    warnings: list[str] = Field(default_factory=list)
-
-
-class SaveGlossaryRequest(BaseModel):
-    domain: str
-    approved_terms: list[TermDTO] = Field(default_factory=list)
-
-
-class SaveGlossaryResponse(BaseModel):
-    domain: str
-    saved_count: int
-    filename: str
-
-
 class RunRequest(BaseModel):
-    domain: str | None = None
-    skip: bool = False
+    topic: str | None = None
     keep_original: bool = True
-    approved_terms: list[TermDTO] = Field(default_factory=list)
     read_mode: Literal["smooth", "verbatim"] = "smooth"
 
 
@@ -319,3 +214,42 @@ class EditsResponse(BaseModel):
 class DeleteSessionResponse(BaseModel):
     deleted: bool = True
     session_id: str
+
+
+class EvalTocItemDTO(BaseModel):
+    start: float
+    title: str
+
+
+class EvalScoreRequest(BaseModel):
+    session_id: str | None = Field(default=None, max_length=128)
+    hyp_text: str | None = Field(default=None, max_length=2_000_000)
+    hyp_subtitle: str | None = Field(default=None, max_length=2_000_000)
+    hyp_summary: str | None = Field(default=None, max_length=2_000_000)
+    hyp_toc: list[EvalTocItemDTO] | None = None
+    ref_text: str | None = Field(default=None, max_length=2_000_000)
+    ref_subtitle: str | None = Field(default=None, max_length=2_000_000)
+    ref_terms_csv: str | None = Field(default=None, max_length=2_000_000)
+    ref_summary: str | None = Field(default=None, max_length=2_000_000)
+    ref_toc: list[EvalTocItemDTO] | None = None
+
+
+class EvalScoreResponse(BaseModel):
+    wer: float | None = None
+    terms: dict[str, Any] | None = None
+    timing: dict[str, Any] | None = None
+    summary: dict[str, Any] | None = None
+    label_warnings: list[str] = Field(default_factory=list)
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class ExperimentRunSummaryDTO(BaseModel):
+    run_id: str
+    created_at: str | None = None
+    split: str | None = None
+    num_items: int | None = None
+    configs: list[str] = Field(default_factory=list)
+
+
+class ExperimentsListResponse(BaseModel):
+    runs: list[ExperimentRunSummaryDTO] = Field(default_factory=list)

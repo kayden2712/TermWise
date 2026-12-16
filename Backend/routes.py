@@ -6,40 +6,48 @@ import logging
 import re
 import uuid
 from collections.abc import Iterator
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from api_schemas import (
     APIError,
-    CandidateDTO,
-    CandidatesResponse,
     DeleteSessionResponse,
-    DocUploadResponse,
     DomainItem,
     DomainsResponse,
     EditsRequest,
     EditsResponse,
     ErrorResponse,
+    EvalScoreRequest,
+    EvalScoreResponse,
+    ExperimentRunSummaryDTO,
+    ExperimentsListResponse,
     FileUploadResponse,
     JobQueuedResponse,
     ParagraphDTO,
-    PrepareRequest,
     ReplacementDTO,
     ResultResponse,
     RunRequest,
-    SaveGlossaryRequest,
-    SaveGlossaryResponse,
     SegmentDTO,
     SessionCreateResponse,
     StatusResponse,
     SummaryDTO,
     TermsUploadResponse,
+    _nfc_opt,
     normalize_nfc,
 )
 from config import Config
 from errors import UserError
+from eval.service import (
+    list_experiment_runs,
+    load_experiment_run,
+    parse_subtitle_text,
+    parse_terms_csv,
+    score_single_evaluation,
+)
 from export import export_docx, export_txt
 from glossary import load_glossary, load_user_terms
 from jobs import JobWorker
@@ -47,8 +55,6 @@ from preprocess import validate_input
 from schemas import validate_segments
 from session import SessionManager
 from subtitle import build_cues, to_srt, to_vtt
-from transcript_terms import extract_doc_text
-from wiki_terms import save_domain_glossary
 
 _LOGGER = logging.getLogger(__name__)
 _UPLOAD_CHUNK_BYTES = 64 * 1024
@@ -86,6 +92,10 @@ def _get_cfg(request: Request) -> Config:
 
 def _get_glossaries_dir(request: Request) -> Path:
     return request.app.state.glossaries_dir
+
+
+def _get_results_dir(request: Request) -> Path:
+    return request.app.state.results_dir
 
 
 def _safe_extension(filename: str | None) -> str:
@@ -345,117 +355,6 @@ async def upload_user_terms(
         manager.end_op(session)
 
 
-@router.post("/sessions/{session_id}/doc", response_model=DocUploadResponse)
-async def upload_reference_doc(
-    session_id: str,
-    request: Request,
-    file: UploadFile = File(...),
-) -> DocUploadResponse:
-    manager = _get_manager(request)
-    cfg = _get_cfg(request)
-
-    session = manager.begin_op(session_id)
-    tmp_path: Path | None = None
-    try:
-        ext = _safe_extension(file.filename)
-        max_bytes = int(cfg.transcript.max_doc_mb * 1024 * 1024)
-        tmp_path = session.session_dir / f".upload_doc_{uuid.uuid4().hex[:8]}{ext}"
-
-        await _stream_upload_to_path(
-            upload=file,
-            dest=tmp_path,
-            max_bytes=max_bytes,
-            limit_mb=cfg.transcript.max_doc_mb,
-            label_vi="tài liệu tham khảo",
-        )
-
-        doc_text = extract_doc_text(tmp_path, cfg.transcript.max_doc_chars)
-
-        with manager.lock:
-            if session.deleted:
-                raise APIError(
-                    message_vi="Phiên làm việc đã bị xóa trong lúc tải tài liệu.",
-                    hint_vi="Hãy tạo phiên mới và thử lại.",
-                    status_code=404,
-                )
-            if session.doc_path is not None and session.doc_path.exists():
-                try:
-                    session.doc_path.unlink()
-                except OSError:
-                    pass
-            final_path = session.session_dir / f"doc{ext}"
-            tmp_path.replace(final_path)
-            tmp_path = None
-            session.doc_path = final_path
-            session.doc_text = doc_text
-
-        _LOGGER.info(
-            "Uploaded reference doc for session %s (chars=%d)",
-            session.session_id,
-            len(doc_text),
-        )
-        return DocUploadResponse(chars=len(doc_text))
-    finally:
-        if tmp_path is not None and tmp_path.exists():
-            try:
-                tmp_path.unlink()
-            except OSError:
-                pass
-        manager.end_op(session)
-
-
-@router.post("/sessions/{session_id}/prepare", response_model=JobQueuedResponse, status_code=202)
-def start_prepare(
-    session_id: str,
-    body: PrepareRequest,
-    request: Request,
-) -> JobQueuedResponse:
-    worker = _get_worker(request)
-    worker.enqueue_prepare(session_id, body)
-    return JobQueuedResponse(status="queued", session_id=session_id.lower())
-
-
-@router.get("/sessions/{session_id}/candidates", response_model=CandidatesResponse)
-def get_candidates(session_id: str, request: Request) -> CandidatesResponse:
-    manager = _get_manager(request)
-    with manager.lock:
-        session = manager.get_session(session_id, touch=True)
-        if not session.prepare_done:
-            raise APIError(
-                message_vi="Bước chuẩn bị thuật ngữ chưa hoàn tất nên chưa có danh sách ứng viên.",
-                hint_vi="Hãy gọi /prepare và chờ trạng thái hoàn tất trước khi lấy danh sách ứng viên.",
-                status_code=409,
-            )
-        candidates_dto = [CandidateDTO.from_candidate(c) for c in session.candidates]
-        warnings = list(session.candidate_warnings)
-    return CandidatesResponse(candidates=candidates_dto, warnings=warnings)
-
-
-@router.post("/sessions/{session_id}/glossary", response_model=SaveGlossaryResponse)
-def save_glossary(
-    session_id: str,
-    body: SaveGlossaryRequest,
-    request: Request,
-) -> SaveGlossaryResponse:
-    manager = _get_manager(request)
-    glossaries_dir = _get_glossaries_dir(request)
-    manager.get_session(session_id, touch=True)
-
-    approved = [item.to_term() for item in body.approved_terms if item.term.strip()]
-    saved_path = save_domain_glossary(body.domain, approved, glossaries_dir)
-    _LOGGER.info(
-        "Saved domain glossary '%s' from session %s (approved=%d)",
-        saved_path.stem,
-        session_id.lower(),
-        len(approved),
-    )
-    return SaveGlossaryResponse(
-        domain=saved_path.stem,
-        saved_count=len(approved),
-        filename=saved_path.name,
-    )
-
-
 @router.post("/sessions/{session_id}/run", response_model=JobQueuedResponse, status_code=202)
 def start_run(
     session_id: str,
@@ -690,3 +589,134 @@ def delete_session(session_id: str, request: Request) -> DeleteSessionResponse:
     manager = _get_manager(request)
     manager.delete_session(session_id)
     return DeleteSessionResponse(deleted=True, session_id=session_id.lower())
+
+
+@router.post("/eval/score", response_model=EvalScoreResponse)
+def evaluate_score(body: EvalScoreRequest, request: Request) -> EvalScoreResponse:
+    session_id = _nfc_opt(body.session_id)
+    hyp_text = _nfc_opt(body.hyp_text)
+    hyp_subtitle = _nfc_opt(body.hyp_subtitle)
+    hyp_summary = _nfc_opt(body.hyp_summary)
+    hyp_toc = (
+        [{"start": float(item.start), "title": normalize_nfc(item.title)} for item in body.hyp_toc]
+        if body.hyp_toc is not None
+        else None
+    )
+
+    ref_text = _nfc_opt(body.ref_text)
+    ref_subtitle = _nfc_opt(body.ref_subtitle)
+    ref_terms_csv = _nfc_opt(body.ref_terms_csv)
+    ref_summary = _nfc_opt(body.ref_summary)
+    ref_toc = (
+        [{"start": float(item.start), "title": normalize_nfc(item.title)} for item in body.ref_toc]
+        if body.ref_toc is not None
+        else None
+    )
+
+    hyp_segments = None
+    resolved_session_id: str | None = None
+    if session_id is not None:
+        manager = _get_manager(request)
+        with manager.lock:
+            session = manager.get_session(session_id, touch=True)
+            if not session.run_done or session.result_processed is None:
+                raise APIError(
+                    message_vi="Phiên làm việc chưa hoàn tất chuyển đổi nên chưa thể chấm điểm.",
+                    hint_vi="Hãy đợi quá trình xử lý hoàn tất trước khi thực hiện đánh giá.",
+                    status_code=400,
+                )
+            resolved_session_id = session.session_id
+            hyp_segments = list(session.result_processed)
+            session_summary = session.result_summary
+        if hyp_summary is None and session_summary is not None:
+            hyp_summary = _nfc_opt(session_summary.overall)
+        if hyp_toc is None and session_summary is not None:
+            hyp_toc = [
+                {"start": float(sec.start), "title": normalize_nfc(sec.title)}
+                for sec in session_summary.sections
+            ]
+    elif not any((hyp_text, hyp_subtitle, hyp_summary, hyp_toc)):
+        raise APIError(
+            message_vi="Thiếu dữ liệu đầu ra của hệ thống để chấm điểm.",
+            hint_vi="Hãy chọn một phiên đã xử lý hoặc nhập văn bản/phụ đề/tóm tắt/mục lục đầu ra.",
+            status_code=400,
+        )
+
+    if not any((ref_text, ref_subtitle, ref_terms_csv, ref_summary, ref_toc)):
+        raise APIError(
+            message_vi="Chưa có nhãn chuẩn nào để chấm điểm.",
+            hint_vi="Hãy nhập ít nhất một loại nhãn chuẩn (L2 văn bản, L3 phụ đề, L4 thuật ngữ hoặc L5 tóm tắt/mục lục).",
+            status_code=400,
+        )
+
+    try:
+        if hyp_subtitle is not None:
+            hyp_segments = parse_subtitle_text(hyp_subtitle)
+        ref_segments = parse_subtitle_text(ref_subtitle) if ref_subtitle is not None else None
+        ref_terms = parse_terms_csv(ref_terms_csv) if ref_terms_csv is not None else None
+        result = score_single_evaluation(
+            hyp_text=hyp_text,
+            hyp_segments=hyp_segments,
+            hyp_summary=hyp_summary,
+            hyp_toc=hyp_toc,
+            ref_text=ref_text,
+            ref_segments=ref_segments,
+            ref_terms=ref_terms,
+            ref_summary=ref_summary,
+            ref_toc=ref_toc,
+        )
+    except UserError as exc:
+        raise APIError(
+            message_vi=exc.message_vi,
+            hint_vi=exc.hint_vi,
+            status_code=400,
+        ) from None
+
+    source = "session" if resolved_session_id is not None else "manual"
+    _LOGGER.info(
+        "Scored evaluation (source=%s, session_id=%s, hyp_segments=%d, ref_segments=%d, ref_terms=%d, warnings=%d)",
+        source,
+        resolved_session_id or "-",
+        len(hyp_segments) if hyp_segments else 0,
+        len(ref_segments) if ref_segments else 0,
+        len(ref_terms) if ref_terms else 0,
+        len(result["label_warnings"]),
+    )
+    return EvalScoreResponse(
+        wer=result["wer"],
+        terms=result["terms"],
+        timing=result["timing"],
+        summary=result["summary"],
+        label_warnings=result["label_warnings"],
+        meta={
+            "source": source,
+            "session_id": resolved_session_id,
+            "evaluated_at": datetime.now(timezone.utc).isoformat(),
+        },
+    )
+
+
+@router.get("/eval/experiments", response_model=ExperimentsListResponse)
+def list_experiments(request: Request) -> ExperimentsListResponse:
+    results_dir = _get_results_dir(request)
+    runs = list_experiment_runs(results_dir)
+    _LOGGER.info("Listed experiment runs (count=%d)", len(runs))
+    return ExperimentsListResponse(
+        runs=[ExperimentRunSummaryDTO(**row) for row in runs]
+    )
+
+
+@router.get("/eval/experiments/{run_id}")
+def get_experiment_detail(run_id: str, request: Request) -> dict[str, Any]:
+    results_dir = _get_results_dir(request)
+    try:
+        payload = load_experiment_run(results_dir, run_id)
+    except UserError as exc:
+        status_code = 404 if "Không tìm thấy" in exc.message_vi else 400
+        raise APIError(
+            message_vi=exc.message_vi,
+            hint_vi=exc.hint_vi,
+            status_code=status_code,
+        ) from None
+    _LOGGER.info("Loaded experiment run %s", run_id)
+    return payload
