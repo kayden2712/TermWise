@@ -14,7 +14,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from config import Config, load_config
+from config import Config, LLMConfig, _validate_config_values, load_config
 from errors import UserError
 from schemas import Replacement, Segment, Term, Word, validate_segments
 
@@ -187,3 +187,52 @@ def test_word_probability_default_and_validation() -> None:
         validate_segments([Segment(id=0, start=0.0, end=1.0, text="Python", words=[Word(0.0, 0.5, "Python", 1.2)])])
     with pytest.raises(ValueError):
         validate_segments([Segment(id=0, start=0.0, end=1.0, text="Python", words=[Word(0.0, 0.5, "Python", -0.05)])])
+
+
+def test_model_for_falls_back_to_default() -> None:
+    cfg = LLMConfig(model="m", flow1_model="", flow2_model="f2")
+    assert cfg.model_for("flow1") == "m"
+    assert cfg.model_for("flow2") == "f2"
+    assert cfg.model_for("summary") == "m"
+
+
+def test_new_defaults_keep_old_behaviour() -> None:
+    cfg = LLMConfig(model="m")
+    assert (cfg.max_concurrency, cfg.use_summary, cfg.fallback_models) == (1, False, [])
+    assert cfg.reasoning_effort is None
+
+
+def test_llm_invalid_max_concurrency_raises_user_error() -> None:
+    cfg = Config(llm=LLMConfig(max_concurrency=0))
+    with pytest.raises(UserError) as exc_info:
+        _validate_config_values(cfg)
+    assert exc_info.value.message_vi
+    assert exc_info.value.hint_vi
+
+
+@pytest.mark.parametrize("effort", ["max", ""])
+def test_llm_invalid_reasoning_effort_raises_user_error(effort: str) -> None:
+    cfg = Config(llm=LLMConfig(reasoning_effort=effort))
+    with pytest.raises(UserError) as exc_info:
+        _validate_config_values(cfg)
+    assert exc_info.value.message_vi
+    assert exc_info.value.hint_vi
+
+
+def test_llm_routing_config_yaml_and_override(tmp_path: Path) -> None:
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    assert cfg.llm.model == "openai/gpt-oss-120b"
+    assert cfg.llm.flow1_model == "openai/gpt-oss-120b"
+    assert cfg.llm.flow2_model == "openai/gpt-oss-20b"
+    assert cfg.llm.summary_model == "openai/gpt-oss-120b"
+    assert cfg.llm.fallback_models == ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]
+    assert cfg.llm.reasoning_effort == "low"
+    assert cfg.llm.use_summary is False
+    assert cfg.llm.max_concurrency == 2
+
+    override = tmp_path / "llm_override.yaml"
+    override.write_text("llm:\n  reasoning_effort: null\n  max_concurrency: 4\n", encoding="utf-8")
+    merged = load_config(override)
+    assert merged.llm.reasoning_effort is None
+    assert merged.llm.max_concurrency == 4
+    assert merged.llm.model_for("flow2") == "openai/gpt-oss-20b"

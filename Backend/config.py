@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import unicodedata
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 
@@ -15,6 +15,8 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config.yaml"
 _VALID_MODES = {"web", "experiment"}
 _VALID_ASR_BIAS = {"hotwords", "initial_prompt"}
 _VALID_ASR_PIPELINES = {"batched", "standard"}
+_VALID_LOUDNORM_MODES = {"2pass", "1pass", "off"}
+_VALID_REASONING_EFFORTS = {None, "low", "medium", "high"}
 
 
 @dataclass
@@ -29,6 +31,8 @@ class ASRConfig:
     raw_pipeline: str = "batched"
     main_pipeline: str = "standard"
     batch_size: int = 8
+    compute_type: str = "int8_float16"
+    beam_size: int = 3
     word_timestamps: bool = True
     chunk_duration_s: int = 600
     chunk_overlap_s: int = 15
@@ -47,8 +51,26 @@ class GlossaryConfig:
 @dataclass
 class LLMConfig:
     model: str = "gpt-4o-mini"
+    flow1_model: str | None = None
+    flow2_model: str | None = None
+    summary_model: str | None = None
+    fallback_models: list[str] = field(default_factory=list)
+    reasoning_effort: str | None = None
+    max_concurrency: int = 1
+    use_summary: bool = False
     max_terms: int = 60
     max_retries: int = 2
+
+    def model_for(self, task: Literal["flow1", "flow2", "summary"]) -> str:
+        """Trả về model riêng cho tác vụ nếu có, ngược lại dùng model mặc định."""
+        per_task = {
+            "flow1": self.flow1_model,
+            "flow2": self.flow2_model,
+            "summary": self.summary_model,
+        }
+        if task not in per_task:
+            raise ValueError(f"Unknown LLM task: {task!r}")
+        return per_task[task] or self.model
 
 
 @dataclass
@@ -81,6 +103,7 @@ class Config:
     max_file_mb: float = 500
     max_duration_min: float = 120
     loudness_lufs: float = -16
+    loudnorm_mode: str = "2pass"
     asr: ASRConfig = None  # type: ignore[assignment]
     glossary: GlossaryConfig = None  # type: ignore[assignment]
     llm: LLMConfig = None  # type: ignore[assignment]
@@ -231,10 +254,15 @@ def _validate_config_values(cfg: Config) -> None:
             message_vi="Giá trị asr.prompt_max_chars phải lớn hơn 0.",
             hint_vi="Đặt asr.prompt_max_chars là số nguyên dương (mặc định 400).",
         )
-    if cfg.asr.hotwords_max_chars <= 0 or cfg.asr.hotwords_max_terms <= 0 or cfg.asr.batch_size <= 0:
+    if cfg.asr.hotwords_max_chars <= 0 or cfg.asr.hotwords_max_terms <= 0 or cfg.asr.batch_size <= 0 or cfg.asr.beam_size <= 0:
         raise UserError(
-            message_vi="Các giá trị asr.hotwords_max_chars, asr.hotwords_max_terms và asr.batch_size phải lớn hơn 0.",
-            hint_vi="Đặt hotwords_max_chars=200, hotwords_max_terms=30 và batch_size=8 (hoặc số nguyên dương).",
+            message_vi="Các giá trị asr.hotwords_max_chars, asr.hotwords_max_terms, asr.batch_size và asr.beam_size phải lớn hơn 0.",
+            hint_vi="Đặt hotwords_max_chars=200, hotwords_max_terms=30, batch_size=8 và beam_size=3 (hoặc số nguyên dương).",
+        )
+    if cfg.loudnorm_mode not in _VALID_LOUDNORM_MODES:
+        raise UserError(
+            message_vi=f"Chế độ chuẩn hóa âm lượng loudnorm_mode='{cfg.loudnorm_mode}' không hợp lệ.",
+            hint_vi="Chỉ chấp nhận '2pass', '1pass' hoặc 'off' cho loudnorm_mode.",
         )
     if not (0.0 <= cfg.asr.low_prob_threshold <= 1.0):
         raise UserError(
@@ -250,6 +278,20 @@ def _validate_config_values(cfg: Config) -> None:
         raise UserError(
             message_vi="Tham số llm.max_terms phải > 0 và llm.max_retries phải >= 0.",
             hint_vi="Kiểm tra lại nhóm cấu hình llm trong config.yaml.",
+        )
+    if (
+        isinstance(cfg.llm.max_concurrency, bool)
+        or not isinstance(cfg.llm.max_concurrency, int)
+        or cfg.llm.max_concurrency < 1
+    ):
+        raise UserError(
+            message_vi=f"Tham số llm.max_concurrency={cfg.llm.max_concurrency!r} phải là số nguyên >= 1.",
+            hint_vi="Đặt llm.max_concurrency >= 1 trong config.yaml (mặc định 1).",
+        )
+    if cfg.llm.reasoning_effort not in _VALID_REASONING_EFFORTS:
+        raise UserError(
+            message_vi=f"Giá trị llm.reasoning_effort={cfg.llm.reasoning_effort!r} không hợp lệ.",
+            hint_vi="Chỉ chấp nhận null, 'low', 'medium' hoặc 'high' cho llm.reasoning_effort.",
         )
     if cfg.subtitle.max_chars <= 0 or cfg.subtitle.max_lines <= 0:
         raise UserError(
@@ -287,11 +329,16 @@ def load_config(path: Path | None = None) -> Config:
             _validate_keys(override_data, override_path.name)
             merged = _deep_merge(base_data, override_data)
 
+    raw_loudnorm_mode = merged.get("loudnorm_mode", "2pass")
+    if raw_loudnorm_mode is False:
+        raw_loudnorm_mode = "off"
+
     try:
         cfg = Config(
             max_file_mb=merged["max_file_mb"],
             max_duration_min=merged["max_duration_min"],
             loudness_lufs=merged["loudness_lufs"],
+            loudnorm_mode=raw_loudnorm_mode,
             asr=ASRConfig(**merged.get("asr", {})),
             glossary=GlossaryConfig(**merged.get("glossary", {})),
             llm=LLMConfig(**merged.get("llm", {})),

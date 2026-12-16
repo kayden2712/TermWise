@@ -14,6 +14,8 @@ asr:
   raw_pipeline: batched
   main_pipeline: standard
   batch_size: 8
+  compute_type: int8_float16
+  beam_size: 3
   word_timestamps: true
   chunk_duration_s: 600
   chunk_overlap_s: 15
@@ -28,6 +30,13 @@ glossary:
 
 llm:
   model: openai/gpt-oss-120b
+  flow1_model: openai/gpt-oss-120b
+  flow2_model: openai/gpt-oss-20b
+  summary_model: openai/gpt-oss-120b
+  fallback_models: [openai/gpt-oss-20b, qwen/qwen3.8-27b, openai/gpt-oss-120b]
+  reasoning_effort: "low"
+  use_summary: false
+  max_concurrency: 2
   max_terms: 60
   max_retries: 2
 
