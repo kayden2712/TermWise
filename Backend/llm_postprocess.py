@@ -1277,3 +1277,55 @@ def run_flow2(
                 prev_summary = _summarize_paragraphs(chunk_paragraphs)
 
     return (result_paragraphs, warnings)
+
+
+_PARA_GAP_S = 1.5
+_PARA_MIN_CHARS = 350
+_PARA_MAX_CHARS = 900
+_PARA_SENTENCE_ENDINGS = (".", "!", "?", "…")
+
+
+def build_verbatim_paragraphs(segments: list[Segment]) -> list[Paragraph]:
+    """Gom các đoạn đã hiệu đính thành đoạn văn nguyên văn theo khoảng lặng, dấu câu và độ dài."""
+    paragraphs: list[Paragraph] = []
+    current_parts: list[str] = []
+    current_start = 0.0
+    current_end = 0.0
+    current_chars = 0
+
+    def _flush() -> None:
+        p_end = current_end if current_end > current_start else current_start + 0.01
+        paragraphs.append(
+            Paragraph(start=current_start, end=p_end, text=" ".join(current_parts))
+        )
+
+    for seg in segments:
+        seg_text = _nfc(seg.text).strip()
+        if not seg_text:
+            continue
+
+        if current_parts:
+            should_split = (
+                seg.start - current_end >= _PARA_GAP_S
+                or (
+                    current_chars >= _PARA_MIN_CHARS
+                    and current_parts[-1].endswith(_PARA_SENTENCE_ENDINGS)
+                )
+                or current_chars + 1 + len(seg_text) > _PARA_MAX_CHARS
+            )
+            if not should_split:
+                current_parts.append(seg_text)
+                current_end = max(current_end, seg.end)
+                current_chars += 1 + len(seg_text)
+                continue
+            _flush()
+
+        current_parts = [seg_text]
+        current_start = seg.start
+        current_end = seg.end
+        current_chars = len(seg_text)
+
+    if current_parts:
+        _flush()
+
+    return paragraphs

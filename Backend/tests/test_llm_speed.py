@@ -15,7 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from config import load_config
-from llm_postprocess import _map_ordered, run_flow1
+from llm_postprocess import _map_ordered, build_verbatim_paragraphs, run_flow1
 from schemas import Segment, Term
 
 
@@ -262,3 +262,48 @@ def test_context_uses_previous_input() -> None:
     assert len(batch2_prompts) == 1
     assert "INPUT_TAIL_MARKER" in batch2_prompts[0]
     assert "LLM_OUTPUT_MARKER" not in batch2_prompts[0]
+
+
+def seg(text: str, start: float, end: float, seg_id: int = 0) -> Segment:
+    return Segment(id=seg_id, start=start, end=end, text=text)
+
+
+def test_split_on_gap() -> None:
+    ps = build_verbatim_paragraphs([seg("a.", 0, 1), seg("b.", 2.5, 3)])
+    assert [(p.start, p.end) for p in ps] == [(0, 1), (2.5, 3)]
+
+
+def test_text_preserved_exactly() -> None:
+    segs = [seg("Ờ, à,", 0, 1), seg("thì là vậy.", 1.1, 2)]
+    assert build_verbatim_paragraphs(segs)[0].text == "Ờ, à, thì là vậy."
+
+
+def test_unpunctuated_stream_is_capped() -> None:
+    segs = [seg("x" * 100, i, i + 1) for i in range(30)]
+    ps = build_verbatim_paragraphs(segs)
+    assert len(ps) > 1 and max(len(p.text) for p in ps) <= 900
+
+
+def test_empty() -> None:
+    assert build_verbatim_paragraphs([]) == []
+
+
+def test_split_on_sentence_end_at_min_chars_threshold() -> None:
+    # 3 câu mỗi câu 100 ký tự => 100 + 1 + 100 + 1 + 100 = 302 < 350: chưa tách;
+    # câu thứ 4 đưa tổng lên 403 >= 350 và kết thúc bằng '.': tách trước câu thứ 5.
+    sent = "a" * 99 + "."
+    segs = [seg(sent, i, i + 0.5, seg_id=i) for i in range(5)]
+    ps = build_verbatim_paragraphs(segs)
+    assert len(ps) == 2
+    assert len(ps[0].text) == 403
+    assert ps[1].text == sent
+
+    # Kiểm tra sát ranh giới 349 vs 350 ký tự
+    below = [seg("b" * 348 + ".", 0, 1, seg_id=0), seg("c.", 1.1, 2, seg_id=1)]
+    assert len(build_verbatim_paragraphs(below)) == 1
+
+    at_threshold = [seg("b" * 349 + ".", 0, 1, seg_id=0), seg("c.", 1.1, 2, seg_id=1)]
+    ps_at = build_verbatim_paragraphs(at_threshold)
+    assert len(ps_at) == 2
+    assert len(ps_at[0].text) == 350
+    assert ps_at[1].text == "c."
