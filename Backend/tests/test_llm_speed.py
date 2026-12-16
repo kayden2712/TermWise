@@ -1,17 +1,21 @@
-"""Kiểm thử tăng tốc Luồng 1: chỉ retry các đoạn lỗi (Task 4)."""
+"""Kiểm thử tăng tốc Luồng 1: chỉ retry các đoạn lỗi (Task 4) và chạy song song (Task 5)."""
 
 from __future__ import annotations
 
 import json
 import sys
+import threading
+import time
 from pathlib import Path
+
+import pytest
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from config import load_config
-from llm_postprocess import run_flow1
+from llm_postprocess import _map_ordered, run_flow1
 from schemas import Segment, Term
 
 
@@ -144,3 +148,117 @@ def test_no_retry_when_max_retries_zero() -> None:
     assert [s.text for s in out] == [edited_1, segs[1].text, edited_3]
     assert len(warnings) == 1
     assert "id=2" in warnings[0]
+
+
+def _extract_prompt_items(prompt: str) -> list[dict]:
+    marker = "Các đoạn cần hiệu đính"
+    tail = prompt.split(marker, 1)[-1]
+    return json.loads(tail.split(":\n", 1)[1])
+
+
+class DeterministicBatchLLM:
+    """LLM giả tất định và an toàn đa luồng, suy ra phản hồi trực tiếp từ prompt."""
+
+    def __init__(self, transform=None, barrier: threading.Barrier | None = None) -> None:
+        self._transform = transform or (lambda item: f"{item['text']} [ok]")
+        self._barrier = barrier
+        self._lock = threading.Lock()
+        self.calls: list[tuple[str, str, list[int]]] = []
+        self.barrier_broken = False
+
+    def complete(self, system: str, prompt: str) -> str:
+        items = _extract_prompt_items(prompt)
+        with self._lock:
+            self.calls.append((system, prompt, [item["id"] for item in items]))
+        if self._barrier is not None:
+            try:
+                self._barrier.wait()
+            except threading.BrokenBarrierError:
+                with self._lock:
+                    self.barrier_broken = True
+                raise
+        reply = [{"id": item["id"], "text": self._transform(item)} for item in items]
+        return json.dumps(reply, ensure_ascii=False)
+
+
+def test_map_ordered_keeps_order() -> None:
+    out = _map_ordered(lambda d: (time.sleep(d), d)[1], [0.05, 0.0], 2)
+    assert out == [0.05, 0.0]
+
+
+@pytest.mark.parametrize("items", [[], [1]])
+def test_map_ordered_small_inputs(items: list[int]) -> None:
+    assert _map_ordered(lambda x: x, items, 2) == items
+
+
+def test_flow1_concurrent_matches_sequential() -> None:
+    segs = [
+        Segment(
+            id=i,
+            start=float(i * 3),
+            end=float(i * 3 + 2.5),
+            text=f"Đoạn bài giảng số {i} về lập trình Python cơ bản",
+        )
+        for i in range(70)
+    ]
+    seq_llm = DeterministicBatchLLM()
+    par_llm = DeterministicBatchLLM()
+
+    seq_out, seq_warnings = call_flow1(seq_llm, segs, max_concurrency=1)
+    par_out, par_warnings = call_flow1(par_llm, segs, max_concurrency=2)
+
+    assert seq_warnings == []
+    assert par_warnings == []
+    assert [s.id for s in par_out] == [s.id for s in seq_out]
+    assert [s.text for s in par_out] == [s.text for s in seq_out]
+    assert par_out == seq_out
+
+
+def test_flow1_batches_overlap() -> None:
+    segs = [
+        Segment(
+            id=i,
+            start=float(i * 3),
+            end=float(i * 3 + 2.5),
+            text=f"Đoạn số {i} kiểm tra chạy song song giữa hai khối",
+        )
+        for i in range(35)
+    ]
+    barrier = threading.Barrier(2, timeout=2)
+    llm = DeterministicBatchLLM(barrier=barrier)
+
+    out, warnings = call_flow1(llm, segs, max_concurrency=2)
+
+    assert not llm.barrier_broken
+    assert not barrier.broken
+    assert warnings == []
+    assert len(out) == 35
+    assert len(llm.calls) == 2
+
+
+def test_context_uses_previous_input() -> None:
+    segs = [
+        Segment(
+            id=i,
+            start=float(i * 3),
+            end=float(i * 3 + 2.5),
+            text=f"Đoạn số {i} INPUT_TAIL_MARKER" if i in (28, 29) else f"Đoạn số {i} nội dung bình thường",
+        )
+        for i in range(35)
+    ]
+    llm = DeterministicBatchLLM(
+        transform=lambda item: (
+            f"Đoạn số {item['id']} LLM_OUTPUT_MARKER."
+            if item["id"] in (28, 29)
+            else f"{item['text']}."
+        )
+    )
+
+    out, warnings = call_flow1(llm, segs, max_concurrency=2)
+
+    assert warnings == []
+    assert len(out) == 35
+    batch2_prompts = [prompt for _, prompt, ids in llm.calls if 30 in ids]
+    assert len(batch2_prompts) == 1
+    assert "INPUT_TAIL_MARKER" in batch2_prompts[0]
+    assert "LLM_OUTPUT_MARKER" not in batch2_prompts[0]

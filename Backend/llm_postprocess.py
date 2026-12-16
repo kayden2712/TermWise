@@ -6,7 +6,8 @@ import json
 import math
 import re
 import unicodedata
-from typing import Any, Literal
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable, Literal, TypeVar
 
 from rapidfuzz import fuzz
 
@@ -843,6 +844,18 @@ def _process_flow1_batch(
     return (batch_output, warnings)
 
 
+_T = TypeVar("_T")
+_R = TypeVar("_R")
+
+
+def _map_ordered(fn: Callable[[_T], _R], items: list[_T], max_workers: int) -> list[_R]:
+    """Ánh xạ `fn` trên `items` theo đúng thứ tự đầu vào; chạy tuần tự nếu <= 1."""
+    if max_workers <= 1 or len(items) <= 1:
+        return [fn(item) for item in items]
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(items))) as executor:
+        return list(executor.map(fn, items))
+
+
 def run_flow1(
     segments: list[Segment],
     terms: list[Term],
@@ -856,13 +869,22 @@ def run_flow1(
     system_prompt = _build_system_prompt()
     batches = _split_batches(segments)
 
-    result_segments: list[Segment] = []
-    warnings: list[str] = []
-    prev_summary = ""
-    prev_tail: list[Segment] = []
-
+    tasks: list[tuple[int, list[Segment], str, list[Segment]]] = []
     for batch_idx, batch in enumerate(batches):
-        batch_output, batch_warnings = _process_flow1_batch(
+        if batch_idx == 0:
+            prev_summary = ""
+            prev_tail: list[Segment] = []
+        else:
+            prev_batch = batches[batch_idx - 1]
+            prev_summary = _summarize_batch(prev_batch)
+            prev_tail = prev_batch[-2:]
+        tasks.append((batch_idx, batch, prev_summary, prev_tail))
+
+    def _run_batch(
+        task: tuple[int, list[Segment], str, list[Segment]],
+    ) -> tuple[list[Segment], list[str]]:
+        batch_idx, batch, prev_summary, prev_tail = task
+        return _process_flow1_batch(
             batch=batch,
             batch_idx=batch_idx,
             terms=terms,
@@ -872,13 +894,16 @@ def run_flow1(
             prev_summary=prev_summary,
             prev_tail=prev_tail,
         )
+
+    batch_results = _map_ordered(_run_batch, tasks, max_workers=cfg.llm.max_concurrency)
+
+    result_segments: list[Segment] = []
+    warnings: list[str] = []
+    for batch_output, batch_warnings in batch_results:
         for warn_msg in batch_warnings:
             if warn_msg not in warnings:
                 warnings.append(warn_msg)
-
         result_segments.extend(batch_output)
-        prev_summary = _summarize_batch(batch_output)
-        prev_tail = batch_output[-2:]
 
     return (result_segments, warnings)
 
