@@ -49,6 +49,10 @@ function createMockApi(overrides: Partial<ApiClient> = {}): ApiClient {
       return { duration: 185, filename: file.name };
     }),
     uploadUserTerms: vi.fn().mockResolvedValue({ count: 5 }),
+    uploadContextDoc: vi
+      .fn()
+      .mockResolvedValue({ filename: "slides.pdf", char_count: 850 }),
+    deleteContextDoc: vi.fn().mockResolvedValue({ deleted: true }),
     startRun: vi
       .fn()
       .mockResolvedValue({ status: "queued", session_id: "sess-123" }),
@@ -209,6 +213,72 @@ describe("Wizard E2E Integration (3-step flow)", () => {
 
     await screen.findByRole("heading", { name: "Tải tệp bài giảng" });
     expect(api.deleteSession).toHaveBeenCalledWith("sess-123");
+  });
+
+  it("sends optional lecture metadata from Step 2 to startRun and displays 8 two-pass milestones in Step 3", async () => {
+    const user = userEvent.setup();
+    let statusCalls = 0;
+    const api = createMockApi({
+      getStatus: vi.fn().mockImplementation(async () => {
+        statusCalls += 1;
+        if (statusCalls === 1) {
+          return {
+            stage: "nhận diện chủ đề & glossary",
+            progress: 0.45,
+            error: null,
+            state: "running",
+            job_type: "run",
+          } satisfies StatusResponse;
+        }
+        return {
+          stage: "hoàn tất",
+          progress: 1,
+          error: null,
+          state: "done",
+          job_type: "run",
+        } satisfies StatusResponse;
+      }),
+    });
+
+    render(<Wizard api={api} pollIntervalMs={80} />);
+    await uploadAndProceedToTopic(user);
+
+    await user.type(screen.getByLabelText(/Tiêu đề bài giảng/i), "RAG thực chiến");
+    await user.type(screen.getByLabelText(/Mô tả ngắn/i), "Vector DB và reranking");
+    await user.type(screen.getByLabelText(/Diễn giả/i), "Lê Minh");
+    await user.type(screen.getByLabelText(/Công ty/i), "Termwise Lab");
+
+    await user.click(
+      screen.getByRole("button", { name: /Bắt đầu chuyển đổi/i })
+    );
+
+    expect(
+      await screen.findByText(/Giai đoạn hiện tại: nhận diện chủ đề & glossary/)
+    ).toBeInTheDocument();
+
+    for (const milestone of [
+      "đang chờ",
+      "tiền xử lý",
+      "ASR lượt 1 (thô)",
+      "nhận diện chủ đề & glossary",
+      "ASR lượt 2",
+      "sửa lỗi & đánh dấu nghi ngờ",
+      "xuất tệp",
+      "hoàn tất",
+    ]) {
+      expect(screen.getByText(milestone)).toBeInTheDocument();
+    }
+
+    await screen.findByRole("heading", { name: "Chuyển đổi hoàn tất" });
+    expect(api.startRun).toHaveBeenCalledWith("sess-123", {
+      topic: null,
+      title: "RAG thực chiến",
+      description: "Vector DB và reranking",
+      speaker: "Lê Minh",
+      company: "Termwise Lab",
+      keep_original: true,
+      read_mode: "smooth",
+    });
   });
 
   it("displays message_vi and hint_vi with working retry across Upload, Topic submit, and Convert errors", async () => {

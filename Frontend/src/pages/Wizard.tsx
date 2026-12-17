@@ -176,10 +176,6 @@ export function Wizard(props: WizardProps = {}) {
     [onComplete, state.uploadedFile?.filename]
   );
 
-  const hasTopic = Boolean(
-    state.lastRunRequest?.topic && state.lastRunRequest.topic.trim().length > 0
-  );
-
   return (
     <div className="flex min-h-dvh flex-col bg-canvas-bg font-sans text-on-surface">
       <a
@@ -326,7 +322,6 @@ export function Wizard(props: WizardProps = {}) {
             api={api}
             sessionId={state.sessionId}
             result={state.result}
-            hasTopic={hasTopic}
             filename={state.uploadedFile?.filename}
             duration={state.uploadedFile?.duration}
             pollIntervalMs={pollIntervalMs}

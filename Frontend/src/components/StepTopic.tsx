@@ -12,6 +12,7 @@ import {
   Loader2,
   RefreshCw,
   SlidersHorizontal,
+  Trash2,
   X,
 } from "lucide-react";
 import { toApiClientError } from "../api/client";
@@ -26,7 +27,10 @@ import type { WizardAction } from "../hooks/useWizardState";
 import { ErrorAlert } from "./ErrorAlert";
 
 export interface StepTopicProps {
-  api: Pick<ApiClient, "getDomains" | "uploadUserTerms">;
+  api: Pick<
+    ApiClient,
+    "getDomains" | "uploadUserTerms" | "uploadContextDoc" | "deleteContextDoc"
+  >;
   sessionId: string;
   state: WizardState;
   dispatch: Dispatch<WizardAction>;
@@ -92,6 +96,15 @@ export function StepTopic({
   const [termsError, setTermsError] = useState<ApiClientError | null>(null);
   const lastTermsFileRef = useRef<File | null>(null);
   const termsInputRef = useRef<HTMLInputElement>(null);
+
+  const [uploadingContextDoc, setUploadingContextDoc] = useState(false);
+  const [removingContextDoc, setRemovingContextDoc] = useState(false);
+  const [contextDocError, setContextDocError] = useState<{
+    error: ApiClientError;
+    op: "upload" | "delete";
+  } | null>(null);
+  const lastContextDocFileRef = useRef<File | null>(null);
+  const contextDocInputRef = useRef<HTMLInputElement>(null);
 
   const mountedRef = useRef(true);
 
@@ -171,6 +184,72 @@ export function StepTopic({
     event.target.value = "";
     if (file) {
       void uploadTermsFile(file);
+    }
+  };
+
+  const uploadContextDocFile = async (file: File) => {
+    if (!api.uploadContextDoc) {
+      return;
+    }
+    lastContextDocFileRef.current = file;
+    setContextDocError(null);
+    setUploadingContextDoc(true);
+    try {
+      const res = await api.uploadContextDoc(sessionId, file);
+      if (!mountedRef.current) {
+        return;
+      }
+      dispatch({
+        type: "SET_CONTEXT_DOC_INFO",
+        info: {
+          filename: res.filename || file.name,
+          char_count: res.char_count,
+        },
+      });
+    } catch (err) {
+      if (!mountedRef.current) {
+        return;
+      }
+      setContextDocError({ error: toApiClientError(err), op: "upload" });
+    } finally {
+      if (mountedRef.current) {
+        setUploadingContextDoc(false);
+      }
+    }
+  };
+
+  const handleContextDocInputChange = (
+    event: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) {
+      void uploadContextDocFile(file);
+    }
+  };
+
+  const handleRemoveContextDoc = async () => {
+    if (!api.deleteContextDoc || removingContextDoc || uploadingContextDoc) {
+      return;
+    }
+    setContextDocError(null);
+    setRemovingContextDoc(true);
+    try {
+      await api.deleteContextDoc(sessionId);
+      if (!mountedRef.current) {
+        return;
+      }
+      lastContextDocFileRef.current = null;
+      dispatch({ type: "SET_CONTEXT_DOC_INFO", info: null });
+    } catch (err) {
+      if (!mountedRef.current) {
+        return;
+      }
+      setContextDocError({ error: toApiClientError(err), op: "delete" });
+    } finally {
+      if (mountedRef.current) {
+        setRemovingContextDoc(false);
+      }
     }
   };
 
@@ -290,16 +369,15 @@ export function StepTopic({
             </div>
 
             <p className="text-xs leading-relaxed text-on-surface-variant">
-              Nếu nhập đề tài, hệ thống sẽ dùng gói thuật ngữ đã lưu; nếu có từ
-              mới sẽ tự tra Wikipedia và bổ sung vào gói. Để trống để chuyển đổi
-              trực tiếp.
+              Có thể chọn gói lĩnh vực đã lưu, nhập chủ đề gợi ý hoặc để trống để
+              hệ thống tự nhận diện từ âm thanh.
             </p>
           </div>
 
           {/* Saved Glossaries Quick-Select Chips */}
           <div className="flex flex-col gap-2 border-t border-card-border pt-3.5">
             <span className="text-xs font-medium text-on-surface-variant">
-              Gói thuật ngữ đã lưu:
+              Gói lĩnh vực đã lưu:
             </span>
 
             {domainsLoading ? (
@@ -336,8 +414,8 @@ export function StepTopic({
               </div>
             ) : domains.length === 0 ? (
               <p className="text-xs text-on-surface-variant">
-                Chưa có gói thuật ngữ nào được lưu. Nhập đề tài ở trên để hệ
-                thống tự tra Wikipedia và tạo gói mới.
+                Chưa có gói lĩnh vực nào được lưu. Bạn có thể nhập chủ đề gợi ý
+                ở trên hoặc để trống để hệ thống tự nhận diện từ âm thanh.
               </p>
             ) : (
               <div className="flex flex-wrap gap-2">
@@ -375,6 +453,226 @@ export function StepTopic({
           </div>
         </div>
       </div>
+
+      {/* Optional Lecture Context Card */}
+      <section
+        aria-labelledby="lecture-context-heading"
+        className="flex flex-col gap-4 rounded-xl border border-card-border bg-card-surface p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2
+            id="lecture-context-heading"
+            className="text-[15px] font-semibold text-on-surface"
+          >
+            Ngữ cảnh bài giảng (không bắt buộc)
+          </h2>
+          <span className="text-xs text-on-surface-variant">
+            Giúp nhận diện chính xác tên riêng, thuật ngữ và chủ đề
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-3.5">
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="context-title-input"
+              className="text-[13px] font-semibold text-on-surface"
+            >
+              Tiêu đề bài giảng
+            </label>
+            <input
+              id="context-title-input"
+              type="text"
+              value={state.title}
+              disabled={isSubmitting}
+              onChange={(e) =>
+                dispatch({ type: "SET_TITLE", value: e.target.value })
+              }
+              placeholder="Ví dụ: Kiến trúc Transformer và Self-Attention"
+              className="min-h-[42px] w-full rounded-lg border border-card-border bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="context-description-input"
+              className="text-[13px] font-semibold text-on-surface"
+            >
+              Mô tả ngắn
+            </label>
+            <textarea
+              id="context-description-input"
+              rows={2}
+              value={state.description}
+              disabled={isSubmitting}
+              onChange={(e) =>
+                dispatch({ type: "SET_DESCRIPTION", value: e.target.value })
+              }
+              placeholder="Tóm tắt nội dung chính hoặc các khái niệm sẽ xuất hiện trong bài giảng..."
+              className="w-full rounded-lg border border-card-border bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="context-speaker-input"
+                className="text-[13px] font-semibold text-on-surface"
+              >
+                Diễn giả
+              </label>
+              <input
+                id="context-speaker-input"
+                type="text"
+                value={state.speaker}
+                disabled={isSubmitting}
+                onChange={(e) =>
+                  dispatch({ type: "SET_SPEAKER", value: e.target.value })
+                }
+                placeholder="Tên giảng viên / diễn giả"
+                className="min-h-[42px] w-full rounded-lg border border-card-border bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="context-company-input"
+                className="text-[13px] font-semibold text-on-surface"
+              >
+                Công ty
+              </label>
+              <input
+                id="context-company-input"
+                type="text"
+                value={state.company}
+                disabled={isSubmitting}
+                onChange={(e) =>
+                  dispatch({ type: "SET_COMPANY", value: e.target.value })
+                }
+                placeholder="Đơn vị / trường / doanh nghiệp"
+                className="min-h-[42px] w-full rounded-lg border border-card-border bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </div>
+          </div>
+
+          {/* Slide / Document upload */}
+          <div className="flex flex-col gap-2.5 rounded-lg border border-card-border bg-surface p-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    htmlFor="context-doc-input"
+                    className="text-[13px] font-semibold text-on-surface"
+                  >
+                    Slide / Tài liệu
+                  </label>
+                  {state.contextDocInfo && (
+                    <span className="inline-flex shrink-0 items-center rounded-sm border border-amber-border bg-amber-tint px-2 py-0.5 font-mono text-xs font-medium text-on-amber-tint tabular-nums">
+                      {state.contextDocInfo.char_count} ký tự
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs text-on-surface-variant">
+                  .pdf, .pptx, .docx, .txt, .md · Trích xuất thuật ngữ ngữ cảnh
+                </span>
+                {state.contextDocInfo && (
+                  <span className="font-mono text-[11px] text-on-surface wrap-anywhere">
+                    {state.contextDocInfo.filename}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <input
+                  id="context-doc-input"
+                  ref={contextDocInputRef}
+                  type="file"
+                  accept=".pdf,.pptx,.docx,.txt,.md"
+                  disabled={
+                    uploadingContextDoc || removingContextDoc || isSubmitting
+                  }
+                  onChange={handleContextDocInputChange}
+                  className="sr-only"
+                />
+                <button
+                  type="button"
+                  disabled={
+                    uploadingContextDoc || removingContextDoc || isSubmitting
+                  }
+                  onClick={() => contextDocInputRef.current?.click()}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-card-border bg-card-surface px-2.5 py-1.5 text-xs font-medium text-on-surface transition-colors duration-150 hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {uploadingContextDoc ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <FileText
+                      className="h-3.5 w-3.5 text-on-surface-variant"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>
+                    {uploadingContextDoc
+                      ? "Đang tải..."
+                      : state.contextDocInfo
+                        ? "Đổi tệp"
+                        : "Tải tệp"}
+                  </span>
+                </button>
+
+                {state.contextDocInfo && (
+                  <button
+                    type="button"
+                    disabled={
+                      uploadingContextDoc || removingContextDoc || isSubmitting
+                    }
+                    onClick={() => {
+                      void handleRemoveContextDoc();
+                    }}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-card-border bg-card-surface px-2.5 py-1.5 text-xs font-medium text-on-surface-variant transition-colors duration-150 hover:border-error hover:bg-error-container hover:text-on-error-container disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {removingContextDoc ? (
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{removingContextDoc ? "Đang gỡ..." : "Gỡ"}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {contextDocError && (
+              <ErrorAlert
+                message_vi={contextDocError.error.message_vi}
+                hint_vi={contextDocError.error.hint_vi}
+                onRetry={
+                  contextDocError.op === "delete"
+                    ? () => {
+                        void handleRemoveContextDoc();
+                      }
+                    : lastContextDocFileRef.current
+                      ? () => {
+                          if (lastContextDocFileRef.current) {
+                            void uploadContextDocFile(
+                              lastContextDocFileRef.current
+                            );
+                          }
+                        }
+                      : undefined
+                }
+                retryLabel={
+                  contextDocError.op === "delete" ? "Thử gỡ lại" : "Thử tải lại"
+                }
+              />
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Preferences & Collapsible Accordion */}
       <div className="flex flex-col gap-4">

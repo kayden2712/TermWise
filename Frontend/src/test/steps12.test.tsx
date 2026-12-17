@@ -27,8 +27,16 @@ function createUploadApiMock(
 }
 
 function createTopicApiMock(
-  overrides?: Partial<Pick<ApiClient, "getDomains" | "uploadUserTerms">>
-): Pick<ApiClient, "getDomains" | "uploadUserTerms"> {
+  overrides?: Partial<
+    Pick<
+      ApiClient,
+      "getDomains" | "uploadUserTerms" | "uploadContextDoc" | "deleteContextDoc"
+    >
+  >
+): Pick<
+  ApiClient,
+  "getDomains" | "uploadUserTerms" | "uploadContextDoc" | "deleteContextDoc"
+> {
   return {
     getDomains: vi.fn().mockResolvedValue({
       domains: [
@@ -37,12 +45,19 @@ function createTopicApiMock(
       ],
     }),
     uploadUserTerms: vi.fn().mockResolvedValue({ count: 14 }),
+    uploadContextDoc: vi
+      .fn()
+      .mockResolvedValue({ filename: "slides.pdf", char_count: 1450 }),
+    deleteContextDoc: vi.fn().mockResolvedValue({ deleted: true }),
     ...overrides,
   };
 }
 
 interface StepTopicHarnessProps {
-  api: Pick<ApiClient, "getDomains" | "uploadUserTerms">;
+  api: Pick<
+    ApiClient,
+    "getDomains" | "uploadUserTerms" | "uploadContextDoc" | "deleteContextDoc"
+  >;
   initialOverrides?: Partial<WizardState>;
   onBack?: () => void;
   onSubmit?: () => void | Promise<void>;
@@ -392,7 +407,157 @@ describe("StepTopic", () => {
       name: /Bắt đầu chuyển đổi/i,
     });
     expect(primaryCta).toBeEnabled();
-    expect(screen.getByText("Không bắt buộc")).toBeInTheDocument();
+    expect(screen.getAllByText("Không bắt buộc").length).toBeGreaterThanOrEqual(
+      1
+    );
+    expect(screen.queryByText(/Wikipedia/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Ngữ cảnh bài giảng \(không bắt buộc\)/i)
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Tiêu đề bài giảng/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Mô tả ngắn/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Diễn giả/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Công ty/i)).toBeInTheDocument();
+    const slideInput = screen.getByLabelText(/Slide \/ Tài liệu/i);
+    expect(slideInput).toHaveAttribute(
+      "accept",
+      ".pdf,.pptx,.docx,.txt,.md"
+    );
+  });
+
+  it("does not mention Wikipedia when no saved domains exist", async () => {
+    const api = createTopicApiMock({
+      getDomains: vi.fn().mockResolvedValue({ domains: [] }),
+    });
+    render(<StepTopicHarness api={api} />);
+
+    await waitFor(() => {
+      expect(api.getDomains).toHaveBeenCalledTimes(1);
+    });
+
+    expect(screen.queryByText(/Wikipedia/i)).not.toBeInTheDocument();
+  });
+
+  it("updates lecture metadata fields, uploads context doc, and handles Gỡ success vs failure (Review Focus #5)", async () => {
+    const deleteMock = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiClientError(
+          "Không thể gỡ tài liệu ngữ cảnh.",
+          "Kiểm tra kết nối rồi thử lại.",
+          500
+        )
+      )
+      .mockResolvedValueOnce({ deleted: true });
+
+    const api = createTopicApiMock({
+      uploadContextDoc: vi
+        .fn()
+        .mockResolvedValue({ filename: "lecture-slides.pptx", char_count: 2480 }),
+      deleteContextDoc: deleteMock,
+    });
+    const user = userEvent.setup();
+
+    render(<StepTopicHarness api={api} />);
+
+    await waitFor(() => {
+      expect(api.getDomains).toHaveBeenCalledTimes(1);
+    });
+
+    const titleInput = screen.getByLabelText(/Tiêu đề bài giảng/i);
+    const descInput = screen.getByLabelText(/Mô tả ngắn/i);
+    const speakerInput = screen.getByLabelText(/Diễn giả/i);
+    const companyInput = screen.getByLabelText(/Công ty/i);
+
+    await user.type(titleInput, "Kiến trúc Transformer");
+    await user.type(descInput, "Self-attention và encoder-decoder");
+    await user.type(speakerInput, "TS. Nguyễn Văn A");
+    await user.type(companyInput, "Viện AI");
+
+    expect(titleInput).toHaveValue("Kiến trúc Transformer");
+    expect(descInput).toHaveValue("Self-attention và encoder-decoder");
+    expect(speakerInput).toHaveValue("TS. Nguyễn Văn A");
+    expect(companyInput).toHaveValue("Viện AI");
+
+    const slideInput = screen.getByLabelText(
+      /Slide \/ Tài liệu/i
+    ) as HTMLInputElement;
+    const slideFile = new File(["pptx-bytes"], "lecture-slides.pptx", {
+      type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+
+    fireEvent.change(slideInput, { target: { files: [slideFile] } });
+
+    await waitFor(() => {
+      expect(api.uploadContextDoc).toHaveBeenCalledWith(
+        "sess-topic-1",
+        slideFile
+      );
+      expect(screen.getByText("lecture-slides.pptx")).toBeInTheDocument();
+      expect(screen.getByText(/2480 ký tự/i)).toBeInTheDocument();
+    });
+
+    // Click Gỡ -> first call fails: UI must keep contextDocInfo and display ErrorAlert
+    await user.click(screen.getByRole("button", { name: /^Gỡ$/i }));
+
+    await waitFor(() => {
+      expect(deleteMock).toHaveBeenCalledWith("sess-topic-1");
+      expect(
+        screen.getByText("Không thể gỡ tài liệu ngữ cảnh.")
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText("lecture-slides.pptx")).toBeInTheDocument();
+    expect(screen.getByText(/2480 ký tự/i)).toBeInTheDocument();
+
+    // Click Gỡ -> second call succeeds: UI clears contextDocInfo
+    await user.click(screen.getByRole("button", { name: /^Gỡ$/i }));
+
+    await waitFor(() => {
+      expect(deleteMock).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("lecture-slides.pptx")).not.toBeInTheDocument();
+    });
+  });
+
+  it("renders ErrorAlert and retries when uploadContextDoc fails", async () => {
+    const uploadMock = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiClientError(
+          "Định dạng slide không được hỗ trợ.",
+          "Hãy dùng .pdf, .pptx, .docx, .txt hoặc .md.",
+          400
+        )
+      )
+      .mockResolvedValueOnce({ filename: "notes.md", char_count: 320 });
+
+    const api = createTopicApiMock({ uploadContextDoc: uploadMock });
+    const user = userEvent.setup();
+
+    render(<StepTopicHarness api={api} />);
+
+    await waitFor(() => {
+      expect(api.getDomains).toHaveBeenCalledTimes(1);
+    });
+
+    const slideInput = screen.getByLabelText(
+      /Slide \/ Tài liệu/i
+    ) as HTMLInputElement;
+    const docFile = new File(["# Notes"], "notes.md", { type: "text/markdown" });
+    fireEvent.change(slideInput, { target: { files: [docFile] } });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Định dạng slide không được hỗ trợ.")
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Thử tải lại/i }));
+
+    await waitFor(() => {
+      expect(uploadMock).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("notes.md")).toBeInTheDocument();
+      expect(screen.getByText(/320 ký tự/i)).toBeInTheDocument();
+    });
   });
 
   it("allows typing a custom topic, clicking saved domain chips to fill/toggle, and clearing topic", async () => {

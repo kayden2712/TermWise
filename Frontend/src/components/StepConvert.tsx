@@ -39,23 +39,13 @@ export interface StepConvertProps {
   headingRef?: React.RefObject<HTMLHeadingElement | null>;
 }
 
-const CONVERT_MILESTONES_BASE: string[] = [
+const CONVERT_MILESTONES: string[] = [
   "đang chờ",
   "tiền xử lý",
-  "ASR",
-  "khớp luật",
-  "LLM",
-  "xuất tệp",
-  "hoàn tất",
-];
-
-const CONVERT_MILESTONES_WITH_TOPIC: string[] = [
-  "đang chờ",
-  "tra cứu thuật ngữ",
-  "tiền xử lý",
-  "ASR",
-  "khớp luật",
-  "LLM",
+  "ASR lượt 1 (thô)",
+  "nhận diện chủ đề & glossary",
+  "ASR lượt 2",
+  "sửa lỗi & đánh dấu nghi ngờ",
   "xuất tệp",
   "hoàn tất",
 ];
@@ -117,7 +107,6 @@ export function StepConvert({
   api,
   sessionId,
   result,
-  hasTopic = false,
   filename,
   duration,
   pollIntervalMs = 1000,
@@ -270,9 +259,7 @@ export function StepConvert({
     const activeError = fetchError ?? pollError;
     const percent = toPercent(status?.progress);
     const backLabel = "Quay lại chọn chủ đề";
-    const milestones = hasTopic
-      ? CONVERT_MILESTONES_WITH_TOPIC
-      : CONVERT_MILESTONES_BASE;
+    const milestones = CONVERT_MILESTONES;
 
     return (
       <div className="mx-auto w-full max-w-[680px] space-y-6 font-sans text-on-surface">

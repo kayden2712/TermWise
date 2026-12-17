@@ -67,14 +67,14 @@ describe("StepConvert", () => {
   const getDownloadUrl = (sessionId: string, fmt: DownloadFormat) =>
     `/api/sessions/${sessionId}/files/${fmt}`;
 
-  it("displays Vietnamese stage, 0..100% progress, milestones (including tra cứu thuật ngữ when hasTopic), and loads result on done", async () => {
+  it("displays Vietnamese stage, 0..100% progress, 8 two-pass milestones, and loads result on done", async () => {
     const resultData = makeResultResponse();
     let pollCount = 0;
     const getStatus = vi.fn(async () => {
       pollCount += 1;
       if (pollCount === 1) {
         return makeStatus({
-          stage: "khớp luật",
+          stage: "ASR lượt 2",
           progress: 0.6,
           state: "running",
           job_type: "run",
@@ -112,7 +112,7 @@ describe("StepConvert", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Giai đoạn hiện tại: khớp luật/)
+        screen.getByText(/Giai đoạn hiện tại: ASR lượt 2/)
       ).toBeInTheDocument();
     });
     expect(screen.getByText("60%")).toBeInTheDocument();
@@ -123,16 +123,17 @@ describe("StepConvert", () => {
 
     for (const milestone of [
       "đang chờ",
-      "tra cứu thuật ngữ",
       "tiền xử lý",
-      "ASR",
-      "khớp luật",
-      "LLM",
+      "ASR lượt 1 (thô)",
+      "nhận diện chủ đề & glossary",
+      "ASR lượt 2",
+      "sửa lỗi & đánh dấu nghi ngờ",
       "xuất tệp",
       "hoàn tất",
     ]) {
       expect(screen.getByText(milestone)).toBeInTheDocument();
     }
+    expect(screen.queryByText("tra cứu thuật ngữ")).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(onResultLoaded).toHaveBeenCalledTimes(1);
@@ -142,9 +143,9 @@ describe("StepConvert", () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it("omits tra cứu thuật ngữ milestone when hasTopic is false", async () => {
+  it("renders all 8 two-pass milestones even when hasTopic is false", async () => {
     const getStatus = vi.fn(async () =>
-      makeStatus({ stage: "ASR", progress: 0.35, state: "running" })
+      makeStatus({ stage: "ASR lượt 1 (thô)", progress: 0.35, state: "running" })
     );
 
     render(
@@ -165,8 +166,18 @@ describe("StepConvert", () => {
       expect(getStatus).toHaveBeenCalledTimes(1);
     });
 
-    expect(screen.queryByText("tra cứu thuật ngữ")).not.toBeInTheDocument();
-    expect(screen.getByText("tiền xử lý")).toBeInTheDocument();
+    for (const milestone of [
+      "đang chờ",
+      "tiền xử lý",
+      "ASR lượt 1 (thô)",
+      "nhận diện chủ đề & glossary",
+      "ASR lượt 2",
+      "sửa lỗi & đánh dấu nghi ngờ",
+      "xuất tệp",
+      "hoàn tất",
+    ]) {
+      expect(screen.getByText(milestone)).toBeInTheDocument();
+    }
   });
 
   it("renders completion metrics, warnings, 4 download links, explicit onComplete CTA, and inline end-session confirmation", async () => {
