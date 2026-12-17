@@ -5,10 +5,13 @@ import {
   AudioLines,
   BarChart3,
   BookOpen,
+  BookmarkPlus,
   Captions,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Edit3,
+  Filter,
   Loader2,
   LogOut,
   RotateCcw,
@@ -24,6 +27,8 @@ import type {
   ReplacementDTO,
   ResultResponse,
   SegmentDTO,
+  SuspiciousItemDTO,
+  TermCorrectionSuggestionDTO,
 } from "../api/types";
 import {
   AudioWaveformPlayer,
@@ -34,7 +39,11 @@ import { ErrorAlert } from "../components/ErrorAlert";
 export interface ReviewProps {
   api: Pick<
     ApiClient,
-    "updateEdits" | "getAudioUrl" | "getDownloadUrl" | "deleteSession"
+    | "updateEdits"
+    | "getAudioUrl"
+    | "getDownloadUrl"
+    | "deleteSession"
+    | "saveGlossaryTerms"
   >;
   sessionId: string;
   filename?: string;
@@ -44,6 +53,16 @@ export interface ReviewProps {
 }
 
 type ReviewTab = "subtitles" | "reading" | "terms" | "summary";
+
+const SUSPICIOUS_REASON_LABELS: Record<string, string> = {
+  low_asr_prob: "Độ tin cậy ASR thấp",
+  unresolved_signal: "Từ lạ chưa rõ",
+  llm_fallback: "Fallback trước LLM",
+};
+
+function formatSuspiciousReason(reason: string): string {
+  return SUSPICIOUS_REASON_LABELS[reason] ?? reason;
+}
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -80,12 +99,29 @@ export function Review({
   const [currentTime, setCurrentTime] = useState(0);
   const [termFilter, setTermFilter] = useState("");
   const [revertedKeys, setRevertedKeys] = useState<Record<string, boolean>>({});
+  const [showOnlySuspicious, setShowOnlySuspicious] = useState(false);
+  const [suspiciousCursor, setSuspiciousCursor] = useState(-1);
+
+  const [pendingSuggestions, setPendingSuggestions] = useState<
+    TermCorrectionSuggestionDTO[]
+  >([]);
+  const [selectedSuggestionIndices, setSelectedSuggestionIndices] = useState<
+    Record<number, boolean>
+  >({});
+  const [suggestedDomain, setSuggestedDomain] = useState("");
+  const [isSavingGlossary, setIsSavingGlossary] = useState(false);
+  const [glossarySaveError, setGlossarySaveError] =
+    useState<ApiClientError | null>(null);
+  const [glossarySavedMessage, setGlossarySavedMessage] = useState<
+    string | null
+  >(null);
 
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const [isEndingSession, setIsEndingSession] = useState(false);
   const [endError, setEndError] = useState<ApiClientError | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const segmentRowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -216,6 +252,27 @@ export function Review({
         setParagraphs(res.paragraphs.map((p) => ({ ...p })));
       }
       setIsDirty(false);
+      if (
+        Array.isArray(res.suggested_terms) &&
+        res.suggested_terms.length > 0
+      ) {
+        const nextSelected: Record<number, boolean> = {};
+        res.suggested_terms.forEach((_, idx) => {
+          nextSelected[idx] = true;
+        });
+        setPendingSuggestions(res.suggested_terms);
+        setSelectedSuggestionIndices(nextSelected);
+        setSuggestedDomain(
+          res.suggested_domain ||
+            initialResult.detected_topic?.domain_slug ||
+            ""
+        );
+        setGlossarySaveError(null);
+        setGlossarySavedMessage(null);
+      } else {
+        setPendingSuggestions([]);
+        setSelectedSuggestionIndices({});
+      }
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       setSaveError(toApiClientError(err));
@@ -224,7 +281,14 @@ export function Review({
         setIsSaving(false);
       }
     }
-  }, [api, isSaving, paragraphs, segments, sessionId]);
+  }, [
+    api,
+    initialResult.detected_topic?.domain_slug,
+    isSaving,
+    paragraphs,
+    segments,
+    sessionId,
+  ]);
 
   const handleConfirmEndSession = useCallback(async () => {
     if (isEndingSession) return;
@@ -244,6 +308,101 @@ export function Review({
       }
     }
   }, [api, isEndingSession, onEndSession, sessionId]);
+
+  const suspiciousItems = useMemo(
+    () => initialResult.suspicious ?? [],
+    [initialResult.suspicious]
+  );
+
+  const suspiciousBySegmentId = useMemo(() => {
+    const map = new Map<number, SuspiciousItemDTO[]>();
+    for (const item of suspiciousItems) {
+      const list = map.get(item.segment_id);
+      if (list) {
+        list.push(item);
+      } else {
+        map.set(item.segment_id, [item]);
+      }
+    }
+    return map;
+  }, [suspiciousItems]);
+
+  const displayedSegments = useMemo(() => {
+    if (!showOnlySuspicious || suspiciousItems.length === 0) {
+      return segments;
+    }
+    return segments.filter((seg) => suspiciousBySegmentId.has(seg.id));
+  }, [
+    segments,
+    showOnlySuspicious,
+    suspiciousBySegmentId,
+    suspiciousItems.length,
+  ]);
+
+  const selectedSuggestedTerms = useMemo(
+    () =>
+      pendingSuggestions.filter((_, idx) =>
+        Boolean(selectedSuggestionIndices[idx])
+      ),
+    [pendingSuggestions, selectedSuggestionIndices]
+  );
+
+  const handleSuspiciousCardClick = useCallback(() => {
+    if (suspiciousItems.length === 0) return;
+    if (activeTab !== "subtitles") {
+      setActiveTab("subtitles");
+      setShowOnlySuspicious(true);
+    } else {
+      setShowOnlySuspicious((prev) => !prev);
+    }
+  }, [activeTab, suspiciousItems.length]);
+
+  const handleJumpNextSuspicious = useCallback(() => {
+    if (suspiciousItems.length === 0) return;
+    const nextIdx = (suspiciousCursor + 1) % suspiciousItems.length;
+    const target = suspiciousItems[nextIdx];
+    setSuspiciousCursor(nextIdx);
+    seekTo(target.start);
+    const rowEl = segmentRowRefs.current.get(target.segment_id);
+    rowEl?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [seekTo, suspiciousCursor, suspiciousItems]);
+
+  const handleSaveGlossarySuggestions = useCallback(async () => {
+    if (isSavingGlossary || !api.saveGlossaryTerms) return;
+    const domain = suggestedDomain.trim();
+    if (!domain || selectedSuggestedTerms.length === 0) return;
+
+    setIsSavingGlossary(true);
+    setGlossarySaveError(null);
+    try {
+      const res = await api.saveGlossaryTerms(domain, {
+        terms: selectedSuggestedTerms.map((item) => ({
+          original: item.original,
+          term: item.replacement,
+          keep_english: item.keep_english,
+        })),
+      });
+      if (!mountedRef.current) return;
+      setGlossarySavedMessage(
+        `Đã lưu ${res.saved_count} thuật ngữ vào gói ${res.domain}`
+      );
+      setPendingSuggestions([]);
+      setSelectedSuggestionIndices({});
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      setGlossarySaveError(toApiClientError(err));
+    } finally {
+      if (mountedRef.current) {
+        setIsSavingGlossary(false);
+      }
+    }
+  }, [api, isSavingGlossary, selectedSuggestedTerms, suggestedDomain]);
+
+  const handleDismissSuggestions = useCallback(() => {
+    setPendingSuggestions([]);
+    setSelectedSuggestionIndices({});
+    setGlossarySaveError(null);
+  }, []);
 
   const filteredReplacements = useMemo(() => {
     const query = termFilter.trim().toLocaleLowerCase("vi");
@@ -295,6 +454,14 @@ export function Review({
             <span className="rounded-md border border-card-border bg-surface-elevated px-2 py-0.5 font-mono text-xs text-on-surface-variant">
               Offline
             </span>
+            {initialResult.detected_topic?.domain_label?.trim() && (
+              <span
+                title={initialResult.detected_topic.topic_summary || undefined}
+                className="inline-flex items-center gap-1 rounded-md border border-amber-border bg-amber-tint px-2 py-0.5 text-xs font-medium text-on-amber-tint"
+              >
+                Chủ đề: {initialResult.detected_topic.domain_label}
+              </span>
+            )}
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2.5">
@@ -378,9 +545,138 @@ export function Review({
         />
       </section>
 
-      {/* 4 Stitch Metric Summary Cards */}
+      {/* Post-save Cumulative Memory Confirmation Banner */}
+      {pendingSuggestions.length > 0 && (
+        <section
+          aria-label="Gợi ý lưu vào bộ nhớ lĩnh vực"
+          className="flex flex-col gap-3 rounded-xl border border-amber-border bg-card-surface p-4 sm:p-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BookmarkPlus
+                className="h-4 w-4 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <h2 className="text-sm font-semibold text-on-surface">
+                Lưu thuật ngữ vừa sửa vào bộ nhớ lĩnh vực?
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={handleDismissSuggestions}
+              disabled={isSavingGlossary}
+              className="rounded-md px-2 py-1 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface-elevated hover:text-on-surface disabled:opacity-60"
+            >
+              Bỏ qua
+            </button>
+          </div>
+
+          <ul className="flex flex-col gap-2">
+            {pendingSuggestions.map((item, idx) => {
+              const checked = Boolean(selectedSuggestionIndices[idx]);
+              return (
+                <li key={`${item.original}-${item.replacement}-${idx}`}>
+                  <label className="flex cursor-pointer flex-wrap items-center gap-2 rounded-lg border border-card-border bg-surface px-3 py-2 text-sm hover:border-amber-border">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setSelectedSuggestionIndices((prev) => ({
+                          ...prev,
+                          [idx]: !prev[idx],
+                        }))
+                      }
+                      className="h-4 w-4 rounded border-card-border accent-primary"
+                    />
+                    <span className="text-on-surface-variant">
+                      {item.original}
+                    </span>
+                    <span className="text-on-surface-variant" aria-hidden="true">
+                      →
+                    </span>
+                    <span className="font-semibold text-on-amber-tint">
+                      {item.replacement}
+                    </span>
+                    {item.occurrences > 1 && (
+                      <span className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-xs text-on-surface-variant">
+                        {item.occurrences} lần
+                      </span>
+                    )}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+
+          {glossarySaveError && (
+            <ErrorAlert
+              message_vi={glossarySaveError.message_vi}
+              hint_vi={glossarySaveError.hint_vi}
+            />
+          )}
+
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="suggested-domain-input"
+                className="text-xs font-medium text-on-surface-variant"
+              >
+                Gói lĩnh vực
+              </label>
+              <input
+                id="suggested-domain-input"
+                type="text"
+                value={suggestedDomain}
+                onChange={(e) => setSuggestedDomain(e.target.value)}
+                placeholder="vd: ai, medicine, logistics..."
+                className="w-56 rounded-lg border border-card-border bg-surface px-3 py-1.5 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={
+                isSavingGlossary ||
+                !api.saveGlossaryTerms ||
+                !suggestedDomain.trim() ||
+                selectedSuggestedTerms.length === 0
+              }
+              onClick={() => {
+                void handleSaveGlossarySuggestions();
+              }}
+              className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isSavingGlossary ? (
+                <Loader2
+                  className="h-4 w-4 shrink-0 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <BookmarkPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {isSavingGlossary
+                  ? "Đang lưu..."
+                  : "Lưu vào bộ nhớ lĩnh vực"}
+              </span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {glossarySavedMessage && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-secondary-blue-border bg-secondary-blue-soft px-4 py-3 text-sm font-medium text-secondary-blue"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{glossarySavedMessage}</span>
+        </div>
+      )}
+
+      {/* 5 Stitch Metric Summary Cards */}
       <section aria-label="Thống kê bản ghi">
-        <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-4 md:grid-cols-5">
           <div className="flex flex-col gap-1 rounded-xl border border-card-border bg-card-surface p-4">
             <dt className="text-xs font-medium text-on-surface-variant">
               Thời lượng
@@ -419,6 +715,42 @@ export function Review({
             <dd className="font-mono text-2xl font-bold text-primary tabular-nums">
               {initialResult.replacements.length}
             </dd>
+          </div>
+
+          <div
+            className={`rounded-xl border bg-card-surface transition-colors ${
+              suspiciousItems.length > 0
+                ? "border-amber-border hover:bg-amber-tint/40"
+                : "border-card-border"
+            }`}
+          >
+            <button
+              type="button"
+              disabled={suspiciousItems.length === 0}
+              onClick={handleSuspiciousCardClick}
+              className="flex h-full w-full flex-col gap-1 rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default"
+            >
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
+                <AlertTriangle
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    suspiciousItems.length > 0
+                      ? "text-on-amber-tint"
+                      : "text-on-surface-variant"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>Chỗ nghi ngờ</span>
+              </dt>
+              <dd
+                className={`font-mono text-2xl font-bold tabular-nums ${
+                  suspiciousItems.length > 0
+                    ? "text-on-amber-tint"
+                    : "text-on-surface"
+                }`}
+              >
+                {suspiciousItems.length}
+              </dd>
+            </button>
           </div>
         </dl>
       </section>
@@ -491,27 +823,69 @@ export function Review({
           aria-label="Đối chiếu và chỉnh sửa phụ đề"
           className="overflow-hidden rounded-xl border border-card-border bg-card-surface"
         >
+          {suspiciousItems.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-card-border bg-surface-elevated/60 px-4 py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={showOnlySuspicious}
+                  onClick={() => setShowOnlySuspicious((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    showOnlySuspicious
+                      ? "border-primary bg-amber-tint text-on-amber-tint"
+                      : "border-card-border bg-surface text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Chỉ xem chỗ nghi ngờ ({suspiciousItems.length})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleJumpNextSuspicious}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-card-border bg-surface px-3 py-1.5 text-xs font-medium text-on-surface transition-colors hover:border-amber-border hover:bg-amber-tint hover:text-on-amber-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <span>Chỗ nghi ngờ tiếp theo</span>
+                  <ChevronRight
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="hidden border-b border-card-border bg-surface px-4 py-3 text-xs font-semibold tracking-wide text-on-surface-variant uppercase md:grid md:grid-cols-2 md:gap-4">
             <span>ASR gốc</span>
             <span>Đã xử lý (có thể chỉnh sửa)</span>
           </div>
 
-          {segments.length === 0 ? (
+          {displayedSegments.length === 0 ? (
             <p className="p-8 text-center text-sm text-on-surface-variant">
               Chưa có dữ liệu phụ đề cho phiên này.
             </p>
           ) : (
             <ul className="divide-y divide-card-border">
-              {segments.map((seg) => {
+              {displayedSegments.map((seg) => {
                 const rawSeg = rawById.get(seg.id);
                 const isActive =
                   currentTime >= seg.start && currentTime < seg.end;
+                const segSuspicious = suspiciousBySegmentId.get(seg.id) ?? [];
+                const hasSuspicious = segSuspicious.length > 0;
 
                 return (
                   <li
                     key={seg.id}
+                    ref={(el) => {
+                      if (el) {
+                        segmentRowRefs.current.set(seg.id, el);
+                      } else {
+                        segmentRowRefs.current.delete(seg.id);
+                      }
+                    }}
                     data-segment-row
                     data-active={String(isActive)}
+                    data-suspicious={String(hasSuspicious)}
                     onClick={(e) => {
                       const tag = (e.target as HTMLElement).tagName;
                       if (tag !== "TEXTAREA" && tag !== "INPUT") {
@@ -521,7 +895,9 @@ export function Review({
                     className={`cursor-pointer border-l-2 p-4 transition-colors ${
                       isActive
                         ? "border-l-primary bg-amber-tint"
-                        : "border-l-transparent bg-card-surface hover:bg-surface-elevated/60"
+                        : hasSuspicious
+                          ? "border-l-amber-border bg-amber-tint/30 hover:bg-amber-tint/50"
+                          : "border-l-transparent bg-card-surface hover:bg-surface-elevated/60"
                     }`}
                   >
                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -573,6 +949,32 @@ export function Review({
                         />
                       </div>
                     </div>
+
+                    {hasSuspicious && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        {segSuspicious.map((item, idx) => (
+                          <button
+                            key={`${item.segment_id}-${item.start}-${item.text}-${idx}`}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              seekTo(item.start);
+                            }}
+                            title={`Nhảy tới ${formatAudioTime(item.start)}`}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-amber-border bg-amber-tint px-2.5 py-1 text-xs text-on-amber-tint transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            <AlertTriangle
+                              className="h-3 w-3 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span className="font-semibold">{item.text}</span>
+                            <span className="opacity-85">
+                              · {formatSuspiciousReason(item.reason)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </li>
                 );
               })}

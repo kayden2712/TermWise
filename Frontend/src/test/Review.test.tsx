@@ -80,6 +80,7 @@ function createMockReviewApi(
     getAudioUrl: ReturnType<typeof vi.fn>;
     getDownloadUrl: ReturnType<typeof vi.fn>;
     deleteSession: ReturnType<typeof vi.fn>;
+    saveGlossaryTerms: ReturnType<typeof vi.fn>;
   }> = {}
 ) {
   return {
@@ -99,6 +100,9 @@ function createMockReviewApi(
     deleteSession:
       overrides.deleteSession ??
       vi.fn().mockResolvedValue({ deleted: true, session_id: "sess-review-1" }),
+    ...(overrides.saveGlossaryTerms
+      ? { saveGlossaryTerms: overrides.saveGlossaryTerms }
+      : {}),
   };
 }
 
@@ -552,5 +556,251 @@ describe("Review Studio (Task 16)", () => {
       "sess-review-1",
       "Bai_giang_ML_Tuan_03.mp4"
     );
+  });
+
+  it("renders detected topic badge, filters/jumps suspicious items, and saves suggested corrections on confirm", async () => {
+    const user = userEvent.setup();
+    const saveGlossaryTerms = vi.fn().mockResolvedValue({
+      domain: "ai",
+      saved_count: 1,
+      total_terms: 12,
+    });
+    const updateEdits = vi.fn().mockImplementation(async (_sid, body) => ({
+      segments: body.segments,
+      paragraphs: body.paragraphs,
+      updated: true,
+      suggested_terms: [
+        {
+          original: "VL3",
+          replacement: "Veo 3",
+          keep_english: true,
+          occurrences: 1,
+        },
+      ],
+      suggested_domain: "ai",
+    }));
+    const api = createMockReviewApi({ updateEdits, saveGlossaryTerms });
+
+    const result = makeResult({
+      detected_topic: {
+        domain_slug: "ai",
+        domain_label: "Trí tuệ nhân tạo",
+        topic_summary: "Video AI",
+        subtopics: ["Veo 3"],
+      },
+      suspicious: [
+        {
+          segment_id: 1,
+          text: "VL3",
+          start: 3.2,
+          end: 4.1,
+          reason: "low_asr_prob",
+          confidence: 0.42,
+        },
+        {
+          segment_id: 3,
+          text: "kờ lát",
+          start: 22.5,
+          end: 23.4,
+          reason: "unresolved_signal",
+          confidence: null,
+        },
+      ],
+    });
+
+    const { container } = render(
+      <Review
+        api={api}
+        sessionId="sess-topic-1"
+        filename="ai_lecture.mp4"
+        initialResult={result}
+        onEndSession={vi.fn()}
+      />
+    );
+    const audio = container.querySelector("audio") as HTMLAudioElement;
+
+    // 1. Topic badge & suspicious metric card
+    expect(screen.getByText("Chủ đề: Trí tuệ nhân tạo")).toBeInTheDocument();
+    const statsRegion = screen.getByRole("region", { name: /Thống kê bản ghi/i });
+    const suspiciousCard = within(statsRegion).getByRole("button", {
+      name: /Chỗ nghi ngờ/i,
+    });
+    expect(within(suspiciousCard).getByText("2")).toBeInTheDocument();
+
+    // All 3 segments initially visible
+    expect(screen.getByLabelText("Chỉnh sửa phụ đề câu 1")).toBeInTheDocument();
+    expect(screen.getByLabelText("Chỉnh sửa phụ đề câu 2")).toBeInTheDocument();
+    expect(screen.getByLabelText("Chỉnh sửa phụ đề câu 3")).toBeInTheDocument();
+
+    // Reason labels rendered on suspicious chips
+    expect(screen.getByText(/Độ tin cậy ASR thấp/i)).toBeInTheDocument();
+    expect(screen.getByText(/Từ lạ chưa rõ/i)).toBeInTheDocument();
+
+    // 2. Filter toggle "Chỉ xem chỗ nghi ngờ (2)"
+    const filterToggle = screen.getByRole("button", {
+      name: /Chỉ xem chỗ nghi ngờ \(2\)/i,
+    });
+    expect(filterToggle).toHaveAttribute("aria-pressed", "false");
+    await user.click(filterToggle);
+    expect(filterToggle).toHaveAttribute("aria-pressed", "true");
+
+    expect(screen.getByLabelText("Chỉnh sửa phụ đề câu 1")).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Chỉnh sửa phụ đề câu 2")
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Chỉnh sửa phụ đề câu 3")).toBeInTheDocument();
+
+    // Jump button cycles through suspicious items
+    const nextSuspiciousBtn = screen.getByRole("button", {
+      name: /Chỗ nghi ngờ tiếp theo/i,
+    });
+    await user.click(nextSuspiciousBtn);
+    expect(audio.currentTime).toBeCloseTo(3.2, 2);
+    await user.click(nextSuspiciousBtn);
+    expect(audio.currentTime).toBeCloseTo(22.5, 2);
+
+    // Clicking suspicious chip directly seeks audio to item.start
+    const vl3Chip = screen.getByRole("button", { name: /VL3/i });
+    await user.click(vl3Chip);
+    expect(audio.currentTime).toBeCloseTo(3.2, 2);
+
+    // 3. Edit segment 1 & save
+    const seg1Input = screen.getByLabelText("Chỉnh sửa phụ đề câu 1");
+    await user.clear(seg1Input);
+    await user.type(seg1Input, "Xin chào các bạn học Veo 3.");
+    await user.click(screen.getByRole("button", { name: /Lưu chỉnh sửa/i }));
+
+    // 4. Confirmation panel renders & saves to glossary memory
+    const confirmSection = await screen.findByRole("region", {
+      name: /Gợi ý lưu vào bộ nhớ lĩnh vực/i,
+    });
+    expect(within(confirmSection).getByLabelText(/Gói lĩnh vực/i)).toHaveValue(
+      "ai"
+    );
+    expect(within(confirmSection).getByText("VL3")).toBeInTheDocument();
+    expect(within(confirmSection).getByText("Veo 3")).toBeInTheDocument();
+
+    await user.click(
+      within(confirmSection).getByRole("button", {
+        name: /Lưu vào bộ nhớ lĩnh vực/i,
+      })
+    );
+
+    await waitFor(() => {
+      expect(saveGlossaryTerms).toHaveBeenCalledWith("ai", {
+        terms: [{ original: "VL3", term: "Veo 3", keep_english: true }],
+      });
+    });
+    expect(
+      await screen.findByText(/Đã lưu 1 thuật ngữ vào gói ai/i)
+    ).toBeInTheDocument();
+  });
+
+  it("supports suspicious stat card jump, llm_fallback label, dismissing suggestions, and saveGlossaryTerms error alert", async () => {
+    const user = userEvent.setup();
+    const saveGlossaryTerms = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiClientError("Không lưu được từ điển.", "Thử lại sau.", 500)
+      );
+    const updateEdits = vi.fn().mockImplementation(async (_sid, body) => ({
+      segments: body.segments,
+      paragraphs: body.paragraphs,
+      updated: true,
+      suggested_terms: [
+        {
+          original: "phờ rêm",
+          replacement: "Framework",
+          keep_english: true,
+          occurrences: 2,
+        },
+        {
+          original: "đít lơn",
+          replacement: "Deep Learning",
+          keep_english: true,
+          occurrences: 1,
+        },
+      ],
+      suggested_domain: "",
+    }));
+    const api = createMockReviewApi({ updateEdits, saveGlossaryTerms });
+
+    const result = makeResult({
+      detected_topic: {
+        domain_slug: "cs",
+        domain_label: "Khoa học máy tính",
+        topic_summary: "",
+        subtopics: [],
+      },
+      suspicious: [
+        {
+          segment_id: 2,
+          text: "ô vờ phít",
+          start: 10.5,
+          end: 11.2,
+          reason: "llm_fallback",
+          confidence: null,
+        },
+      ],
+    });
+
+    render(
+      <Review
+        api={api}
+        sessionId="sess-topic-2"
+        filename="cs.mp4"
+        initialResult={result}
+        onEndSession={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Fallback trước LLM/i)).toBeInTheDocument();
+
+    // Switch to another tab, then click Chỗ nghi ngờ stat card -> switches back to subtitles & activates filter
+    await user.click(screen.getByRole("tab", { name: /Bản đọc/i }));
+    await user.click(screen.getByRole("button", { name: /Chỗ nghi ngờ/i }));
+    expect(
+      screen.getByRole("button", { name: /Chỉ xem chỗ nghi ngờ \(1\)/i })
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Chỉnh sửa phụ đề câu 2")).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Chỉnh sửa phụ đề câu 1")
+    ).not.toBeInTheDocument();
+
+    // Save edits -> panel defaults domain to detected_topic.domain_slug ("cs")
+    await user.type(screen.getByLabelText("Chỉnh sửa phụ đề câu 2"), "!");
+    await user.click(screen.getByRole("button", { name: /Lưu chỉnh sửa/i }));
+
+    const domainInput = await screen.findByLabelText(/Gói lĩnh vực/i);
+    expect(domainInput).toHaveValue("cs");
+    expect(screen.getByText(/2 lần/i)).toBeInTheDocument();
+
+    // Uncheck second item, edit domain, attempt save -> ErrorAlert
+    const checkboxes = screen.getAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(2);
+    await user.click(checkboxes[1]);
+    await user.clear(domainInput);
+    await user.type(domainInput, "ai-custom");
+
+    await user.click(
+      screen.getByRole("button", { name: /Lưu vào bộ nhớ lĩnh vực/i })
+    );
+
+    await waitFor(() => {
+      expect(saveGlossaryTerms).toHaveBeenCalledWith("ai-custom", {
+        terms: [
+          { original: "phờ rêm", term: "Framework", keep_english: true },
+        ],
+      });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("Không lưu được từ điển.")).toBeInTheDocument();
+
+    // Click Bỏ qua -> closes panel cleanly
+    await user.click(screen.getByRole("button", { name: /Bỏ qua/i }));
+    expect(
+      screen.queryByRole("button", { name: /Lưu vào bộ nhớ lĩnh vực/i })
+    ).not.toBeInTheDocument();
   });
 });
