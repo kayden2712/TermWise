@@ -146,9 +146,9 @@ def _extract_pptx(target: Path) -> str:
                     slides_text.append(slide_text)
     except UserError:
         raise
-    except (zipfile.BadZipFile, ET.ParseError, OSError):
+    except Exception:
         raise UserError(
-            message_vi=f"Không thể đọc tệp PowerPoint '{target.name}' (tệp có thể bị hỏng).",
+            message_vi=f"Không thể đọc tệp PowerPoint '{target.name}' (tệp có thể bị hỏng hoặc được bảo vệ).",
             hint_vi="Kiểm tra lại tệp .pptx hoặc chuyển sang .pdf/.txt.",
         ) from None
 

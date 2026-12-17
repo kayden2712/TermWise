@@ -6,6 +6,7 @@ import logging
 import sys
 import unicodedata
 import zipfile
+import zlib
 from pathlib import Path
 
 import docx
@@ -216,6 +217,33 @@ def test_extract_context_doc_txt_md_pdf_docx_and_errors(tmp_path: Path) -> None:
     corrupt_pptx.write_bytes(b"not a pptx")
     with pytest.raises(UserError):
         extract_context_doc_text(corrupt_pptx, max_chars=500)
+
+
+def test_extract_context_doc_pptx_corrupt_stream_and_encrypted_raise_user_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pptx = tmp_path / "valid_shell.pptx"
+    with zipfile.ZipFile(pptx, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(
+            "ppt/slides/slide1.xml",
+            '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+            'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+            "<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Hello</a:t></a:r>"
+            "</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>",
+        )
+
+    for exc in (
+        RuntimeError("File 'ppt/slides/slide1.xml' is encrypted, password required for extraction"),
+        zlib.error("Error -3 while decompressing data"),
+        EOFError("Compressed file ended before the end-of-stream marker was reached"),
+    ):
+        def _raise_open(self, *args, _exc=exc, **kwargs):  # type: ignore[no-untyped-def]
+            raise _exc
+
+        monkeypatch.setattr(zipfile.ZipFile, "open", _raise_open)
+        with pytest.raises(UserError):
+            extract_context_doc_text(pptx, max_chars=500)
 
 
 def test_extract_metadata_terms_local_and_llm_tagged_metadata(
