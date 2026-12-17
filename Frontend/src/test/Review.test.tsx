@@ -619,9 +619,17 @@ describe("Review Studio (Task 16)", () => {
     );
     const audio = container.querySelector("audio") as HTMLAudioElement;
 
-    // 1. Topic badge & suspicious metric card
+    // 1. Topic badge & suspicious metric card (valid HTML <dl> > <div> > <dt>/<dd>)
     expect(screen.getByText("Chủ đề: Trí tuệ nhân tạo")).toBeInTheDocument();
     const statsRegion = screen.getByRole("region", { name: /Thống kê bản ghi/i });
+    const dl = statsRegion.querySelector("dl");
+    expect(dl).not.toBeNull();
+    for (const child of Array.from(dl!.children)) {
+      expect(child.tagName).toBe("DIV");
+    }
+    for (const btn of Array.from(dl!.querySelectorAll("button"))) {
+      expect(btn.querySelector("dt, dd")).toBeNull();
+    }
     const suspiciousCard = within(statsRegion).getByRole("button", {
       name: /Chỗ nghi ngờ/i,
     });

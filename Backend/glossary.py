@@ -347,11 +347,11 @@ def merge_terms(user: list[Term], builtin: list[Term], wiki: list[Term]) -> list
 _SOURCE_PRIORITY: dict[str, int] = {
     "user": 0,
     "metadata": 1,
+    "asr_raw": 1,
+    "doc": 1,
     "user_correction": 2,
     "builtin": 3,
     "asr_raw_high": 4,
-    "asr_raw": 4,
-    "doc": 4,
     "llm_domain": 5,
 }
 

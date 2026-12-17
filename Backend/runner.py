@@ -9,6 +9,7 @@ import importlib.metadata
 import json
 import logging
 import os
+import re
 import sys
 import tempfile
 import time
@@ -165,11 +166,7 @@ def _build_single_pass_glossary(
         detected_topic = DetectedTopic(
             domain_slug=safe_slug,
             domain_label=topic_label,
-            topic_summary=(
-                unicodedata.normalize("NFC", metadata.description).strip()
-                if isinstance(metadata.description, str) and metadata.description.strip()
-                else topic_label
-            ),
+            topic_summary="",
             subtopics=[],
         )
         memory_terms, mem_warnings = load_accumulated_memory(
@@ -354,6 +351,7 @@ def run_two_pass_pipeline(
     keep_original: bool = True,
     read_mode: str = "smooth",
     use_summary: bool | None = None,
+    export_stem: str | None = None,
 ) -> RunResult:
     """Chạy lõi pipeline 2 lượt ASR + glossary động 4 nguồn dùng chung cho Web và CLI."""
     if read_mode not in {"smooth", "verbatim"}:
@@ -537,7 +535,12 @@ def run_two_pass_pipeline(
     _notify(on_progress, "xuất tệp", 0.92)
     t_export = time.perf_counter()
     target_dir.mkdir(parents=True, exist_ok=True)
-    stem = unicodedata.normalize("NFC", src.stem or "transcript")
+    raw_stem = (
+        export_stem
+        if isinstance(export_stem, str) and export_stem.strip()
+        else (src.stem or "transcript")
+    )
+    stem = _sanitize_export_stem(raw_stem)
     doc_title = (
         unicodedata.normalize("NFC", effective_metadata.title.strip())
         if effective_metadata.title and effective_metadata.title.strip()
@@ -608,10 +611,16 @@ def run_two_pass_pipeline(
             "use_rule": cfg.glossary.use_rule,
             "use_llm": cfg.glossary.use_llm,
         },
-        "detected_topic": asdict(detected_topic) if detected_topic is not None else None,
+        "detected_topic": (
+            {
+                "domain_slug": detected_topic.domain_slug,
+                "subtopic_count": len(detected_topic.subtopics),
+            }
+            if detected_topic is not None
+            else None
+        ),
         "suspicious_count": len(suspicious),
         "rtf": rtf,
-        "warnings": warnings,
         "warnings_count": len(warnings),
         "files": {key: path.name for key, path in files.items()},
     }
@@ -634,6 +643,14 @@ def run_two_pass_pipeline(
         suspicious=suspicious,
         glossary_stats=glossary_stats,
     )
+
+
+def _sanitize_export_stem(raw: str | None) -> str:
+    if not isinstance(raw, str):
+        return "transcript"
+    normalized = unicodedata.normalize("NFC", raw).strip()
+    cleaned = re.sub(r'[\\/:*?"<>|\x00]+', "_", normalized).strip(" .")
+    return cleaned or "transcript"
 
 
 def _calc_rtf(elapsed_s: float, duration_s: float) -> float:
@@ -872,7 +889,7 @@ def run_pipeline(
             "use_transcript": cfg.glossary.use_transcript,
         },
         "rtf": rtf,
-        "warnings": warnings,
+        "warnings_count": len(warnings),
         "files": {key: path.name for key, path in files.items()},
     }
     metadata_path.write_text(

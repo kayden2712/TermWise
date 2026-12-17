@@ -524,8 +524,20 @@ def test_run_two_pass_pipeline_reuses_wav_runs_two_passes_and_marks_suspicious(
     meta_text = result.files["metadata"].read_text(encoding="utf-8")
     meta = json.loads(meta_text)
     assert meta["files"]["suspicious"] == "suspicious.json"
-    assert meta["detected_topic"]["domain_slug"] == "logistics"
+    assert meta["detected_topic"] == {
+        "domain_slug": "logistics",
+        "subtopic_count": 3,
+    }
+    assert "warnings" not in meta
+    assert meta["warnings_count"] == len(result.warnings)
+    assert meta["warnings_count"] >= 1
     assert "Hôm nay nói về" not in meta_text  # NFR-08
+    assert "Quản trị kho vận" not in meta_text
+    assert "Giới thiệu WMS và đối tác 3PL" not in meta_text
+    assert "Trần An" not in meta_text
+    assert "VNPost" not in meta_text
+    for warning in result.warnings:
+        assert warning not in meta_text
 
     stages = [s for s, _ in events]
     assert stages == [
@@ -634,14 +646,17 @@ def test_run_two_pass_pipeline_offline_warning_and_cancel_check(tmp_path: Path) 
 
 def test_runner_cli_accepts_metadata_and_slide_flags(tmp_path: Path, monkeypatch, capsys) -> None:
     """CLI hỗ trợ --description, --speaker, --company, --slide và fallback offline khi thiếu LLM_API_KEY."""
+    import asr
     import runner
 
     src = _create_sample_wav(tmp_path / "cli_talk.wav", duration_s=2.0)
     slide = tmp_path / "slides.txt"
     slide.write_text("Hệ thống WMS và chuẩn Incoterms 2020.", encoding="utf-8")
     out_dir = tmp_path / "cli_out"
+    asr_cache_dir = tmp_path / "cli_asr_cache"
 
     monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setattr(asr, "DEFAULT_RESULTS_CACHE_DIR", asr_cache_dir)
     fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.8, text="Giới thiệu WMS.")])
     monkeypatch.setattr(runner, "get_backend", lambda _cfg: fake_asr)
 
@@ -669,7 +684,40 @@ def test_runner_cli_accepts_metadata_and_slide_flags(tmp_path: Path, monkeypatch
     assert exit_code == 0
     assert (out_dir / "cli_talk.srt").exists()
     assert (out_dir / "suspicious.json").exists()
+    assert asr_cache_dir.exists()
     assert "Cảnh báo:" in captured.err
+
+    # NFR-08: metadata.json must not leak raw metadata, warnings, or transcript
+    meta_text = (out_dir / "metadata.json").read_text(encoding="utf-8")
+    meta = json.loads(meta_text)
+    assert "warnings" not in meta
+    assert meta["warnings_count"] >= 1
+    assert meta["detected_topic"] == {"domain_slug": "logistics", "subtopic_count": 0}
+    for secret in ("Kho vận", "Vận hành kho hiện đại", "Nguyễn Lan", "ACME", "Giới thiệu WMS."):
+        assert secret not in meta_text
+
+
+def test_run_two_pass_pipeline_export_stem_override(tmp_path: Path) -> None:
+    """export_stem điều khiển tên tệp đầu ra và tiêu đề .docx dự phòng khi thiếu metadata.title."""
+    src = _create_sample_wav(tmp_path / "audio.wav", duration_s=2.0)
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    cfg.glossary.use_two_pass = False
+
+    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Bài giảng logistics.")])
+    result = run_two_pass_pipeline(
+        input_path=src,
+        out_dir=tmp_path / "out_stem",
+        cfg=cfg,
+        asr_backend=fake_asr,
+        export_stem="Bai giang Logistics 01",
+        glossaries_dir=tmp_path / "glossaries",
+        domain_cache_dir=tmp_path / "domain_cache",
+        cache_dir=tmp_path / "asr_cache_stem",
+    )
+    assert result.files["srt"].name == "Bai giang Logistics 01.srt"
+    assert result.files["docx"].name == "Bai giang Logistics 01.docx"
+    doc = Document(str(result.files["docx"]))
+    assert doc.paragraphs[0].text == "Bai giang Logistics 01"
 
 
 def test_run_two_pass_pipeline_smooth_and_summary(tmp_path: Path) -> None:

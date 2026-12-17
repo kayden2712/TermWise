@@ -738,4 +738,92 @@ describe("StepTopic", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("disables submit button while context doc upload, removal, or terms upload is in flight", async () => {
+    let resolveUpload!: (val: { filename: string; char_count: number }) => void;
+    let resolveDelete!: (val: { deleted: boolean }) => void;
+    let resolveTerms!: (val: { count: number }) => void;
+
+    const uploadContextDoc = vi.fn(
+      () =>
+        new Promise<{ filename: string; char_count: number }>((res) => {
+          resolveUpload = res;
+        })
+    );
+    const deleteContextDoc = vi.fn(
+      () =>
+        new Promise<{ deleted: boolean }>((res) => {
+          resolveDelete = res;
+        })
+    );
+    const uploadUserTerms = vi.fn(
+      () =>
+        new Promise<{ count: number }>((res) => {
+          resolveTerms = res;
+        })
+    );
+
+    const api = createTopicApiMock({
+      uploadContextDoc,
+      deleteContextDoc,
+      uploadUserTerms,
+    });
+    const user = userEvent.setup();
+
+    render(<StepTopicHarness api={api} />);
+
+    await waitFor(() => {
+      expect(api.getDomains).toHaveBeenCalledTimes(1);
+    });
+
+    const submitBtn = screen.getByRole("button", {
+      name: /Bắt đầu chuyển đổi/i,
+    });
+    expect(submitBtn).toBeEnabled();
+
+    // 1. Context doc upload in flight disables submit
+    const slideInput = screen.getByLabelText(
+      /Slide \/ Tài liệu/i
+    ) as HTMLInputElement;
+    fireEvent.change(slideInput, {
+      target: {
+        files: [new File(["slide"], "deck.txt", { type: "text/plain" })],
+      },
+    });
+    await waitFor(() => {
+      expect(submitBtn).toBeDisabled();
+    });
+    resolveUpload({ filename: "deck.txt", char_count: 100 });
+    await waitFor(() => {
+      expect(submitBtn).toBeEnabled();
+    });
+
+    // 2. Context doc removal in flight disables submit
+    await user.click(screen.getByRole("button", { name: /^Gỡ$/i }));
+    await waitFor(() => {
+      expect(submitBtn).toBeDisabled();
+    });
+    resolveDelete({ deleted: true });
+    await waitFor(() => {
+      expect(submitBtn).toBeEnabled();
+    });
+
+    // 3. Terms upload in flight disables submit
+    await user.click(screen.getByRole("button", { name: /Tùy chọn thêm/i }));
+    const termsInput = screen.getByLabelText(
+      /Danh sách thuật ngữ riêng/i
+    ) as HTMLInputElement;
+    fireEvent.change(termsInput, {
+      target: {
+        files: [new File(["term\nAPI"], "terms.csv", { type: "text/csv" })],
+      },
+    });
+    await waitFor(() => {
+      expect(submitBtn).toBeDisabled();
+    });
+    resolveTerms({ count: 1 });
+    await waitFor(() => {
+      expect(submitBtn).toBeEnabled();
+    });
+  });
 });

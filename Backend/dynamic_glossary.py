@@ -348,14 +348,19 @@ def _extract_local_metadata_candidates(metadata: LectureMetadata) -> dict[str, T
 
         for match in _MULTI_CAP_PHRASE_RE.finditer(text):
             phrase = match.group(0).strip()
-            # Tránh gom cả chữ cái đầu câu tiếng Việt đi kèm tên riêng (vd: "Quản trị" không khớp, nhưng kiểm tra độ dài)
+            words = phrase.split()
+            if all(_is_ascii_or_viet_stopword(w) for w in words):
+                continue
             _add_term_entry(store, phrase)
 
         for match in _FOREIGN_LATIN_WORD_RE.finditer(text):
             word = match.group(0)
             if _VIETNAMESE_DIACRITICS_RE.search(word):
                 continue
-            if word[0].isupper() or _FOREIGN_LETTER_HINT_RE.search(word):
+            lower_word = word.lower()
+            if lower_word in _VIETNAMESE_STOPWORDS or lower_word in _COMMON_ENGLISH_SKIP:
+                continue
+            if (word[0].isupper() and _is_weird_latin_token(word)) or _FOREIGN_LETTER_HINT_RE.search(word):
                 _add_term_entry(store, word, keep_english=True)
 
     return store
@@ -627,7 +632,6 @@ def _dedupe_clean_strings(items: Any, *, limit: int | None = None) -> list[str]:
 def _build_fallback_topic(metadata: LectureMetadata) -> DetectedTopic:
     raw_topic = _nfc(metadata.topic).strip() if isinstance(metadata.topic, str) else ""
     raw_title = _nfc(metadata.title).strip() if isinstance(metadata.title, str) else ""
-    raw_desc = _nfc(metadata.description).strip() if isinstance(metadata.description, str) else ""
 
     fb_slug = "chung"
     fb_label = raw_title or "Tổng quát"
@@ -641,7 +645,7 @@ def _build_fallback_topic(metadata: LectureMetadata) -> DetectedTopic:
     return DetectedTopic(
         domain_slug=fb_slug,
         domain_label=fb_label,
-        topic_summary=raw_desc or raw_title,
+        topic_summary="",
         subtopics=[],
     )
 
@@ -1241,6 +1245,18 @@ _VIETNAMESE_STOPWORDS = frozenset(
         "xuống",
     }
 )
+
+_VIETNAMESE_STOPWORDS_ASCII = frozenset(strip_diacritics(w) for w in _VIETNAMESE_STOPWORDS)
+
+
+def _is_ascii_or_viet_stopword(word: str) -> bool:
+    lower = word.lower()
+    if lower in _VIETNAMESE_STOPWORDS or lower in _COMMON_ENGLISH_SKIP:
+        return True
+    if not _VIETNAMESE_DIACRITICS_RE.search(word):
+        return lower in _VIETNAMESE_STOPWORDS_ASCII
+    return False
+
 
 _MEMORY_SOURCE_PRIORITY: dict[str, int] = {
     "user": 0,

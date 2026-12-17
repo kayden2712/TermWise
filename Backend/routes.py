@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import uuid
 from collections.abc import Iterator
 from datetime import datetime, timezone
@@ -225,6 +226,9 @@ def list_domains(request: Request) -> DomainsResponse:
     return DomainsResponse(domains=items)
 
 
+_GLOSSARY_WRITE_LOCK = threading.Lock()
+
+
 @router.post("/glossaries/{domain}/terms", response_model=SaveGlossaryTermsResponse)
 def save_glossary_terms(
     domain: str,
@@ -241,9 +245,10 @@ def save_glossary_terms(
         for item in body.terms
     ]
     try:
-        slug, saved_count, total_terms = save_user_corrections(
-            domain, items_payload, glossaries_dir
-        )
+        with _GLOSSARY_WRITE_LOCK:
+            slug, saved_count, total_terms = save_user_corrections(
+                domain, items_payload, glossaries_dir
+            )
     except UserError as exc:
         raise APIError(
             message_vi=exc.message_vi,

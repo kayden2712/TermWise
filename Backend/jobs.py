@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import os
 import queue
 import re
 import shutil
@@ -244,25 +245,37 @@ class JobWorker:
             if out_dir.exists():
                 shutil.rmtree(out_dir, ignore_errors=True)
 
-            llm_flow1 = self._get_llm_client(
-                web_cfg, model_override=web_cfg.llm.model_for("flow1")
+            export_stem = _safe_stem(audio_filename)
+            has_llm = self.llm_client is not None or bool(
+                os.environ.get("LLM_API_KEY", "").strip()
+            )
+            llm_flow1 = (
+                self._get_llm_client(
+                    web_cfg, model_override=web_cfg.llm.model_for("flow1")
+                )
+                if has_llm
+                else None
             )
             llm_flow2 = (
                 self._get_llm_client(
                     web_cfg, model_override=web_cfg.llm.model_for("flow2")
                 )
-                if req.read_mode != "verbatim"
+                if has_llm and req.read_mode != "verbatim"
                 else None
             )
             llm_summary = (
                 self._get_llm_client(
                     web_cfg, model_override=web_cfg.llm.model_for("summary")
                 )
-                if web_cfg.llm.use_summary
+                if has_llm and web_cfg.llm.use_summary
                 else None
             )
-            llm_glossary = self._get_llm_client(
-                web_cfg, model_override=web_cfg.llm.model
+            llm_glossary = (
+                self._get_llm_client(
+                    web_cfg, model_override=web_cfg.llm.model
+                )
+                if has_llm
+                else None
             )
 
             def _on_progress(stage: str, progress: float) -> None:
@@ -290,9 +303,10 @@ class JobWorker:
                 keep_original=req.keep_original,
                 read_mode=req.read_mode,
                 use_summary=web_cfg.llm.use_summary,
+                export_stem=export_stem,
             )
 
-            doc_title = title or _safe_stem(audio_filename)
+            doc_title = title or export_stem
             with self.session_manager.lock:
                 if session.deleted:
                     return

@@ -718,39 +718,38 @@ export function Review({
           </div>
 
           <div
-            className={`rounded-xl border bg-card-surface transition-colors ${
+            className={`flex flex-col gap-1 rounded-xl border bg-card-surface p-4 transition-colors ${
               suspiciousItems.length > 0
                 ? "border-amber-border hover:bg-amber-tint/40"
                 : "border-card-border"
             }`}
           >
-            <button
-              type="button"
-              disabled={suspiciousItems.length === 0}
-              onClick={handleSuspiciousCardClick}
-              className="flex h-full w-full flex-col gap-1 rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default"
-            >
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
-                <AlertTriangle
-                  className={`h-3.5 w-3.5 shrink-0 ${
-                    suspiciousItems.length > 0
-                      ? "text-on-amber-tint"
-                      : "text-on-surface-variant"
-                  }`}
-                  aria-hidden="true"
-                />
-                <span>Chỗ nghi ngờ</span>
-              </dt>
-              <dd
-                className={`font-mono text-2xl font-bold tabular-nums ${
+            <dt className="flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
+              <AlertTriangle
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  suspiciousItems.length > 0
+                    ? "text-on-amber-tint"
+                    : "text-on-surface-variant"
+                }`}
+                aria-hidden="true"
+              />
+              <span>Chỗ nghi ngờ</span>
+            </dt>
+            <dd>
+              <button
+                type="button"
+                disabled={suspiciousItems.length === 0}
+                onClick={handleSuspiciousCardClick}
+                aria-label={`Lọc chỗ nghi ngờ (${suspiciousItems.length})`}
+                className={`w-full rounded-md text-left font-mono text-2xl font-bold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default ${
                   suspiciousItems.length > 0
                     ? "text-on-amber-tint"
                     : "text-on-surface"
                 }`}
               >
-                {suspiciousItems.length}
-              </dd>
-            </button>
+                <span>{suspiciousItems.length}</span>
+              </button>
+            </dd>
           </div>
         </dl>
       </section>

@@ -1618,3 +1618,154 @@ def test_result_new_fields_edits_suggestions_and_save_glossary_terms_nfr08(
 
     assert secret_transcript not in caplog.text
 
+
+def test_web_run_without_llm_api_key_completes_without_llm_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Important #1: Web /run với llm_client=None và thiếu LLM_API_KEY hoàn tất êm, 0 llm_fallback."""
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    wav_path = _create_sample_wav(tmp_path / "offline_web.wav", duration_s=2.0)
+    fake_asr = FakeASR(
+        [
+            Segment(
+                id=0,
+                start=0.0,
+                end=1.8,
+                text="Hôm nay học về kho vận.",
+                words=[Word(start=0.0, end=0.5, text="Hôm", probability=0.95)],
+            )
+        ]
+    )
+
+    app = create_app(
+        sessions_dir=tmp_path / "sessions",
+        glossaries_dir=tmp_path / "glossaries",
+        asr_backend=fake_asr,
+        llm_client=None,
+    )
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+        with wav_path.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/file",
+                    files={"file": ("offline_web.wav", fh, "audio/wav")},
+                ).status_code
+                == 200
+            )
+        res_run = client.post(f"/api/sessions/{session_id}/run", json={})
+        assert res_run.status_code == 202
+        status = _poll_until_done(client, session_id)
+        assert status["state"] == "done"
+        assert status["error"] is None
+
+        result = client.get(f"/api/sessions/{session_id}/result").json()
+        llm_fallback_count = sum(
+            1 for item in result["suspicious"] if item["reason"] == "llm_fallback"
+        )
+        assert llm_fallback_count == 0
+        assert any("LLM_API_KEY" in w for w in result["warnings"])
+        assert [s["text"] for s in result["processed"]] == ["Hôm nay học về kho vận."]
+
+
+def test_web_download_filename_and_docx_heading_consistent_before_and_after_edits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Important #2: Tải .docx/.srt dùng tên tệp gốc (không dùng 'audio') và tiêu đề .docx nhất quán trước/sau /edits."""
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    wav_path = _create_sample_wav(tmp_path / "sample.wav", duration_s=2.0)
+    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.8, text="Nội dung bài giảng.")])
+
+    app = create_app(
+        sessions_dir=tmp_path / "sessions",
+        glossaries_dir=tmp_path / "glossaries",
+        asr_backend=fake_asr,
+        llm_client=None,
+    )
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+        with wav_path.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/file",
+                    files={"file": ("Bai giang Logistics 01.wav", fh, "audio/wav")},
+                ).status_code
+                == 200
+            )
+        assert client.post(f"/api/sessions/{session_id}/run", json={}).status_code == 202
+        assert _poll_until_done(client, session_id)["error"] is None
+
+        from urllib.parse import unquote
+
+        srt_resp = client.get(f"/api/sessions/{session_id}/files/srt")
+        assert srt_resp.status_code == 200
+        assert "Bai giang Logistics 01.srt" in unquote(
+            srt_resp.headers.get("content-disposition", "")
+        )
+
+        docx_before = client.get(f"/api/sessions/{session_id}/files/docx")
+        assert docx_before.status_code == 200
+        assert "Bai giang Logistics 01.docx" in unquote(
+            docx_before.headers.get("content-disposition", "")
+        )
+        doc_before = Document(io.BytesIO(docx_before.content))
+        assert doc_before.paragraphs[0].text == "Bai giang Logistics 01"
+
+        edits_resp = client.put(
+            f"/api/sessions/{session_id}/edits",
+            json={
+                "segments": [{"id": 0, "start": 0.0, "end": 1.8, "text": "Nội dung đã sửa."}],
+                "paragraphs": [{"start": 0.0, "end": 1.8, "text": "Nội dung đã sửa."}],
+            },
+        )
+        assert edits_resp.status_code == 200
+
+        docx_after = client.get(f"/api/sessions/{session_id}/files/docx")
+        assert docx_after.status_code == 200
+        assert "Bai giang Logistics 01.docx" in unquote(
+            docx_after.headers.get("content-disposition", "")
+        )
+        doc_after = Document(io.BytesIO(docx_after.content))
+        assert doc_after.paragraphs[0].text == "Bai giang Logistics 01"
+        assert "Nội dung đã sửa." in "\n".join(p.text for p in doc_after.paragraphs)
+
+
+def test_save_glossary_terms_concurrent_requests_no_lost_updates(tmp_path: Path) -> None:
+    """Important #4: Nhiều POST /api/glossaries/{domain}/terms đồng thời không làm mất thuật ngữ."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    glossaries_dir = tmp_path / "glossaries"
+    app = create_app(
+        sessions_dir=tmp_path / "sessions",
+        glossaries_dir=glossaries_dir,
+        asr_backend=FakeASR([]),
+        llm_client=None,
+    )
+
+    with TestClient(app) as client:
+        barrier = threading.Barrier(8)
+
+        def _post_term(idx: int) -> int:
+            barrier.wait(timeout=5.0)
+            resp = client.post(
+                "/api/glossaries/logistics/terms",
+                json={
+                    "terms": [
+                        {
+                            "original": f"raw_{idx}",
+                            "term": f"ConcurrentTerm{idx:02d}",
+                            "keep_english": True,
+                        }
+                    ]
+                },
+            )
+            return resp.status_code
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            statuses = list(pool.map(_post_term, range(8)))
+
+        assert all(code == 200 for code in statuses)
+        saved_terms = load_glossary(glossaries_dir / "logistics.json")
+        saved_names = {t.term for t in saved_terms}
+        assert {f"ConcurrentTerm{i:02d}" for i in range(8)} <= saved_names
+

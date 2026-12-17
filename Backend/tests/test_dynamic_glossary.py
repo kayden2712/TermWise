@@ -351,6 +351,33 @@ def test_extract_metadata_terms_llm_error_warns_gracefully_and_short_skips_llm()
     assert "Term60" not in names_cap
 
 
+def test_extract_metadata_terms_skips_ascii_vietnamese_stopwords_and_headings() -> None:
+    meta = LectureMetadata(
+        title="Trong Khi Sau Cho Theo Ban",
+        description="Trong bài học theo quy trình sau khi hoàn thành cho ban quản lý.",
+        speaker="Nguyễn Văn Bình",
+        company="Gemadept",
+        slide_text="Theo quy định Trong hệ thống WMS, FastAPI và cross-docking được dùng cho 3PL.",
+    )
+    terms, warns = extract_metadata_terms(meta, llm=None)
+    assert warns == []
+    names = {t.term for t in terms}
+    lower_names = {t.term.lower() for t in terms}
+
+    assert {"3PL", "WMS", "FastAPI", "cross-docking", "Gemadept", "Nguyễn Văn Bình"} <= names
+    for stop in ("trong", "theo", "khi", "sau", "cho", "ban"):
+        assert stop not in lower_names
+    assert "trong khi sau cho theo ban" not in lower_names
+
+    # Fallback topic when llm is None must not leak metadata.description into topic_summary
+    fb_topic, _ = detect_topic_from_raw(
+        [Segment(id=0, start=0.0, end=1.0, text="Xin chào.")],
+        LectureMetadata(topic="logistics", title="Tiêu đề mật", description="Mô tả mật"),
+        None,
+    )
+    assert fb_topic.topic_summary == ""
+
+
 def test_sanitize_domain_slug_normalizes_and_blocks_traversal() -> None:
     assert sanitize_domain_slug("logistics") == "logistics"
     assert sanitize_domain_slug("Logistics & Supply Chain") == "logistics_supply_chain"

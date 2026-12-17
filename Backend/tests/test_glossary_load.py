@@ -254,15 +254,25 @@ def test_hotwords_limits() -> None:
         Term(term="RawTerm", variants=[], source="asr_raw"),
         Term(term="UserTerm", variants=[], source="user"),
     ]
-    # Priority order: user > metadata > user_correction > builtin > asr_raw_high/asr_raw/doc > llm_domain > wiki; respects char cap without cutting mid-term
+    # Priority order: user > metadata/asr_raw/doc > user_correction > builtin > asr_raw_high > llm_domain > wiki
     result = build_hotwords(terms, cfg)
-    assert result == "UserTerm, BuiltinTerm"
+    assert result == "UserTerm, RawTerm"
     assert len(result) <= cfg.asr.hotwords_max_chars
 
     cfg.asr.hotwords_max_chars = 200
     cfg.asr.hotwords_max_terms = 2
     result_term_cap = build_hotwords(terms, cfg)
-    assert result_term_cap == "UserTerm, BuiltinTerm"
+    assert result_term_cap == "UserTerm, RawTerm"
+
+    # Two-pass priority order: user_correction > builtin > asr_raw_high > llm_domain
+    cfg.asr.hotwords_max_terms = 10
+    two_pass_terms = [
+        Term(term="LLMDomain", variants=[], source="llm_domain"),
+        Term(term="RawHigh", variants=[], source="asr_raw_high"),
+        Term(term="Builtin", variants=[], source="builtin"),
+        Term(term="UserCorr", variants=[], source="user_correction"),
+    ]
+    assert build_hotwords(two_pass_terms, cfg) == "UserCorr, Builtin, RawHigh, LLMDomain"
 
 
 def test_hotwords_skips_oversized_and_dedupes_nfc() -> None:

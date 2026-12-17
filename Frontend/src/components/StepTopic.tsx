@@ -917,7 +917,12 @@ export function StepTopic({
 
         <button
           type="button"
-          disabled={isSubmitting}
+          disabled={
+            isSubmitting ||
+            uploadingContextDoc ||
+            removingContextDoc ||
+            uploadingTerms
+          }
           onClick={() => {
             void onSubmit();
           }}
