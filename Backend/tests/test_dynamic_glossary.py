@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 import unicodedata
@@ -16,18 +17,28 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from config import Config
 from dynamic_glossary import (
     DEFAULT_LLM_DOMAIN_CACHE_DIR,
     SUPPORTED_CONTEXT_DOC_EXTENSIONS,
+    DynamicGlossaryBundle,
+    RawSignal,
+    build_dynamic_glossary,
     detect_topic_from_raw,
     extract_context_doc_text,
     extract_metadata_terms,
+    extract_raw_signals,
     fetch_llm_domain_terms,
+    list_clean_domains,
+    load_accumulated_memory,
+    resolve_raw_signals,
     sample_transcript,
     sanitize_domain_slug,
+    save_user_corrections,
 )
 from errors import UserError
-from schemas import DetectedTopic, LectureMetadata, Segment
+from glossary import load_glossary
+from schemas import DetectedTopic, LectureMetadata, Segment, Term, Word
 
 
 class FakeLLM:
@@ -531,3 +542,213 @@ def test_fetch_llm_domain_terms_supplemental_errors_and_isolation(
     # Backend/glossaries/ untouched
     glossaries_after = {p.name: p.stat().st_mtime_ns for p in glossaries_dir.glob("*.json")}
     assert glossaries_after == glossaries_before
+
+
+def test_raw_signals_detection_and_anti_hallucination_verification(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    segs = [
+        Segment(
+            id=i,
+            start=float(i),
+            end=float(i + 1),
+            text="Hôm nay dùng VL3 và Gamini để dựng video.",
+            words=[Word(start=float(i), end=float(i) + 0.5, text="Gamini", probability=0.32)],
+        )
+        for i in range(4)
+    ]
+    signals = extract_raw_signals(segs, low_prob_threshold=0.5)
+    sig_texts = {s.text.lower() for s in signals}
+    assert {"vl3", "gamini"} <= sig_texts
+    assert all(isinstance(s, RawSignal) for s in signals)
+
+    # Ordinary repeated Vietnamese words without weird Latin / mid-cap / low-prob are NOT flagged
+    ordinary = [
+        Segment(id=i, start=float(i), end=float(i + 1), text="Hôm nay bài học này rất hay.")
+        for i in range(5)
+    ]
+    assert extract_raw_signals(ordinary, low_prob_threshold=0.5) == []
+
+    # Review Focus #2: hallucinated raw_form rejected; malformed JSON degrades gracefully
+    hallucinating_llm = FakeLLM([
+        '[{"raw_form": "VL3", "canonical_term": "Veo 3", "keep_english": true, "confidence": "high"},'
+        ' {"raw_form": "FakeNotInRaw", "canonical_term": "Bogus", "keep_english": true, "confidence": "high"},'
+        ' {"raw_form": "VL", "canonical_term": "PartialBoundary", "keep_english": true, "confidence": "high"},'
+        ' {"raw_form": "Gamini", "canonical_term": "Gemini", "keep_english": true, "confidence": "low"}]'
+    ])
+    resolved, unresolved, warns = resolve_raw_signals(
+        signals, segs, DetectedTopic("ai", "AI", ""), LectureMetadata(), hallucinating_llm
+    )
+    assert [t.term for t in resolved] == ["Veo 3"]
+    assert resolved[0].source == "asr_raw_high" and resolved[0].variants == ["VL3"]
+    assert all("FakeNotInRaw" not in t.variants for t in resolved)
+    assert all(t.term != "PartialBoundary" for t in resolved)
+    assert any(u.text.lower() == "gamini" for u in unresolved)
+    assert warns == []
+
+    with caplog.at_level(logging.DEBUG):
+        bad_llm = FakeLLM(["not-json"])
+        resolved_bad, unresolved_bad, warns_bad = resolve_raw_signals(
+            signals, segs, DetectedTopic("ai", "AI", ""), LectureMetadata(), bad_llm
+        )
+    assert resolved_bad == [] and len(unresolved_bad) > 0 and len(warns_bad) == 1
+    joined_logs = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert "Gamini" not in joined_logs
+    assert "VL3" not in joined_logs
+
+    # llm=None preserves all signals as unresolved with warning
+    res_none, unres_none, w_none = resolve_raw_signals(
+        signals, segs, DetectedTopic("ai", "AI", ""), LectureMetadata(), None
+    )
+    assert res_none == [] and len(unres_none) == len(signals) and len(w_none) == 1
+
+
+def test_cumulative_memory_filters_wiki_noise_and_saves_user_corrections(tmp_path: Path) -> None:
+    # Review Focus #3: legacy wiki entries excluded from memory, domain listing, and cleaned on save
+    gdir = tmp_path / "glossaries"
+    gdir.mkdir()
+    logistic_path = gdir / "logistic.json"
+    music_path = gdir / "music.json"
+    logistic_raw = json.dumps({
+        "domain": "logistic",
+        "terms": [
+            {"term": "Đế quốc La Mã", "variants": [], "keep_english": False, "source": "wiki"},
+            {"term": "WMS", "variants": [], "keep_english": True, "source": "builtin"},
+        ],
+    })
+    music_raw = json.dumps({
+        "domain": "music",
+        "terms": [{"term": "NBA", "variants": [], "keep_english": True, "source": "wiki"}],
+    })
+    logistic_path.write_text(logistic_raw, encoding="utf-8")
+    music_path.write_text(music_raw, encoding="utf-8")
+
+    assert list_clean_domains(gdir) == [("logistic", 1)]
+    mem, warns = load_accumulated_memory("logistic", None, gdir)
+    assert warns == []
+    assert [t.term for t in mem] == ["WMS"]
+
+    # Read operations must never mutate legacy files
+    assert logistic_path.read_text(encoding="utf-8") == logistic_raw
+    assert music_path.read_text(encoding="utf-8") == music_raw
+
+    slug, saved, total = save_user_corrections(
+        "logistic",
+        [{"original": "lô git tích", "term": "Logistics", "keep_english": True}],
+        gdir,
+    )
+    assert slug == "logistic" and saved == 1 and total == 2
+    reloaded = load_glossary(logistic_path)
+    assert all(t.source != "wiki" for t in reloaded)
+    assert {t.term for t in reloaded} == {"WMS", "Logistics"}
+
+    # Path traversal blocked on memory load & save
+    with pytest.raises(UserError):
+        load_accumulated_memory("../evil", None, gdir)
+    with pytest.raises(UserError):
+        load_accumulated_memory("logistic", "../evil", gdir)
+    with pytest.raises(UserError):
+        save_user_corrections("../evil", [{"original": "a", "term": "B", "keep_english": True}], gdir)
+
+
+def test_build_dynamic_glossary_priority_reordering_and_certain_terms(tmp_path: Path) -> None:
+    gdir = tmp_path / "glossaries"
+    gdir.mkdir()
+    (gdir / "logistics.json").write_text(
+        json.dumps({
+            "domain": "logistics",
+            "terms": [
+                {"term": "Đế quốc La Mã", "variants": [], "keep_english": False, "source": "wiki"},
+                {"term": "3PL", "variants": ["ba pê lờ"], "keep_english": True, "source": "builtin"},
+                {"term": "FOB", "variants": ["ép ô bê"], "keep_english": True, "source": "user_correction"},
+                {"term": "UserTerm", "variants": ["u sờ"], "keep_english": True, "source": "user"},
+            ],
+        }),
+        encoding="utf-8",
+    )
+    cache_dir = tmp_path / "domain_llm"
+    segs = [
+        Segment(
+            id=0,
+            start=0.0,
+            end=2.0,
+            text="Bài giảng nói về crossdocking và Incoterms cùng VL3.",
+            words=[Word(start=1.0, end=1.5, text="crossdocking", probability=0.35)],
+        ),
+        Segment(
+            id=1,
+            start=2.0,
+            end=4.0,
+            text="Nhắc lại VL3 và crossdocking trong kho.",
+            words=[Word(start=3.0, end=3.5, text="crossdocking", probability=0.38)],
+        ),
+    ]
+    meta = LectureMetadata(title="Quản trị KPI kho vận", slide_text="Dùng hệ thống KPI.")
+    user_terms = [Term(term="MyUserTerm", variants=["mai u sờ"], keep_english=True, source="user")]
+
+    fake_llm = FakeLLM([
+        # 1. detect_topic_from_raw
+        '{"domain_slug": "logistics", "domain_label": "Logistics", "topic_summary": "Kho vận", "subtopics": ["WMS", "Incoterms"]}',
+        # 2. extract_metadata_terms (context > 40 chars)
+        '[{"term": "KPI", "keep_english": true, "vi_equivalent": "chỉ số đo lường"}]',
+        # 3. resolve_raw_signals
+        '[{"raw_form": "VL3", "canonical_term": "Veo 3", "keep_english": true, "confidence": "high"},'
+        ' {"raw_form": "crossdocking", "canonical_term": "Cross-docking", "keep_english": true, "confidence": "low"}]',
+        # 4. fetch_llm_domain_terms
+        '[{"term": "Pallet", "keep_english": true},'
+        ' {"term": "Forklift", "keep_english": true},'
+        ' {"term": "Incoterms", "keep_english": true},'
+        ' {"term": "KPI", "keep_english": true}]',
+    ])
+
+    bundle = build_dynamic_glossary(
+        segs,
+        meta,
+        user_terms,
+        fake_llm,
+        Config(),
+        glossaries_dir=gdir,
+        domain_cache_dir=cache_dir,
+    )
+    assert isinstance(bundle, DynamicGlossaryBundle)
+    assert bundle.topic.domain_slug == "logistics"
+
+    # Wiki noise excluded; higher-priority sources keep their source over llm_domain (KPI stays metadata)
+    all_names = [t.term for t in bundle.all_terms]
+    assert "Đế quốc La Mã" not in all_names
+    by_name = {t.term: t for t in bundle.all_terms}
+    assert by_name["MyUserTerm"].source == "user"
+    assert by_name["KPI"].source == "metadata"
+    assert by_name["FOB"].source == "user_correction"
+    assert by_name["3PL"].source == "builtin"
+    assert by_name["Veo 3"].source == "asr_raw_high"
+    assert by_name["Incoterms"].source == "llm_domain"
+    assert by_name["Pallet"].source == "llm_domain"
+
+    # Priority ordering in all_terms: user > metadata > user_correction > builtin > asr_raw_high > llm_domain
+    assert (
+        all_names.index("MyUserTerm")
+        < all_names.index("KPI")
+        < all_names.index("FOB")
+        < all_names.index("3PL")
+        < all_names.index("Veo 3")
+        < all_names.index("Incoterms")
+    )
+
+    # Within llm_domain, terms matching/near Pass 1 ("Incoterms") appear before non-matching ("Pallet", "Forklift")
+    llm_only = [t.term for t in bundle.all_terms if t.source == "llm_domain"]
+    assert llm_only.index("Incoterms") < llm_only.index("Pallet")
+    assert llm_only.index("Incoterms") < llm_only.index("Forklift")
+
+    # certain_terms strictly excludes llm_domain
+    assert all(t.source != "llm_domain" for t in bundle.certain_terms)
+    assert {"MyUserTerm", "UserTerm", "KPI", "FOB", "3PL", "Veo 3"} <= {t.term for t in bundle.certain_terms}
+    assert "Incoterms" not in {t.term for t in bundle.certain_terms}
+    assert "Pallet" not in {t.term for t in bundle.certain_terms}
+
+    # Unresolved signals kept for suspicious highlighting
+    assert any(u.text.lower() == "crossdocking" for u in bundle.unresolved_signals)
+
+    # Stats populated and cache isolated from glossaries_dir
+    assert bundle.stats["total"] == len(bundle.all_terms)
+    assert (cache_dir / "logistics.json").is_file()

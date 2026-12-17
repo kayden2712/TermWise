@@ -9,15 +9,19 @@ import unicodedata
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import Counter
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from docx import Document
 from pypdf import PdfReader
+from rapidfuzz import fuzz
 
+from config import Config
 from errors import UserError
-from glossary import strip_diacritics
+from glossary import load_glossary, merge_terms, strip_diacritics
 from llm_client import LLMClient
 from schemas import DetectedTopic, LectureMetadata, Segment, Term
 
@@ -1017,3 +1021,1010 @@ def fetch_llm_domain_terms(
     except Exception as exc:
         _LOGGER.warning("LLM domain terms fetch failed (%s)", type(exc).__name__)
         return [], ["Không thể gọi LLM sinh thuật ngữ theo lĩnh vực."]
+
+
+_RAW_SIGNAL_MAX_DEFAULT = 50
+_RAW_SIGNAL_CONTEXT_MAX_PER_TERM = 2
+_RAW_SIGNAL_CONTEXT_SNIPPET_CHARS = 180
+_LLM_DOMAIN_PASS1_MIN_RATIO = 75.0
+
+_SIGNAL_TOKEN_RE = re.compile(r"[\w]+(?:[./+-][\w]+)*", re.UNICODE)
+_VOWEL_GROUP_RE = re.compile(r"[aeiouy]+", re.IGNORECASE)
+_FOREIGN_CONSONANT_CLUSTER_RE = re.compile(
+    r"(?:str|spr|scr|spl|sch|chr|thr|bl|br|cl|cr|dr|fl|fr|gl|gr|pl|pr|sc|sk|sl|sm|sn|sp|st|sw|tw|ck|sh|xt|nk|"
+    r"([bcdfghjklmnpqrstvwxz])\1|q(?![uùúụủũưừứựửữ]))",
+    re.IGNORECASE,
+)
+_FOREIGN_SUFFIX_RE = re.compile(
+    r"(?:tion|sion|ment|ness|able|ible|ology|ware|flow|chain|ing)$",
+    re.IGNORECASE,
+)
+_FOREIGN_ASCII_ONSET_RE = re.compile(r"^p(?![h])", re.IGNORECASE)
+_FOREIGN_ASCII_CODA_RE = re.compile(r"(?:(?<!n)g|(?<![cn])h|[bdfjklrsvwxz])$", re.IGNORECASE)
+
+_VIETNAMESE_STOPWORDS = frozenset(
+    {
+        "a",
+        "ai",
+        "anh",
+        "ạ",
+        "ấy",
+        "ba",
+        "bà",
+        "bài",
+        "bạn",
+        "bao",
+        "bây",
+        "bằng",
+        "bắt",
+        "bên",
+        "bị",
+        "biết",
+        "bốn",
+        "bởi",
+        "bớt",
+        "bước",
+        "các",
+        "cách",
+        "cái",
+        "cả",
+        "cần",
+        "chỉ",
+        "chị",
+        "chiếc",
+        "chính",
+        "chín",
+        "cho",
+        "chỗ",
+        "chưa",
+        "chúng",
+        "chương",
+        "có",
+        "cô",
+        "con",
+        "còn",
+        "của",
+        "cùng",
+        "cũng",
+        "cứ",
+        "đã",
+        "đang",
+        "đây",
+        "để",
+        "đến",
+        "đều",
+        "đi",
+        "điều",
+        "đó",
+        "đóng",
+        "đủ",
+        "đưa",
+        "được",
+        "dạng",
+        "dễ",
+        "do",
+        "dù",
+        "dưới",
+        "dùng",
+        "dựng",
+        "dữ",
+        "em",
+        "gần",
+        "gì",
+        "giờ",
+        "giữa",
+        "hai",
+        "hay",
+        "hết",
+        "hệ",
+        "họ",
+        "hoặc",
+        "học",
+        "hôm",
+        "hơn",
+        "ít",
+        "khi",
+        "không",
+        "kia",
+        "lạ",
+        "là",
+        "lại",
+        "làm",
+        "lắm",
+        "lần",
+        "lấy",
+        "lên",
+        "loại",
+        "lúc",
+        "mà",
+        "mai",
+        "mang",
+        "mấy",
+        "mình",
+        "mở",
+        "mới",
+        "mọi",
+        "mỗi",
+        "một",
+        "mục",
+        "muốn",
+        "năm",
+        "nào",
+        "này",
+        "nên",
+        "nếu",
+        "ngày",
+        "ngoài",
+        "người",
+        "nha",
+        "nhé",
+        "nhiều",
+        "nhiêu",
+        "như",
+        "nhưng",
+        "những",
+        "nhất",
+        "nhận",
+        "nó",
+        "nọ",
+        "nói",
+        "nơi",
+        "nội",
+        "nữa",
+        "ông",
+        "ở",
+        "phải",
+        "phần",
+        "qua",
+        "quá",
+        "ra",
+        "rằng",
+        "rất",
+        "rồi",
+        "sao",
+        "sau",
+        "sáu",
+        "sẽ",
+        "số",
+        "sự",
+        "ta",
+        "tại",
+        "tám",
+        "tất",
+        "tạo",
+        "tắt",
+        "tháng",
+        "thấy",
+        "thêm",
+        "theo",
+        "thế",
+        "thì",
+        "thôi",
+        "thống",
+        "thực",
+        "thật",
+        "tiếp",
+        "toàn",
+        "tôi",
+        "tới",
+        "trên",
+        "trong",
+        "trước",
+        "từng",
+        "từ",
+        "tuy",
+        "vào",
+        "vài",
+        "và",
+        "vẫn",
+        "vậy",
+        "về",
+        "vì",
+        "ví",
+        "dụ",
+        "việc",
+        "với",
+        "vừa",
+        "xây",
+        "xem",
+        "xong",
+        "xuống",
+    }
+)
+
+_MEMORY_SOURCE_PRIORITY: dict[str, int] = {
+    "user": 0,
+    "metadata": 1,
+    "user_correction": 2,
+    "builtin": 3,
+    "asr_raw_high": 4,
+    "asr_raw": 4,
+    "doc": 4,
+    "llm_domain": 5,
+}
+
+
+@dataclass
+class RawSignal:
+    text: str
+    count: int
+    reasons: list[str] = field(default_factory=list)
+    min_prob: float | None = None
+    segment_ids: list[int] = field(default_factory=list)
+
+
+@dataclass
+class DynamicGlossaryBundle:
+    topic: DetectedTopic
+    all_terms: list[Term]
+    certain_terms: list[Term]
+    unresolved_signals: list[RawSignal]
+    stats: dict[str, int]
+    warnings: list[str]
+
+
+def _source_rank(source: str) -> int:
+    return _MEMORY_SOURCE_PRIORITY.get((source or "").strip().lower(), 6)
+
+
+def _normalize_match_text(text: str) -> str:
+    return " ".join(strip_diacritics(text).lower().split())
+
+
+def _is_weird_latin_token(token: str) -> bool:
+    """Kiểm tra dấu hiệu Latin ngoại lai / ký hiệu kỹ thuật không giống âm tiết tiếng Việt chuẩn."""
+    if not token or len(token) < 2:
+        return False
+
+    has_alpha = any(ch.isalpha() for ch in token)
+    has_digit = any(ch.isdigit() for ch in token)
+    if has_alpha and has_digit:
+        return True
+    if _CAMELCASE_RE.fullmatch(token):
+        return True
+    if len(token) >= 2 and token.isupper() and has_alpha:
+        return True
+    if _HYPHENATED_FOREIGN_RE.fullmatch(token) or "+" in token or "/" in token:
+        return True
+
+    has_viet_diacritics = bool(_VIETNAMESE_DIACRITICS_RE.search(token))
+    if any(ch in "fjwzFJWZ" for ch in token):
+        return True
+    if not has_viet_diacritics:
+        if _FOREIGN_CONSONANT_CLUSTER_RE.search(token):
+            return True
+        if _FOREIGN_SUFFIX_RE.search(token):
+            return True
+        if token.isalpha():
+            if _FOREIGN_ASCII_ONSET_RE.search(token) or _FOREIGN_ASCII_CODA_RE.search(token):
+                return True
+            stem = token.lower()
+            if len(stem) > 3 and (stem.startswith("qu") or stem.startswith("gi")) and stem[2] in "aeiouy":
+                stem = stem[2:]
+            if len(_VOWEL_GROUP_RE.findall(stem)) >= 2:
+                return True
+    return False
+
+
+def _segment_word_min_probs(seg: Segment) -> dict[str, float]:
+    probs: dict[str, float] = {}
+    if not seg.words:
+        return probs
+    for word in seg.words:
+        if word.probability is None or not isinstance(word.text, str):
+            continue
+        cleaned = _nfc(word.text).strip(" \t\r\n.,;:!?()[]{}\"'")
+        if not cleaned:
+            continue
+        key = cleaned.casefold()
+        prev = probs.get(key)
+        if prev is None or word.probability < prev:
+            probs[key] = float(word.probability)
+    return probs
+
+
+def _is_mid_sentence_capitalized(seg_text: str, start_idx: int, token: str) -> bool:
+    if not token or not token[0].isupper():
+        return False
+    prefix = seg_text[:start_idx].rstrip()
+    if not prefix:
+        return False
+    return prefix[-1] not in ".?!:…\n"
+
+
+def _preferred_surface(counts: Counter[str]) -> str:
+    # Ưu tiên dạng chữ xuất hiện nhiều nhất; nếu hòa thì giữ thứ tự xuất hiện đầu tiên
+    return max(counts.items(), key=lambda item: item[1])[0]
+
+
+def extract_raw_signals(
+    raw_segments: list[Segment],
+    low_prob_threshold: float = 0.5,
+    max_signals: int = _RAW_SIGNAL_MAX_DEFAULT,
+) -> list[RawSignal]:
+    """Quét transcript thô Lượt 1 (Nguồn 3) tìm token/cụm 2 từ bất thường hoặc độ tin cậy thấp."""
+    if max_signals <= 0 or not raw_segments:
+        return []
+
+    unigram_stats: dict[str, dict[str, Any]] = {}
+    bigram_stats: dict[str, dict[str, Any]] = {}
+
+    for seg in raw_segments:
+        if not isinstance(seg.text, str) or not seg.text.strip():
+            continue
+        seg_text = _nfc(seg.text)
+        word_probs = _segment_word_min_probs(seg)
+        tokens_info: list[dict[str, Any]] = []
+
+        for match in _SIGNAL_TOKEN_RE.finditer(seg_text):
+            tok = match.group(0).strip("._+-/")
+            if len(tok) < 2 or tok.isdigit():
+                continue
+
+            lower_tok = tok.lower()
+            is_stop = lower_tok in _VIETNAMESE_STOPWORDS or lower_tok in _COMMON_ENGLISH_SKIP
+            prob = word_probs.get(tok.casefold())
+            is_low_prob = prob is not None and prob < low_prob_threshold
+            is_weird = _is_weird_latin_token(tok)
+            is_mid_cap = _is_mid_sentence_capitalized(seg_text, match.start(), tok)
+            has_viet = bool(_VIETNAMESE_DIACRITICS_RE.search(tok))
+
+            tokens_info.append(
+                {
+                    "text": tok,
+                    "start": match.start(),
+                    "end": match.end(),
+                    "is_stop": is_stop,
+                    "prob": prob,
+                    "is_low_prob": is_low_prob,
+                    "is_weird": is_weird,
+                    "is_mid_cap": is_mid_cap,
+                    "has_viet": has_viet,
+                }
+            )
+
+            if is_stop:
+                continue
+
+            key = tok.casefold()
+            entry = unigram_stats.setdefault(
+                key,
+                {
+                    "count": 0,
+                    "surfaces": Counter(),
+                    "seg_ids": set(),
+                    "min_prob": None,
+                    "weird": False,
+                    "mid_cap": False,
+                    "non_ordinary": False,
+                    "is_bigram": False,
+                },
+            )
+            entry["count"] += 1
+            entry["surfaces"][tok] += 1
+            entry["seg_ids"].add(seg.id)
+            if prob is not None and (entry["min_prob"] is None or prob < entry["min_prob"]):
+                entry["min_prob"] = prob
+            entry["weird"] = entry["weird"] or is_weird
+            entry["mid_cap"] = entry["mid_cap"] or is_mid_cap
+            if is_weird or is_mid_cap or is_low_prob:
+                entry["non_ordinary"] = True
+
+        for idx in range(len(tokens_info) - 1):
+            left = tokens_info[idx]
+            right = tokens_info[idx + 1]
+            if left["is_stop"] or right["is_stop"]:
+                continue
+            gap = seg_text[left["end"] : right["start"]]
+            if any(ch in ".?!:;\n" for ch in gap):
+                continue
+
+            both_no_viet = (not left["has_viet"]) and (not right["has_viet"])
+            any_low_prob = left["is_low_prob"] or right["is_low_prob"]
+            both_cap = left["text"][0].isupper() and right["text"][0].isupper()
+            any_weird = left["is_weird"] or right["is_weird"]
+            if not (both_cap or any_low_prob or (both_no_viet and any_weird)):
+                continue
+
+            phrase = f"{left['text']} {right['text']}"
+            bkey = phrase.casefold()
+            bentry = bigram_stats.setdefault(
+                bkey,
+                {
+                    "count": 0,
+                    "surfaces": Counter(),
+                    "seg_ids": set(),
+                    "min_prob": None,
+                    "weird": False,
+                    "mid_cap": False,
+                    "non_ordinary": True,
+                    "is_bigram": True,
+                },
+            )
+            bentry["count"] += 1
+            bentry["surfaces"][phrase] += 1
+            bentry["seg_ids"].add(seg.id)
+            for p in (left["prob"], right["prob"]):
+                if p is not None and (bentry["min_prob"] is None or p < bentry["min_prob"]):
+                    bentry["min_prob"] = p
+            bentry["weird"] = bentry["weird"] or left["is_weird"] or right["is_weird"]
+            bentry["mid_cap"] = bentry["mid_cap"] or left["is_mid_cap"]
+
+    scored: list[tuple[float, RawSignal]] = []
+    for entry in [*unigram_stats.values(), *bigram_stats.values()]:
+        count = int(entry["count"])
+        min_prob = entry["min_prob"]
+        is_low_prob = min_prob is not None and min_prob < low_prob_threshold
+        is_repeat = count >= 2 and (
+            entry["weird"] or entry["mid_cap"] or is_low_prob or entry["non_ordinary"]
+        )
+        if entry["is_bigram"] and not is_repeat and not is_low_prob:
+            continue
+
+        reasons: list[str] = []
+        score = 0.0
+        if entry["weird"]:
+            reasons.append("weird_latin")
+            score += 2.5
+        if entry["mid_cap"]:
+            reasons.append("mid_cap")
+            score += 1.5
+        if is_low_prob and min_prob is not None:
+            reasons.append("low_prob")
+            score += 3.0 + max(0.0, low_prob_threshold - min_prob) * 4.0
+        if is_repeat:
+            reasons.append("repeat")
+            score += min(count, 10) * 1.2
+
+        if not reasons:
+            continue
+
+        surface = _preferred_surface(entry["surfaces"])
+        scored.append(
+            (
+                score,
+                RawSignal(
+                    text=surface,
+                    count=count,
+                    reasons=reasons,
+                    min_prob=round(min_prob, 4) if min_prob is not None else None,
+                    segment_ids=sorted(entry["seg_ids"]),
+                ),
+            )
+        )
+
+    scored.sort(key=lambda item: (-item[0], -item[1].count, item[1].text.casefold()))
+    return [sig for _, sig in scored[:max_signals]]
+
+
+def _collect_signal_context_snippets(
+    signal: RawSignal,
+    seg_by_id: dict[int, Segment],
+    raw_segments: list[Segment],
+    *,
+    max_snippets: int = _RAW_SIGNAL_CONTEXT_MAX_PER_TERM,
+) -> list[str]:
+    snippets: list[str] = []
+    seen_texts: set[str] = set()
+    candidate_segs: list[Segment] = [seg_by_id[sid] for sid in signal.segment_ids if sid in seg_by_id]
+    if not candidate_segs:
+        pattern = re.compile(rf"(?<!\w){re.escape(signal.text)}(?!\w)", re.IGNORECASE)
+        candidate_segs = [
+            seg for seg in raw_segments if isinstance(seg.text, str) and pattern.search(_nfc(seg.text))
+        ]
+
+    for seg in candidate_segs:
+        cleaned = " ".join(_nfc(seg.text).split()).strip()
+        if not cleaned or cleaned in seen_texts:
+            continue
+        seen_texts.add(cleaned)
+        if len(cleaned) > _RAW_SIGNAL_CONTEXT_SNIPPET_CHARS:
+            cleaned = cleaned[:_RAW_SIGNAL_CONTEXT_SNIPPET_CHARS].rstrip() + "..."
+        snippets.append(cleaned)
+        if len(snippets) >= max_snippets:
+            break
+    return snippets
+
+
+def _raw_form_exists_in_segments(raw_form: str, normalized_segments: list[str]) -> bool:
+    clean = " ".join(_nfc(raw_form).split()).strip(" \t\r\n.,;:!?()[]{}\"'")
+    if not clean or not any(ch.isalnum() for ch in clean):
+        return False
+    pattern = re.compile(rf"(?<!\w){re.escape(clean)}(?!\w)", re.IGNORECASE)
+    return any(pattern.search(seg_text) for seg_text in normalized_segments)
+
+
+def resolve_raw_signals(
+    signals: list[RawSignal],
+    raw_segments: list[Segment],
+    topic: DetectedTopic,
+    metadata: LectureMetadata,
+    llm: LLMClient | None,
+) -> tuple[list[Term], list[RawSignal], list[str]]:
+    """Giải mã tín hiệu Lượt 1 bằng LLM và kiểm chứng bắt buộc raw_form tồn tại trong raw_segments."""
+    if not signals:
+        return [], [], []
+
+    top_signals = signals[:_RAW_SIGNAL_MAX_DEFAULT]
+    extra_signals = signals[_RAW_SIGNAL_MAX_DEFAULT:]
+    if llm is None:
+        return (
+            [],
+            list(signals),
+            ["Không có LLM khả dụng để giải mã tín hiệu từ transcript Lượt 1; giữ lại để đánh dấu nghi ngờ."],
+        )
+
+    seg_by_id = {seg.id: seg for seg in raw_segments}
+    meta_summary_parts = [
+        f"{label}: {_nfc(val).strip()}"
+        for label, val in (
+            ("Tiêu đề", metadata.title),
+            ("Chủ đề gợi ý", metadata.topic),
+            ("Diễn giả", metadata.speaker),
+            ("Công ty", metadata.company),
+            ("Mô tả", metadata.description),
+        )
+        if isinstance(val, str) and val.strip()
+    ]
+
+    prompt_lines = [
+        f"Lĩnh vực: {_nfc(topic.domain_label).strip()} (slug: {topic.domain_slug})",
+    ]
+    if isinstance(topic.topic_summary, str) and topic.topic_summary.strip():
+        prompt_lines.append(f"Tóm tắt chủ đề: {_nfc(topic.topic_summary).strip()}")
+    if topic.subtopics:
+        prompt_lines.append("Tiểu chủ đề: " + ", ".join(topic.subtopics[:15]))
+    if meta_summary_parts:
+        prompt_lines.append("Ngữ cảnh metadata: " + "; ".join(meta_summary_parts))
+
+    prompt_lines.append("Danh sách tín hiệu cần giải mã từ transcript thô Lượt 1:")
+    for idx, sig in enumerate(top_signals, start=1):
+        snippets = _collect_signal_context_snippets(sig, seg_by_id, raw_segments)
+        examples_text = " | ".join(f'"{snip}"' for snip in snippets) if snippets else "(không có ngữ cảnh)"
+        prompt_lines.append(
+            f"{idx}. raw_form={sig.text!r} (count={sig.count}, reasons={','.join(sig.reasons)}) — Ví dụ: {examples_text}"
+        )
+
+    system_prompt = (
+        "Bạn là chuyên gia chuẩn hóa thuật ngữ bị nhận diện sai hoặc viết tắt trong bản ghi âm ASR tiếng Việt.\n"
+        "Hãy trả về DUY NHẤT một mảng JSON theo mẫu:\n"
+        '[{"raw_form": "cụm từ gốc xuất hiện trong danh sách tín hiệu", '
+        '"canonical_term": "dạng chuẩn chính xác", "keep_english": true, "confidence": "high"}]\n\n'
+        "Quy tắc:\n"
+        "1. raw_form BẮT BUỘC phải giữ nguyên chính xác cụm từ có thật trong danh sách tín hiệu.\n"
+        "2. Chỉ đặt confidence=\"high\" khi bạn chắc chắn ngữ cảnh cho thấy raw_form là phiên âm/nghe nhầm hoặc thuật ngữ chuẩn đó.\n"
+        "3. Nếu không chắc chắn, đặt confidence=\"low\" hoặc bỏ qua.\n"
+        "4. Không tự bịa ra raw_form không có trong bản ghi âm."
+    )
+
+    try:
+        response = llm.complete(system_prompt, "\n".join(prompt_lines))
+        items = _parse_llm_term_list(response)
+    except Exception as exc:
+        # NFR-08: chỉ ghi loại ngoại lệ, tuyệt đối không ghi nội dung transcript/tín hiệu vào log
+        _LOGGER.warning("Raw signal resolution LLM call failed (%s)", type(exc).__name__)
+        return (
+            [],
+            list(signals),
+            ["Không thể gọi LLM hoặc phân tích phản hồi giải mã tín hiệu Lượt 1; giữ lại để đánh dấu nghi ngờ."],
+        )
+
+    normalized_segments = [
+        " ".join(_nfc(seg.text).split())
+        for seg in raw_segments
+        if isinstance(seg.text, str) and seg.text.strip()
+    ]
+
+    resolved_by_key: dict[str, Term] = {}
+    resolved_signal_keys: set[str] = set()
+
+    for item in items:
+        raw_form_val = item.get("raw_form")
+        canonical_val = item.get("canonical_term")
+        if not isinstance(raw_form_val, str) or not isinstance(canonical_val, str):
+            continue
+
+        clean_raw = " ".join(_nfc(raw_form_val).split()).strip(" \t\r\n.,;:!?()[]{}\"'")
+        clean_canonical = _nfc(canonical_val).strip(" \t\r\n.,;:!?()[]{}\"'")
+        if not clean_raw or len(clean_canonical) < 2 or clean_canonical.isdigit():
+            continue
+
+        # Anti-hallucination: raw_form bắt buộc phải xuất hiện theo ranh giới từ trong raw_segments
+        if not _raw_form_exists_in_segments(clean_raw, normalized_segments):
+            continue
+
+        confidence = str(item.get("confidence") or "").strip().lower()
+        if confidence != "high":
+            continue
+
+        resolved_signal_keys.add(clean_raw.casefold())
+        raw_keep = item.get("keep_english")
+        keep_english = raw_keep if isinstance(raw_keep, bool) else _is_keep_english(clean_canonical)
+        variants = [clean_raw] if clean_raw.casefold() != clean_canonical.casefold() else []
+
+        ckey = clean_canonical.casefold()
+        existing = resolved_by_key.get(ckey)
+        if existing is None:
+            resolved_by_key[ckey] = Term(
+                term=clean_canonical,
+                variants=variants,
+                keep_english=keep_english,
+                source="asr_raw_high",
+            )
+        else:
+            existing_vkeys = {v.casefold() for v in existing.variants}
+            for var in variants:
+                if var.casefold() not in existing_vkeys:
+                    existing_vkeys.add(var.casefold())
+                    existing.variants.append(var)
+
+    unresolved_signals = [
+        sig for sig in top_signals if sig.text.casefold() not in resolved_signal_keys
+    ] + list(extra_signals)
+    return list(resolved_by_key.values()), unresolved_signals, []
+
+
+def _resolve_glossary_path(glossaries_dir: Path, slug: str) -> Path:
+    base_dir = Path(glossaries_dir)
+    resolved_dir = base_dir.resolve()
+    target = base_dir / f"{slug}.json"
+    if target.resolve().parent != resolved_dir:
+        raise UserError(
+            message_vi="Đường dẫn gói lĩnh vực vượt ra ngoài thư mục cho phép.",
+            hint_vi="Hãy kiểm tra lại tên lĩnh vực.",
+        )
+    return target
+
+
+def list_clean_domains(glossaries_dir: Path) -> list[tuple[str, int]]:
+    """Liệt kê các gói lĩnh vực có ít nhất 1 thuật ngữ sạch (loại bỏ source == 'wiki', không sửa tệp)."""
+    base_dir = Path(glossaries_dir)
+    if not base_dir.is_dir():
+        return []
+
+    domains: list[tuple[str, int]] = []
+    for path in sorted(base_dir.glob("*.json"), key=lambda p: p.stem.lower()):
+        try:
+            terms = load_glossary(path)
+        except UserError:
+            continue
+        clean_count = sum(1 for item in terms if item.source != "wiki")
+        if clean_count > 0:
+            domains.append((_nfc(path.stem), clean_count))
+    return domains
+
+
+def load_accumulated_memory(
+    domain_slug: str,
+    explicit_topic: str | None,
+    glossaries_dir: Path,
+) -> tuple[list[Term], list[str]]:
+    """Nạp Bộ nhớ tích lũy (Nguồn 4) từ glossaries_dir, tự động bỏ qua các mục source == 'wiki'."""
+    primary_slug = sanitize_domain_slug(domain_slug)
+    candidate_slugs = [primary_slug]
+
+    if isinstance(explicit_topic, str) and explicit_topic.strip():
+        explicit_slug = sanitize_domain_slug(explicit_topic)
+        if explicit_slug != primary_slug:
+            candidate_slugs.append(explicit_slug)
+
+    loaded_clean: list[Term] = []
+    warnings: list[str] = []
+    for slug in candidate_slugs:
+        target = _resolve_glossary_path(glossaries_dir, slug)
+        if not target.is_file():
+            continue
+        try:
+            terms = load_glossary(target)
+        except UserError:
+            _LOGGER.warning("Failed to load accumulated memory glossary file")
+            warnings.append(f"Không thể đọc gói bộ nhớ lĩnh vực '{slug}'; đã bỏ qua tệp lỗi.")
+            continue
+        loaded_clean.extend(item for item in terms if item.source != "wiki")
+
+    if not loaded_clean:
+        return [], warnings
+
+    user_group = [item for item in loaded_clean if item.source == "user"]
+    user_corr_group = [item for item in loaded_clean if item.source == "user_correction"]
+    other_group = [
+        item for item in loaded_clean if item.source not in {"user", "user_correction", "wiki"}
+    ]
+    return merge_terms(user_group, user_corr_group, other_group), warnings
+
+
+def save_user_corrections(
+    domain: str,
+    items: list[dict[str, Any]],
+    glossaries_dir: Path,
+) -> tuple[str, int, int]:
+    """Lưu chỉnh sửa người dùng xác nhận vào glossaries_dir/<slug>.json (lọc wiki cũ, ghi nguyên tử)."""
+    slug = sanitize_domain_slug(domain)
+    target = _resolve_glossary_path(glossaries_dir, slug)
+
+    existing_clean: list[Term] = []
+    if target.is_file():
+        existing_clean = [item for item in load_glossary(target) if item.source != "wiki"]
+
+    merged: list[Term] = []
+    by_key: dict[str, Term] = {}
+    for item in existing_clean:
+        canonical = _nfc(item.term).strip()
+        if not canonical:
+            continue
+        key = canonical.casefold()
+        if key not in by_key:
+            copied = Term(
+                term=canonical,
+                variants=[_nfc(v).strip() for v in item.variants if isinstance(v, str) and v.strip()],
+                keep_english=bool(item.keep_english),
+                vi_equivalent=(
+                    _nfc(item.vi_equivalent).strip()
+                    if isinstance(item.vi_equivalent, str) and item.vi_equivalent.strip()
+                    else None
+                ),
+                source=_nfc(item.source).strip() or "builtin",
+            )
+            by_key[key] = copied
+            merged.append(copied)
+
+    saved_count = 0
+    for raw_item in items:
+        if not isinstance(raw_item, dict):
+            continue
+        raw_term = raw_item.get("term")
+        if not isinstance(raw_term, str):
+            continue
+        term_clean = _nfc(raw_term).strip()
+        if not term_clean:
+            continue
+
+        raw_orig = raw_item.get("original")
+        orig_clean = (
+            _nfc(raw_orig).strip()
+            if isinstance(raw_orig, str) and raw_orig.strip()
+            else ""
+        )
+        raw_keep = raw_item.get("keep_english")
+        keep_english = raw_keep if isinstance(raw_keep, bool) else _is_keep_english(term_clean)
+        raw_vi = raw_item.get("vi_equivalent")
+        vi_eq = _nfc(raw_vi).strip() if isinstance(raw_vi, str) and raw_vi.strip() else None
+
+        variant_to_add = orig_clean if orig_clean and orig_clean.casefold() != term_clean.casefold() else ""
+        key = term_clean.casefold()
+        existing = by_key.get(key)
+
+        if existing is None:
+            new_term = Term(
+                term=term_clean,
+                variants=[variant_to_add] if variant_to_add else [],
+                keep_english=keep_english,
+                vi_equivalent=vi_eq,
+                source="user_correction",
+            )
+            by_key[key] = new_term
+            merged.append(new_term)
+            saved_count += 1
+            continue
+
+        changed = False
+        if variant_to_add:
+            existing_vkeys = {v.casefold() for v in existing.variants}
+            if variant_to_add.casefold() not in existing_vkeys:
+                existing.variants.append(variant_to_add)
+                changed = True
+        if _source_rank(existing.source) > _source_rank("user_correction"):
+            existing.source = "user_correction"
+            changed = True
+        if isinstance(raw_keep, bool) and existing.keep_english != keep_english:
+            existing.keep_english = keep_english
+            changed = True
+        if existing.vi_equivalent is None and vi_eq is not None:
+            existing.vi_equivalent = vi_eq
+            changed = True
+        if changed:
+            saved_count += 1
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "domain": slug,
+        "terms": [
+            {
+                "term": _nfc(item.term).strip(),
+                "variants": [_nfc(v).strip() for v in item.variants if isinstance(v, str) and v.strip()],
+                "keep_english": bool(item.keep_english),
+                "vi_equivalent": (
+                    _nfc(item.vi_equivalent).strip()
+                    if isinstance(item.vi_equivalent, str) and item.vi_equivalent.strip()
+                    else None
+                ),
+                "source": _nfc(item.source).strip() or "user_correction",
+            }
+            for item in merged
+        ],
+    }
+
+    tmp_path = target.with_name(f".{slug}.{uuid.uuid4().hex[:8]}.json.tmp")
+    try:
+        tmp_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        tmp_path.replace(target)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+    return slug, saved_count, len(merged)
+
+
+def _extract_pass1_ngrams(raw_segments: list[Segment], max_n: int = 3) -> dict[int, list[str]]:
+    ngrams_by_wc: dict[int, list[str]] = {}
+    seen: set[tuple[int, str]] = set()
+    for seg in raw_segments:
+        if not isinstance(seg.text, str) or not seg.text.strip():
+            continue
+        norm_tokens = [
+            _normalize_match_text(m.group(0))
+            for m in _SIGNAL_TOKEN_RE.finditer(_nfc(seg.text))
+        ]
+        norm_tokens = [tok for tok in norm_tokens if tok]
+        for wc in range(1, max_n + 1):
+            if len(norm_tokens) < wc:
+                continue
+            bucket = ngrams_by_wc.setdefault(wc, [])
+            for idx in range(len(norm_tokens) - wc + 1):
+                ngram = " ".join(norm_tokens[idx : idx + wc])
+                if (wc, ngram) not in seen:
+                    seen.add((wc, ngram))
+                    bucket.append(ngram)
+    return ngrams_by_wc
+
+
+def _prioritize_llm_domain_by_raw(
+    llm_terms: list[Term],
+    raw_segments: list[Segment],
+) -> list[Term]:
+    """Đưa các thuật ngữ llm_domain khớp/gần đúng với token ở Pass 1 lên trước nhóm còn lại."""
+    if not llm_terms or not raw_segments:
+        return list(llm_terms)
+
+    ngrams_by_wc = _extract_pass1_ngrams(raw_segments, max_n=3)
+    if not ngrams_by_wc:
+        return list(llm_terms)
+
+    matched: list[tuple[float, int, Term]] = []
+    unmatched: list[Term] = []
+
+    for idx, term in enumerate(llm_terms):
+        norm = _normalize_match_text(term.term)
+        if not norm:
+            unmatched.append(term)
+            continue
+
+        wc = len(norm.split())
+        best_score = 0.0
+        candidate_ngrams: list[str] = []
+        for target_wc in {wc, max(1, wc - 1), wc + 1}:
+            candidate_ngrams.extend(ngrams_by_wc.get(target_wc, ()))
+
+        for ngram in candidate_ngrams:
+            if ngram == norm:
+                best_score = 100.0
+                break
+            if len(norm) < 4 or len(ngram) < 4:
+                continue
+            if abs(len(ngram) - len(norm)) > max(2, len(norm) // 3):
+                continue
+            score = float(fuzz.ratio(ngram, norm))
+            if score >= _LLM_DOMAIN_PASS1_MIN_RATIO and score > best_score:
+                best_score = score
+
+        if best_score >= _LLM_DOMAIN_PASS1_MIN_RATIO:
+            matched.append((best_score, idx, term))
+        else:
+            unmatched.append(term)
+
+    matched.sort(key=lambda item: (-item[0], item[1]))
+    return [item[2] for item in matched] + unmatched
+
+
+def build_dynamic_glossary(
+    raw_segments: list[Segment],
+    metadata: LectureMetadata,
+    user_terms: list[Term],
+    llm: LLMClient | None,
+    cfg: Config,
+    *,
+    glossaries_dir: Path,
+    domain_cache_dir: Path | None = None,
+) -> DynamicGlossaryBundle:
+    """Điều phối nhận diện chủ đề và gộp glossary động 4 nguồn theo thứ tự ưu tiên chuẩn."""
+    clean_domains = [slug for slug, _ in list_clean_domains(glossaries_dir)]
+    topic, topic_warnings = detect_topic_from_raw(
+        raw_segments,
+        metadata,
+        llm,
+        existing_domains=clean_domains,
+    )
+
+    metadata_terms, meta_warnings = extract_metadata_terms(metadata, llm=llm)
+    memory_terms, mem_warnings = load_accumulated_memory(
+        topic.domain_slug,
+        metadata.topic,
+        glossaries_dir,
+    )
+    signals = extract_raw_signals(
+        raw_segments,
+        low_prob_threshold=cfg.asr.low_prob_threshold,
+    )
+    raw_high_terms, unresolved_signals, raw_warnings = resolve_raw_signals(
+        signals,
+        raw_segments,
+        topic,
+        metadata,
+        llm,
+    )
+    llm_domain_terms, domain_warnings = fetch_llm_domain_terms(
+        topic,
+        llm,
+        cache_dir=domain_cache_dir,
+        max_terms=cfg.glossary.llm_domain_max_terms,
+    )
+    reordered_llm_domain = _prioritize_llm_domain_by_raw(llm_domain_terms, raw_segments)
+
+    explicit_user_group = [
+        Term(
+            term=_nfc(item.term).strip(),
+            variants=[_nfc(v).strip() for v in item.variants if isinstance(v, str) and v.strip()],
+            keep_english=bool(item.keep_english),
+            vi_equivalent=(
+                _nfc(item.vi_equivalent).strip()
+                if isinstance(item.vi_equivalent, str) and item.vi_equivalent.strip()
+                else None
+            ),
+            source="user",
+            source_title=item.source_title,
+            source_page=item.source_page,
+            retrieved_at=item.retrieved_at,
+            score=item.score,
+        )
+        for item in user_terms
+        if isinstance(item.term, str) and item.term.strip()
+    ]
+    memory_user_group = [item for item in memory_terms if item.source == "user"]
+    user_group = explicit_user_group + memory_user_group
+    user_corr_group = [item for item in memory_terms if item.source == "user_correction"]
+    builtin_group = [
+        item for item in memory_terms if item.source not in {"user", "user_correction", "wiki"}
+    ]
+
+    # Thứ tự ưu tiên tuyệt đối: user > metadata > user_correction > builtin > asr_raw_high > llm_domain
+    high_priority = merge_terms(user_group, metadata_terms, user_corr_group)
+    low_priority = merge_terms(builtin_group, raw_high_terms, reordered_llm_domain)
+    all_terms = merge_terms(high_priority, low_priority, [])
+    certain_terms = [item for item in all_terms if item.source != "llm_domain"]
+
+    stats = {
+        "user": len(user_group),
+        "metadata": len(metadata_terms),
+        "memory": len(memory_terms),
+        "asr_raw": len(raw_high_terms),
+        "llm_domain": len(llm_domain_terms),
+        "certain": len(certain_terms),
+        "unresolved_signals": len(unresolved_signals),
+        "total": len(all_terms),
+    }
+    warnings = _dedupe_clean_strings(
+        topic_warnings + meta_warnings + mem_warnings + raw_warnings + domain_warnings
+    )
+
+    return DynamicGlossaryBundle(
+        topic=topic,
+        all_terms=all_terms,
+        certain_terms=certain_terms,
+        unresolved_signals=unresolved_signals,
+        stats=stats,
+        warnings=warnings,
+    )
