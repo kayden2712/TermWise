@@ -1930,6 +1930,20 @@ def _prioritize_llm_domain_by_raw(
     return [item[2] for item in matched] + unmatched
 
 
+def _resolve_safe_explicit_topic_slug(raw_topic: str | None) -> str | None:
+    """Chuyển metadata.topic tự do thành slug an toàn cho bộ nhớ, trả về None nếu không hợp lệ."""
+    if not isinstance(raw_topic, str):
+        return None
+    cleaned = _nfc(raw_topic).strip()
+    if not cleaned or ".." in cleaned or "\\" in cleaned or "\x00" in cleaned:
+        return None
+    candidate = cleaned.replace("/", " ")
+    try:
+        return sanitize_domain_slug(candidate)
+    except UserError:
+        return None
+
+
 def build_dynamic_glossary(
     raw_segments: list[Segment],
     metadata: LectureMetadata,
@@ -1950,9 +1964,10 @@ def build_dynamic_glossary(
     )
 
     metadata_terms, meta_warnings = extract_metadata_terms(metadata, llm=llm)
+    safe_explicit_topic = _resolve_safe_explicit_topic_slug(metadata.topic)
     memory_terms, mem_warnings = load_accumulated_memory(
         topic.domain_slug,
-        metadata.topic,
+        safe_explicit_topic,
         glossaries_dir,
     )
     signals = extract_raw_signals(

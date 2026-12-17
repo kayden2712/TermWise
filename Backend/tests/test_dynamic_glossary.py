@@ -752,3 +752,40 @@ def test_build_dynamic_glossary_priority_reordering_and_certain_terms(tmp_path: 
     # Stats populated and cache isolated from glossaries_dir
     assert bundle.stats["total"] == len(bundle.all_terms)
     assert (cache_dir / "logistics.json").is_file()
+
+
+def test_build_dynamic_glossary_handles_slash_in_free_text_topic(tmp_path: Path) -> None:
+    gdir = tmp_path / "glossaries"
+    gdir.mkdir()
+    cache_dir = tmp_path / "domain_llm"
+    segs = [Segment(id=0, start=0.0, end=2.0, text="Hôm nay học về UI/UX và quy trình CI/CD.")]
+    meta = LectureMetadata(topic="UI/UX & CI/CD")
+    fake_llm = FakeLLM([
+        '{"domain_slug": "cntt", "domain_label": "CNTT", "topic_summary": "UI/UX và CI/CD", "subtopics": ["UI/UX", "CI/CD"]}',
+        "[]",
+        '[{"term": "Figma", "keep_english": true}]',
+    ])
+    bundle = build_dynamic_glossary(
+        segs,
+        meta,
+        [],
+        fake_llm,
+        Config(),
+        glossaries_dir=gdir,
+        domain_cache_dir=cache_dir,
+    )
+    assert bundle.topic.domain_slug == "cntt"
+    assert any(t.term == "Figma" for t in bundle.all_terms)
+
+    # Also verify dot/traversal free-text hints don't crash build_dynamic_glossary
+    for hint in ("Node.js", "../evil", "---"):
+        b2 = build_dynamic_glossary(
+            segs,
+            LectureMetadata(topic=hint),
+            [],
+            None,
+            Config(),
+            glossaries_dir=gdir,
+            domain_cache_dir=cache_dir,
+        )
+        assert b2.topic.domain_slug == "chung" or b2.topic.domain_slug == "node_js"
