@@ -21,6 +21,10 @@ describe("useWizardState helpers and wizardReducer", () => {
       })
     ).toEqual({
       topic: null,
+      title: null,
+      description: null,
+      speaker: null,
+      company: null,
       keep_original: true,
       read_mode: "smooth",
     });
@@ -34,6 +38,10 @@ describe("useWizardState helpers and wizardReducer", () => {
       })
     ).toEqual({
       topic: "Kinh tế lượng".normalize("NFC"),
+      title: null,
+      description: null,
+      speaker: null,
+      company: null,
       keep_original: false,
       read_mode: "verbatim",
     });

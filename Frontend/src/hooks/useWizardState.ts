@@ -12,19 +12,36 @@ export const initialWizardState: WizardState = {
   sessionId: null,
   uploadedFile: null,
   topic: "",
+  title: "",
+  description: "",
+  speaker: "",
+  company: "",
   keepOriginal: true,
   readMode: "smooth",
   userTermsInfo: null,
+  contextDocInfo: null,
   lastRunRequest: null,
   result: null,
 };
 
+function normalizeBlankToNull(value: string | undefined): string | null {
+  if (value === undefined) {
+    return null;
+  }
+  const trimmed = value.normalize("NFC").trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export function buildRunPayload(
-  state: Pick<WizardState, "topic" | "keepOriginal" | "readMode">
+  state: Pick<WizardState, "topic" | "keepOriginal" | "readMode"> &
+    Partial<Pick<WizardState, "title" | "description" | "speaker" | "company">>
 ): RunRequest {
-  const trimmed = state.topic.normalize("NFC").trim();
   return {
-    topic: trimmed.length > 0 ? trimmed : null,
+    topic: normalizeBlankToNull(state.topic),
+    title: normalizeBlankToNull(state.title),
+    description: normalizeBlankToNull(state.description),
+    speaker: normalizeBlankToNull(state.speaker),
+    company: normalizeBlankToNull(state.company),
     keep_original: state.keepOriginal,
     read_mode: state.readMode,
   };
@@ -41,11 +58,19 @@ export type WizardAction =
     }
   | { type: "GO_TO_STEP"; step: WizardStep }
   | { type: "SET_TOPIC"; value: string }
+  | { type: "SET_TITLE"; value: string }
+  | { type: "SET_DESCRIPTION"; value: string }
+  | { type: "SET_SPEAKER"; value: string }
+  | { type: "SET_COMPANY"; value: string }
   | { type: "SET_KEEP_ORIGINAL"; value: boolean }
   | { type: "SET_READ_MODE"; value: ReadMode }
   | {
       type: "SET_USER_TERMS_INFO";
       info: { filename: string; count: number } | null;
+    }
+  | {
+      type: "SET_CONTEXT_DOC_INFO";
+      info: { filename: string; char_count: number } | null;
     }
   | { type: "START_RUN_FLOW"; runRequest: RunRequest }
   | { type: "SET_RESULT"; result: ResultResponse }
@@ -88,6 +113,30 @@ export function wizardReducer(
         topic: action.value,
       };
 
+    case "SET_TITLE":
+      return {
+        ...state,
+        title: action.value,
+      };
+
+    case "SET_DESCRIPTION":
+      return {
+        ...state,
+        description: action.value,
+      };
+
+    case "SET_SPEAKER":
+      return {
+        ...state,
+        speaker: action.value,
+      };
+
+    case "SET_COMPANY":
+      return {
+        ...state,
+        company: action.value,
+      };
+
     case "SET_KEEP_ORIGINAL":
       return {
         ...state,
@@ -104,6 +153,12 @@ export function wizardReducer(
       return {
         ...state,
         userTermsInfo: action.info,
+      };
+
+    case "SET_CONTEXT_DOC_INFO":
+      return {
+        ...state,
+        contextDocInfo: action.info,
       };
 
     case "START_RUN_FLOW":

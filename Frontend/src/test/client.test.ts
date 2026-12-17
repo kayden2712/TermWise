@@ -12,6 +12,11 @@ import type {
   ExperimentResultsPayload,
   StatusResponse,
 } from "../api/types";
+import {
+  buildRunPayload,
+  initialWizardState,
+  wizardReducer,
+} from "../hooks/useWizardState";
 import { useStatusPolling } from "../hooks/useStatusPolling";
 import {
   buildEvalCsv,
@@ -968,5 +973,117 @@ describe("evalExport utilities", () => {
       URL.createObjectURL = originalCreate;
       URL.revokeObjectURL = originalRevoke;
     }
+  });
+});
+
+describe("createApiClient & useWizardState — metadata, context-doc, and glossary learning", () => {
+  it("normalizes RunRequest metadata and calls context-doc / glossary endpoints", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl: typeof fetch = vi.fn(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push({ url, init });
+
+      if (url === "/api/sessions/s1/context-doc" && init?.method === "POST") {
+        return jsonResponse({ filename: "slides.pdf", char_count: 1420 });
+      }
+      if (url === "/api/sessions/s1/context-doc" && init?.method === "DELETE") {
+        return jsonResponse({ deleted: true });
+      }
+      if (url === "/api/glossaries/ai/terms" && init?.method === "POST") {
+        return jsonResponse({ domain: "ai", saved_count: 2, total_terms: 15 });
+      }
+      if (url === "/api/sessions/s1/run" && init?.method === "POST") {
+        return jsonResponse({ status: "queued", session_id: "s1" }, 202);
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const client = createApiClient({ fetchImpl });
+
+    const slideFile = new File(["slide text"], "slides.pdf", {
+      type: "application/pdf",
+    });
+    const uploadRes = await client.uploadContextDoc?.("s1", slideFile);
+    expect(uploadRes).toEqual({ filename: "slides.pdf", char_count: 1420 });
+
+    const deleteRes = await client.deleteContextDoc?.("s1");
+    expect(deleteRes).toEqual({ deleted: true });
+
+    const nfdOriginal = "gỉa lập".normalize("NFD");
+    const nfdTerm = "Mạng nơ-ron".normalize("NFD");
+    const saveRes = await client.saveGlossaryTerms?.("ai", {
+      terms: [
+        { original: nfdOriginal, term: "Veo 3", keep_english: true },
+        { term: nfdTerm },
+      ],
+    });
+    expect(saveRes).toEqual({ domain: "ai", saved_count: 2, total_terms: 15 });
+
+    const nfdTitle = "Bài giảng Tuần 1".normalize("NFD");
+    const nfdDesc = "Giới thiệu mô hình".normalize("NFD");
+    const nfdSpeaker = "Nguyễn Văn A".normalize("NFD");
+    const nfdCompany = "Đại học Bách Khoa".normalize("NFD");
+
+    await client.startRun("s1", {
+      topic: null,
+      title: nfdTitle,
+      description: nfdDesc,
+      speaker: nfdSpeaker,
+      company: nfdCompany,
+      keep_original: true,
+      read_mode: "smooth",
+    });
+
+    expect(calls.map((c) => `${c.init?.method ?? "GET"} ${c.url}`)).toEqual([
+      "POST /api/sessions/s1/context-doc",
+      "DELETE /api/sessions/s1/context-doc",
+      "POST /api/glossaries/ai/terms",
+      "POST /api/sessions/s1/run",
+    ]);
+
+    expect(calls[0].init?.body).toBeInstanceOf(FormData);
+    expect((calls[0].init?.body as FormData).get("file")).toBe(slideFile);
+
+    const glossaryBody = JSON.parse(String(calls[2].init?.body));
+    expect(glossaryBody.terms[0].original).toBe(nfdOriginal.normalize("NFC"));
+    expect(glossaryBody.terms[1].term).toBe(nfdTerm.normalize("NFC"));
+
+    const runBody = JSON.parse(String(calls[3].init?.body));
+    expect(runBody.title).toBe(nfdTitle.normalize("NFC"));
+    expect(runBody.title).not.toBe(nfdTitle);
+    expect(runBody.description).toBe(nfdDesc.normalize("NFC"));
+    expect(runBody.speaker).toBe(nfdSpeaker.normalize("NFC"));
+    expect(runBody.company).toBe(nfdCompany.normalize("NFC"));
+
+    // Verify wizardReducer metadata & contextDocInfo actions and buildRunPayload blank -> null
+    let state = wizardReducer(initialWizardState, {
+      type: "SET_TITLE",
+      value: `  ${nfdTitle}  `,
+    });
+    state = wizardReducer(state, { type: "SET_DESCRIPTION", value: "   " });
+    state = wizardReducer(state, { type: "SET_SPEAKER", value: nfdSpeaker });
+    state = wizardReducer(state, { type: "SET_COMPANY", value: "" });
+    state = wizardReducer(state, {
+      type: "SET_CONTEXT_DOC_INFO",
+      info: { filename: "slides.pdf", char_count: 1420 },
+    });
+
+    expect(state.contextDocInfo).toEqual({
+      filename: "slides.pdf",
+      char_count: 1420,
+    });
+
+    expect(buildRunPayload(state)).toEqual({
+      topic: null,
+      title: nfdTitle.normalize("NFC"),
+      description: null,
+      speaker: nfdSpeaker.normalize("NFC"),
+      company: null,
+      keep_original: true,
+      read_mode: "smooth",
+    });
+
+    const reset = wizardReducer(state, { type: "RESET_SESSION" });
+    expect(reset).toEqual(initialWizardState);
   });
 });

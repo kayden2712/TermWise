@@ -136,6 +136,10 @@ describe("Wizard E2E Integration (3-step flow)", () => {
     expect(api.startRun).toHaveBeenCalledTimes(1);
     expect(api.startRun).toHaveBeenCalledWith("sess-123", {
       topic: null,
+      title: null,
+      description: null,
+      speaker: null,
+      company: null,
       keep_original: true,
       read_mode: "smooth",
     });
@@ -177,6 +181,10 @@ describe("Wizard E2E Integration (3-step flow)", () => {
     await screen.findByRole("heading", { name: "Chuyển đổi hoàn tất" });
     expect(api.startRun).toHaveBeenCalledWith("sess-123", {
       topic: "cntt",
+      title: null,
+      description: null,
+      speaker: null,
+      company: null,
       keep_original: true,
       read_mode: "smooth",
     });

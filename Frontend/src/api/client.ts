@@ -1,5 +1,7 @@
 import type {
   ApiClient,
+  ContextDocUploadResponse,
+  DeleteContextDocResponse,
   DeleteSessionResponse,
   DomainsResponse,
   DownloadFormat,
@@ -14,6 +16,8 @@ import type {
   JobQueuedResponse,
   ResultResponse,
   RunRequest,
+  SaveGlossaryTermsRequest,
+  SaveGlossaryTermsResponse,
   SessionCreateResponse,
   StatusResponse,
   TermsUploadResponse,
@@ -261,10 +265,33 @@ export function createApiClient(options?: CreateApiClientOptions): ApiClient {
       );
     },
 
+    uploadContextDoc(
+      sessionId: string,
+      file: File
+    ): Promise<ContextDocUploadResponse> {
+      return postMultipart<ContextDocUploadResponse>(
+        sessionPath(sessionId, "/context-doc"),
+        file
+      );
+    },
+
+    deleteContextDoc(sessionId: string): Promise<DeleteContextDocResponse> {
+      return requestJson<DeleteContextDocResponse>(
+        sessionPath(sessionId, "/context-doc"),
+        {
+          method: "DELETE",
+        }
+      );
+    },
+
     startRun(sessionId: string, body: RunRequest): Promise<JobQueuedResponse> {
       const normalized: RunRequest = {
         ...body,
         topic: normalizeOptionalNfc(body.topic),
+        title: normalizeUndefinedOrNullNfc(body.title),
+        description: normalizeUndefinedOrNullNfc(body.description),
+        speaker: normalizeUndefinedOrNullNfc(body.speaker),
+        company: normalizeUndefinedOrNullNfc(body.company),
       };
       return requestJson<JobQueuedResponse>(sessionPath(sessionId, "/run"), {
         method: "POST",
@@ -306,6 +333,27 @@ export function createApiClient(options?: CreateApiClientOptions): ApiClient {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(normalized),
       });
+    },
+
+    saveGlossaryTerms(
+      domain: string,
+      body: SaveGlossaryTermsRequest
+    ): Promise<SaveGlossaryTermsResponse> {
+      const normalized: SaveGlossaryTermsRequest = {
+        terms: body.terms.map((item) => ({
+          ...item,
+          original: normalizeUndefinedOrNullNfc(item.original),
+          term: normalizeNfc(item.term),
+        })),
+      };
+      return requestJson<SaveGlossaryTermsResponse>(
+        `${base}/glossaries/${encodeURIComponent(normalizeNfc(domain))}/terms`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(normalized),
+        }
+      );
     },
 
     deleteSession(sessionId: string): Promise<DeleteSessionResponse> {

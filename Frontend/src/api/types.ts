@@ -30,6 +30,15 @@ export interface TermsUploadResponse {
   count: number;
 }
 
+export interface ContextDocUploadResponse {
+  filename: string;
+  char_count: number;
+}
+
+export interface DeleteContextDocResponse {
+  deleted: boolean;
+}
+
 export interface JobQueuedResponse {
   status: string;
   session_id: string;
@@ -39,6 +48,10 @@ export type ReadMode = "smooth" | "verbatim";
 
 export interface RunRequest {
   topic: string | null;
+  title?: string | null;
+  description?: string | null;
+  speaker?: string | null;
+  company?: string | null;
   keep_original: boolean;
   read_mode: ReadMode;
 }
@@ -58,6 +71,7 @@ export interface WordDTO {
   start: number;
   end: number;
   text: string;
+  probability?: number | null;
 }
 
 export interface SegmentDTO {
@@ -98,6 +112,45 @@ export interface SummaryDTO {
 
 export type DownloadFormat = "srt" | "vtt" | "txt" | "docx";
 
+export interface DetectedTopicDTO {
+  domain_slug: string;
+  domain_label: string;
+  topic_summary: string;
+  subtopics: string[];
+}
+
+export interface SuspiciousItemDTO {
+  segment_id: number;
+  text: string;
+  start: number;
+  end: number;
+  reason: string;
+  confidence?: number | null;
+}
+
+export interface TermCorrectionSuggestionDTO {
+  original: string;
+  replacement: string;
+  keep_english: boolean;
+  occurrences: number;
+}
+
+export interface SaveGlossaryTermItem {
+  original?: string | null;
+  term: string;
+  keep_english?: boolean;
+}
+
+export interface SaveGlossaryTermsRequest {
+  terms: SaveGlossaryTermItem[];
+}
+
+export interface SaveGlossaryTermsResponse {
+  domain: string;
+  saved_count: number;
+  total_terms: number;
+}
+
 export interface ResultResponse {
   raw: SegmentDTO[];
   processed: SegmentDTO[];
@@ -108,6 +161,9 @@ export interface ResultResponse {
   duration: number;
   files: DownloadFormat[];
   rtf: Record<string, number>;
+  detected_topic?: DetectedTopicDTO | null;
+  suspicious?: SuspiciousItemDTO[];
+  glossary_stats?: Record<string, number>;
 }
 
 export interface EditsRequest {
@@ -119,6 +175,8 @@ export interface EditsResponse {
   segments: SegmentDTO[];
   paragraphs: ParagraphDTO[];
   updated: boolean;
+  suggested_terms?: TermCorrectionSuggestionDTO[];
+  suggested_domain?: string;
 }
 
 export interface DeleteSessionResponse {
@@ -338,10 +396,19 @@ export interface ApiClient {
     onProgress?: (info: UploadProgressInfo) => void
   ) => Promise<FileUploadResponse>;
   uploadUserTerms: (sessionId: string, file: File) => Promise<TermsUploadResponse>;
+  uploadContextDoc?: (
+    sessionId: string,
+    file: File
+  ) => Promise<ContextDocUploadResponse>;
+  deleteContextDoc?: (sessionId: string) => Promise<DeleteContextDocResponse>;
   startRun: (sessionId: string, body: RunRequest) => Promise<JobQueuedResponse>;
   getStatus: (sessionId: string, signal?: AbortSignal) => Promise<StatusResponse>;
   getResult: (sessionId: string, signal?: AbortSignal) => Promise<ResultResponse>;
   updateEdits: (sessionId: string, body: EditsRequest) => Promise<EditsResponse>;
+  saveGlossaryTerms?: (
+    domain: string,
+    body: SaveGlossaryTermsRequest
+  ) => Promise<SaveGlossaryTermsResponse>;
   deleteSession: (sessionId: string) => Promise<DeleteSessionResponse>;
   getAudioUrl: (sessionId: string) => string;
   getDownloadUrl: (sessionId: string, format: DownloadFormat) => string;
@@ -374,9 +441,14 @@ export interface WizardState {
 
   // Step 2: Topic & Options
   topic: string;
+  title: string;
+  description: string;
+  speaker: string;
+  company: string;
   keepOriginal: boolean;
   readMode: ReadMode;
   userTermsInfo: { filename: string; count: number } | null;
+  contextDocInfo: { filename: string; char_count: number } | null;
 
   // Step 3: Conversion Result
   lastRunRequest: RunRequest | null;
