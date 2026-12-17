@@ -18,7 +18,7 @@ if str(BACKEND_DIR) not in sys.path:
 from config import load_config
 from errors import UserError
 from llm_client import CachedLLM, OpenAICompatibleLLM
-from llm_postprocess import run_flow1, select_terms, validate_batch
+from llm_postprocess import run_flow1, run_flow1_detailed, select_terms, validate_batch
 from schemas import Segment, Term, Word
 
 
@@ -28,6 +28,10 @@ class FakeLLM:
     def __init__(self, responses: list[str | Exception]) -> None:
         self._responses = list(responses)
         self.calls: list[tuple[str, str]] = []
+
+    @property
+    def prompts(self) -> list[str]:
+        return [prompt for _, prompt in self.calls]
 
     def complete(self, system: str, prompt: str) -> str:
         idx = len(self.calls)
@@ -426,3 +430,53 @@ def test_openai_compatible_llm_does_not_retry_insufficient_quota(monkeypatch: py
     with pytest.raises(UserError):
         OpenAICompatibleLLM().complete("s", "p")
     assert post.call_count == 1
+
+
+def test_run_flow1_detailed_tracks_fallback_ids_and_includes_topic_context() -> None:
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    segs = [
+        Segment(id=0, start=0.0, end=2.0, text="câu một bình thường"),
+        Segment(id=1, start=2.0, end=4.0, text="câu hai giữ nguyên"),
+    ]
+    llm = FakeLLM(['[{"id": 0, "text": "Câu một bình thường."}]'])  # missing id=1 -> fallback
+    out, warns, fallback_ids = run_flow1_detailed(segs, [], llm, cfg, topic_context="Logistics")
+    assert fallback_ids == {1}
+    assert "Logistics" in llm.prompts[0]
+    assert len(warns) >= 1
+    assert out[0].text == "Câu một bình thường."
+    assert out[1].text == "câu hai giữ nguyên"
+
+
+def test_run_flow1_detailed_tracks_partial_retry_and_exception_fallbacks() -> None:
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    cfg.llm.max_retries = 1
+    terms = _sample_terms()
+    segs = [
+        Segment(id=0, start=0.0, end=3.0, text="Mô hình bị overfitting nặng."),
+        Segment(id=1, start=3.0, end=6.0, text="Hôm nay ta học Python cơ bản."),
+    ]
+    # Lần 1: id=0 dịch overfitting -> quá khớp (vi phạm keep_english), id=1 hợp lệ -> partial retry chỉ cho id=0
+    first_reply = json.dumps(
+        [
+            {"id": 0, "text": "Mô hình bị quá khớp nặng."},
+            {"id": 1, "text": "Hôm nay ta học Python cơ bản."},
+        ],
+        ensure_ascii=False,
+    )
+    # Lần 2 (retry): id=0 vẫn sai -> id=0 fallback, id=1 không fallback
+    retry_reply = json.dumps([{"id": 0, "text": "Mô hình bị quá khớp nặng."}], ensure_ascii=False)
+    out_partial, warns_partial, fallbacks_partial = run_flow1_detailed(
+        segs, terms, FakeLLM([first_reply, retry_reply]), cfg, topic_context="Machine Learning"
+    )
+    assert fallbacks_partial == {0}
+    assert out_partial[0].text == segs[0].text
+    assert out_partial[1].text == "Hôm nay ta học Python cơ bản."
+    assert warns_partial
+
+    # Khi LLM raise exception -> cả batch fallback
+    out_exc, warns_exc, fallbacks_exc = run_flow1_detailed(
+        segs, terms, FakeLLM([UserError("Lỗi mạng", "Thử lại")]), cfg
+    )
+    assert fallbacks_exc == {0, 1}
+    assert [s.text for s in out_exc] == [s.text for s in segs]
+    assert warns_exc

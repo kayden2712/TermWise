@@ -584,8 +584,13 @@ def _build_user_prompt(
     prev_summary: str,
     prev_tail: list[Segment],
     retry_feedback: str | None = None,
+    topic_context: str | None = None,
 ) -> str:
     parts: list[str] = []
+
+    clean_topic = _nfc(topic_context).strip() if isinstance(topic_context, str) else ""
+    if clean_topic:
+        parts.append(f"Ngữ cảnh chủ đề bài giảng: {clean_topic}")
 
     if prev_summary or prev_tail:
         context_lines: list[str] = []
@@ -665,7 +670,8 @@ def _retry_failed_segments(
     max_terms: int,
     prev_summary: str,
     prev_tail: list[Segment],
-) -> tuple[list[Segment], list[str]]:
+    topic_context: str | None = None,
+) -> tuple[list[Segment], list[str], set[int]]:
     """Thử lại tối đa 1 lần chỉ với các đoạn lỗi nội dung, giữ nguyên các đoạn đạt."""
     failed_ids = set(validation_errors.keys())
     failed_segments = [seg for seg in batch if seg.id in failed_ids]
@@ -680,6 +686,7 @@ def _retry_failed_segments(
         prev_summary=prev_summary,
         prev_tail=prev_tail,
         retry_feedback=_format_retry_feedback(validation_errors),
+        topic_context=topic_context,
     )
 
     warnings: list[str] = []
@@ -707,6 +714,7 @@ def _retry_failed_segments(
                 )
 
     batch_output: list[Segment] = []
+    fallback_ids: set[int] = set()
     for seg in batch:
         if seg.id not in failed_ids:
             batch_output.append(_clone_segment(seg, parsed_by_id[seg.id]))
@@ -714,20 +722,23 @@ def _retry_failed_segments(
             warnings.append(
                 f"Đoạn id={seg.id} quay về bản trước LLM: Lỗi gọi dịch vụ LLM khi thử lại ({call_exc})."
             )
+            fallback_ids.add(seg.id)
             batch_output.append(_clone_segment(seg, seg.text))
         elif json_invalid:
             warnings.append(
                 f"Đoạn id={seg.id} quay về bản trước LLM: Phản hồi LLM khi thử lại không phải JSON hợp lệ."
             )
+            fallback_ids.add(seg.id)
             batch_output.append(_clone_segment(seg, seg.text))
         elif seg.id in retry_errors or seg.id not in retry_by_id:
             reason = retry_errors.get(seg.id, f"Thiếu đoạn id={seg.id} trong phản hồi LLM.")
             warnings.append(f"Đoạn id={seg.id} quay về bản trước LLM: {reason}")
+            fallback_ids.add(seg.id)
             batch_output.append(_clone_segment(seg, seg.text))
         else:
             batch_output.append(_clone_segment(seg, retry_by_id[seg.id]))
 
-    return (batch_output, warnings)
+    return (batch_output, warnings, fallback_ids)
 
 
 def _process_flow1_batch(
@@ -739,7 +750,8 @@ def _process_flow1_batch(
     system_prompt: str,
     prev_summary: str,
     prev_tail: list[Segment],
-) -> tuple[list[Segment], list[str]]:
+    topic_context: str | None = None,
+) -> tuple[list[Segment], list[str], set[int]]:
     max_retries = max(0, cfg.llm.max_retries)
     include_glossary = bool(cfg.glossary.use_llm)
     batch_text = " ".join(_nfc(s.text) for s in batch)
@@ -763,6 +775,7 @@ def _process_flow1_batch(
             prev_summary=prev_summary,
             prev_tail=prev_tail,
             retry_feedback=retry_feedback if attempt > 0 else None,
+            topic_context=topic_context,
         )
 
         try:
@@ -807,23 +820,27 @@ def _process_flow1_batch(
                     max_terms=cfg.llm.max_terms,
                     prev_summary=prev_summary,
                     prev_tail=prev_tail,
+                    topic_context=topic_context,
                 )
 
         retry_feedback = _format_retry_feedback(validation_errors)
 
     warnings: list[str] = []
     batch_output: list[Segment] = []
+    fallback_ids: set[int] = set()
     if call_failed_exc is not None:
         warnings.append(
             f"Không thể gọi dịch vụ LLM ở khối {batch_idx + 1} ({call_failed_exc}); "
             "đã giữ nguyên văn bản ASR trước LLM."
         )
+        fallback_ids = set(batch_ids)
         batch_output = [_clone_segment(seg, seg.text) for seg in batch]
     elif last_parsed is None:
         warnings.append(
             f"Khối {batch_idx + 1} trả về JSON hỏng sau {1 + max_retries} lần thử; "
             "đã giữ nguyên văn bản trước LLM."
         )
+        fallback_ids = set(batch_ids)
         batch_output = [_clone_segment(seg, seg.text) for seg in batch]
     else:
         parsed_by_id = _extract_parsed_by_id(last_parsed)
@@ -837,11 +854,12 @@ def _process_flow1_batch(
             if seg.id in last_errors or seg.id not in parsed_by_id:
                 reason = last_errors.get(seg.id, f"Thiếu đoạn id={seg.id} trong phản hồi LLM.")
                 warnings.append(f"Đoạn id={seg.id} quay về bản trước LLM: {reason}")
+                fallback_ids.add(seg.id)
                 batch_output.append(_clone_segment(seg, seg.text))
             else:
                 batch_output.append(_clone_segment(seg, parsed_by_id[seg.id]))
 
-    return (batch_output, warnings)
+    return (batch_output, warnings, fallback_ids)
 
 
 _T = TypeVar("_T")
@@ -856,15 +874,17 @@ def _map_ordered(fn: Callable[[_T], _R], items: list[_T], max_workers: int) -> l
         return list(executor.map(fn, items))
 
 
-def run_flow1(
+def run_flow1_detailed(
     segments: list[Segment],
     terms: list[Term],
     llm: LLMClient,
     cfg: Config,
-) -> tuple[list[Segment], list[str]]:
-    """Chạy hậu xử lý Luồng 1 theo batch, kiểm tra ràng buộc và fallback an toàn khi lỗi."""
+    *,
+    topic_context: str | None = None,
+) -> tuple[list[Segment], list[str], set[int]]:
+    """Chạy hậu xử lý Luồng 1 và trả thêm tập ID các đoạn bị fallback về trước LLM."""
     if not segments:
-        return ([], [])
+        return ([], [], set())
 
     system_prompt = _build_system_prompt()
     batches = _split_batches(segments)
@@ -882,7 +902,7 @@ def run_flow1(
 
     def _run_batch(
         task: tuple[int, list[Segment], str, list[Segment]],
-    ) -> tuple[list[Segment], list[str]]:
+    ) -> tuple[list[Segment], list[str], set[int]]:
         batch_idx, batch, prev_summary, prev_tail = task
         return _process_flow1_batch(
             batch=batch,
@@ -893,18 +913,40 @@ def run_flow1(
             system_prompt=system_prompt,
             prev_summary=prev_summary,
             prev_tail=prev_tail,
+            topic_context=topic_context,
         )
 
     batch_results = _map_ordered(_run_batch, tasks, max_workers=cfg.llm.max_concurrency)
 
     result_segments: list[Segment] = []
     warnings: list[str] = []
-    for batch_output, batch_warnings in batch_results:
+    fallback_ids: set[int] = set()
+    for batch_output, batch_warnings, batch_fallbacks in batch_results:
         for warn_msg in batch_warnings:
             if warn_msg not in warnings:
                 warnings.append(warn_msg)
+        fallback_ids.update(batch_fallbacks)
         result_segments.extend(batch_output)
 
+    return (result_segments, warnings, fallback_ids)
+
+
+def run_flow1(
+    segments: list[Segment],
+    terms: list[Term],
+    llm: LLMClient,
+    cfg: Config,
+    *,
+    topic_context: str | None = None,
+) -> tuple[list[Segment], list[str]]:
+    """Chạy hậu xử lý Luồng 1 theo batch, kiểm tra ràng buộc và fallback an toàn khi lỗi."""
+    result_segments, warnings, _ = run_flow1_detailed(
+        segments,
+        terms,
+        llm,
+        cfg,
+        topic_context=topic_context,
+    )
     return (result_segments, warnings)
 
 

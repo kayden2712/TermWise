@@ -7,23 +7,39 @@ import copy
 import hashlib
 import importlib.metadata
 import json
+import logging
+import os
 import sys
 import tempfile
 import time
 import unicodedata
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 from asr import (
     ASRBackend,
     _deserialize_segments,
     _hash_file_sha256,
     _serialize_segments,
+    get_backend,
     run_asr,
 )
 from config import Config, load_config
+from dynamic_glossary import (
+    RawSignal,
+    apply_certain_rules,
+    build_dynamic_glossary,
+    detect_suspicious_items,
+    extract_context_doc_text,
+    extract_metadata_terms,
+    fetch_llm_domain_terms,
+    load_accumulated_memory,
+    sanitize_domain_slug,
+)
 from errors import UserError
 from export import export_docx, export_txt
 from glossary import (
@@ -35,11 +51,27 @@ from glossary import (
     merge_terms,
     save_replacements,
 )
+from llm_client import CachedLLM, LLMClient, ModelCooldowns, OpenAICompatibleLLM
+from llm_postprocess import build_verbatim_paragraphs, run_flow1_detailed, run_flow2
 from preprocess import prepare_audio, validate_input
-from schemas import Paragraph, Replacement, Segment, Term
+from schemas import (
+    DetectedTopic,
+    LectureMetadata,
+    Paragraph,
+    Replacement,
+    Segment,
+    SuspiciousItem,
+    Term,
+)
 from subtitle import build_cues, to_srt, to_vtt
+from summarize import Summary, summarize
 
+_LOGGER = logging.getLogger(__name__)
 DEFAULT_GLOSSARIES_DIR = Path(__file__).resolve().parent / "glossaries"
+
+
+class PipelineCancelled(Exception):
+    """Ngoại lệ nội bộ báo hiệu pipeline đã bị hủy giữa chừng theo yêu cầu."""
 
 
 @dataclass
@@ -51,6 +83,10 @@ class RunResult:
     warnings: list[str]
     files: dict[str, Path]
     rtf: dict[str, float]
+    summary: Summary | None = None
+    detected_topic: DetectedTopic | None = None
+    suspicious: list[SuspiciousItem] = field(default_factory=list)
+    glossary_stats: dict[str, int] = field(default_factory=dict)
 
 
 def _pkg_version(name: str) -> str:
@@ -67,6 +103,537 @@ def _notify(
 ) -> None:
     if on_progress is not None:
         on_progress(stage, progress)
+
+
+def _check_cancelled(cancel_check: Callable[[], bool] | None) -> None:
+    if cancel_check is not None and cancel_check():
+        raise PipelineCancelled("Tác vụ đã bị hủy theo yêu cầu.")
+
+
+def _clone_term_keep_flag(term: Term, keep_original: bool) -> Term:
+    return Term(
+        term=unicodedata.normalize("NFC", term.term).strip(),
+        variants=[unicodedata.normalize("NFC", v).strip() for v in term.variants if isinstance(v, str) and v.strip()],
+        keep_english=term.keep_english if keep_original else False,
+        vi_equivalent=term.vi_equivalent,
+        source=term.source,
+        source_title=term.source_title,
+        source_page=term.source_page,
+        retrieved_at=term.retrieved_at,
+        score=term.score,
+    )
+
+
+def _resolve_safe_topic_slug(raw_topic: str | None) -> str | None:
+    if not isinstance(raw_topic, str):
+        return None
+    cleaned = unicodedata.normalize("NFC", raw_topic).strip()
+    if not cleaned or ".." in cleaned or "\\" in cleaned or "\x00" in cleaned:
+        return None
+    try:
+        return sanitize_domain_slug(cleaned.replace("/", " "))
+    except UserError:
+        return None
+
+
+def _build_single_pass_glossary(
+    metadata: LectureMetadata,
+    user_terms: list[Term],
+    llm_glossary: LLMClient | None,
+    cfg: Config,
+    *,
+    glossaries_dir: Path,
+    domain_cache_dir: Path | None,
+) -> tuple[DetectedTopic | None, list[Term], list[Term], dict[str, int], list[str]]:
+    """Xây glossary cho chế độ 1 lượt (bỏ qua Pass 1, nhận diện chủ đề và Nguồn 3)."""
+    warnings: list[str] = []
+    metadata_terms, meta_warnings = extract_metadata_terms(metadata, llm=llm_glossary)
+    warnings.extend(meta_warnings)
+
+    topic_label = (
+        unicodedata.normalize("NFC", metadata.topic).strip()
+        if isinstance(metadata.topic, str) and metadata.topic.strip()
+        else ""
+    )
+    safe_slug = _resolve_safe_topic_slug(topic_label) if topic_label else None
+
+    detected_topic: DetectedTopic | None = None
+    memory_terms: list[Term] = []
+    llm_domain_terms: list[Term] = []
+
+    if safe_slug:
+        detected_topic = DetectedTopic(
+            domain_slug=safe_slug,
+            domain_label=topic_label,
+            topic_summary=(
+                unicodedata.normalize("NFC", metadata.description).strip()
+                if isinstance(metadata.description, str) and metadata.description.strip()
+                else topic_label
+            ),
+            subtopics=[],
+        )
+        memory_terms, mem_warnings = load_accumulated_memory(
+            safe_slug, safe_slug, glossaries_dir
+        )
+        warnings.extend(mem_warnings)
+        if llm_glossary is not None:
+            llm_domain_terms, domain_warnings = fetch_llm_domain_terms(
+                detected_topic,
+                llm_glossary,
+                cache_dir=domain_cache_dir,
+                max_terms=cfg.glossary.llm_domain_max_terms,
+            )
+            warnings.extend(domain_warnings)
+
+    explicit_user_group = [
+        Term(
+            term=unicodedata.normalize("NFC", item.term).strip(),
+            variants=[
+                unicodedata.normalize("NFC", v).strip()
+                for v in item.variants
+                if isinstance(v, str) and v.strip()
+            ],
+            keep_english=bool(item.keep_english),
+            vi_equivalent=(
+                unicodedata.normalize("NFC", item.vi_equivalent).strip()
+                if isinstance(item.vi_equivalent, str) and item.vi_equivalent.strip()
+                else None
+            ),
+            source="user",
+            source_title=item.source_title,
+            source_page=item.source_page,
+            retrieved_at=item.retrieved_at,
+            score=item.score,
+        )
+        for item in user_terms
+        if isinstance(item.term, str) and item.term.strip()
+    ]
+    memory_user_group = [item for item in memory_terms if item.source == "user"]
+    user_group = explicit_user_group + memory_user_group
+    user_corr_group = [item for item in memory_terms if item.source == "user_correction"]
+    builtin_group = [
+        item for item in memory_terms if item.source not in {"user", "user_correction", "wiki"}
+    ]
+
+    high_priority = merge_terms(user_group, metadata_terms, user_corr_group)
+    low_priority = merge_terms(builtin_group, llm_domain_terms, [])
+    all_terms = merge_terms(high_priority, low_priority, [])
+    certain_terms = [item for item in all_terms if item.source != "llm_domain"]
+    stats = {
+        "user": len(user_group),
+        "metadata": len(metadata_terms),
+        "memory": len(memory_terms),
+        "asr_raw": 0,
+        "llm_domain": len(llm_domain_terms),
+        "certain": len(certain_terms),
+        "unresolved_signals": 0,
+        "total": len(all_terms),
+    }
+    return detected_topic, all_terms, certain_terms, stats, warnings
+
+
+def _run_postprocess_llm(
+    rule_segments: list[Segment],
+    all_terms: list[Term],
+    cfg: Config,
+    *,
+    duration_s: float,
+    topic_context: str | None,
+    read_mode: str,
+    effective_use_summary: bool,
+    llm_flow1: LLMClient | None,
+    llm_flow2: LLMClient | None,
+    llm_summary: LLMClient | None,
+) -> tuple[list[Segment], list[Paragraph], Summary, set[int], list[str]]:
+    """Chạy Luồng 1, Luồng 2 và Tóm tắt với fallback êm khi thiếu LLM hoặc lỗi."""
+    empty_summary = Summary(overall="", sections=[], keywords=[], questions=[], warnings=[])
+    if llm_flow1 is None:
+        return (
+            list(rule_segments),
+            build_verbatim_paragraphs(rule_segments),
+            empty_summary,
+            set(),
+            [
+                "Chưa cấu hình LLM (thiếu LLM_API_KEY); đã bỏ qua hiệu đính LLM và giữ nguyên kết quả sau khớp luật."
+            ],
+        )
+
+    warnings: list[str] = []
+    llm_terms = all_terms if cfg.glossary.use_llm else []
+    try:
+        processed, f1_warnings, fallback_ids = run_flow1_detailed(
+            rule_segments,
+            all_terms,
+            llm_flow1,
+            cfg,
+            topic_context=topic_context,
+        )
+        warnings.extend(f1_warnings)
+
+        if read_mode == "verbatim" or llm_flow2 is None:
+            paragraphs = build_verbatim_paragraphs(processed)
+            if effective_use_summary and llm_summary is not None:
+                summary = summarize(paragraphs, duration_s, llm_terms, llm_summary)
+                warnings.extend(summary.warnings)
+            else:
+                summary = empty_summary
+        elif effective_use_summary and llm_summary is not None:
+            verbatim_paragraphs = build_verbatim_paragraphs(processed)
+            if llm_flow2 is not llm_summary:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    f2_future = pool.submit(
+                        run_flow2,
+                        processed,
+                        llm_terms,
+                        llm_flow2,
+                        mode="smooth",
+                        max_concurrency=cfg.llm.max_concurrency,
+                    )
+                    sum_future = pool.submit(
+                        summarize,
+                        verbatim_paragraphs,
+                        duration_s,
+                        llm_terms,
+                        llm_summary,
+                    )
+                    paragraphs, f2_warnings = f2_future.result()
+                    summary = sum_future.result()
+            else:
+                paragraphs, f2_warnings = run_flow2(
+                    processed,
+                    llm_terms,
+                    llm_flow2,
+                    mode="smooth",
+                    max_concurrency=cfg.llm.max_concurrency,
+                )
+                summary = summarize(verbatim_paragraphs, duration_s, llm_terms, llm_summary)
+            warnings.extend(f2_warnings)
+            warnings.extend(summary.warnings)
+        else:
+            paragraphs, f2_warnings = run_flow2(
+                processed,
+                llm_terms,
+                llm_flow2,
+                mode="smooth",
+                max_concurrency=cfg.llm.max_concurrency,
+            )
+            warnings.extend(f2_warnings)
+            summary = empty_summary
+
+        return processed, paragraphs, summary, fallback_ids, warnings
+    except Exception as exc:
+        # NFR-08: chỉ ghi tên loại ngoại lệ
+        _LOGGER.warning("LLM pipeline fallback triggered (%s)", type(exc).__name__)
+        fallback_segments = list(rule_segments)
+        return (
+            fallback_segments,
+            build_verbatim_paragraphs(fallback_segments),
+            empty_summary,
+            {seg.id for seg in fallback_segments},
+            ["Không thể chạy hậu xử lý LLM; hệ thống đã giữ nguyên kết quả trước LLM."],
+        )
+
+
+def run_two_pass_pipeline(
+    input_path: Path,
+    out_dir: Path,
+    cfg: Config,
+    *,
+    metadata: LectureMetadata | None = None,
+    user_terms: list[Term] | None = None,
+    asr_backend: ASRBackend | None = None,
+    llm_flow1: LLMClient | None = None,
+    llm_flow2: LLMClient | None = None,
+    llm_summary: LLMClient | None = None,
+    llm_glossary: LLMClient | None = None,
+    on_progress: Callable[[str, float], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
+    glossaries_dir: Path = DEFAULT_GLOSSARIES_DIR,
+    domain_cache_dir: Path | None = None,
+    cache_dir: Path | None = None,
+    keep_original: bool = True,
+    read_mode: str = "smooth",
+    use_summary: bool | None = None,
+) -> RunResult:
+    """Chạy lõi pipeline 2 lượt ASR + glossary động 4 nguồn dùng chung cho Web và CLI."""
+    if read_mode not in {"smooth", "verbatim"}:
+        raise UserError(
+            message_vi=f"Chế độ đọc '{read_mode}' không hợp lệ.",
+            hint_vi="Chỉ hỗ trợ chế độ 'smooth' hoặc 'verbatim'.",
+        )
+
+    src = Path(input_path)
+    target_dir = Path(out_dir)
+    effective_metadata = metadata if metadata is not None else LectureMetadata()
+    effective_user_terms = list(user_terms) if user_terms else []
+    effective_use_summary = cfg.llm.use_summary if use_summary is None else bool(use_summary)
+    warnings: list[str] = []
+    rtf: dict[str, float] = {}
+    t_total_start = time.perf_counter()
+
+    # 1. Tiền xử lý âm thanh 1 lần duy nhất
+    _check_cancelled(cancel_check)
+    _notify(on_progress, "tiền xử lý", 0.10)
+    t0 = time.perf_counter()
+    duration_s = validate_input(src, cfg)
+
+    pass_cfg = copy.deepcopy(cfg)
+    pass_cfg.asr.word_timestamps = True
+    active_backend = asr_backend if asr_backend is not None else get_backend(pass_cfg)
+
+    detected_topic: DetectedTopic | None = None
+    all_terms: list[Term] = []
+    certain_terms: list[Term] = []
+    unresolved_signals: list[RawSignal] = []
+    glossary_stats: dict[str, int] = {}
+
+    with tempfile.TemporaryDirectory(prefix="termwise_prep_") as prep_tmp:
+        wav_path = prepare_audio(src, Path(prep_tmp), cfg)
+        rtf["preprocess"] = _calc_rtf(time.perf_counter() - t0, duration_s)
+
+        if cfg.glossary.use_two_pass:
+            # 2. Lượt 1: ASR thô (không bias, word_timestamps=True)
+            _check_cancelled(cancel_check)
+            _notify(on_progress, "ASR lượt 1 (thô)", 0.25)
+            t_asr1 = time.perf_counter()
+            pass1_segments = run_asr(
+                wav_path,
+                pass_cfg,
+                initial_prompt=None,
+                hotwords=None,
+                pipeline=pass_cfg.asr.raw_pipeline,
+                backend=active_backend,
+                cache_dir=cache_dir,
+            )
+            rtf["asr_pass1"] = _calc_rtf(time.perf_counter() - t_asr1, duration_s)
+
+            # 3. Nhận diện chủ đề & glossary động 4 nguồn
+            _check_cancelled(cancel_check)
+            _notify(on_progress, "nhận diện chủ đề & glossary", 0.42)
+            t_glossary = time.perf_counter()
+            bundle = build_dynamic_glossary(
+                pass1_segments,
+                effective_metadata,
+                effective_user_terms,
+                llm_glossary,
+                cfg,
+                glossaries_dir=glossaries_dir,
+                domain_cache_dir=domain_cache_dir,
+            )
+            detected_topic = bundle.topic
+            all_terms = [_clone_term_keep_flag(t, keep_original) for t in bundle.all_terms]
+            certain_terms = [_clone_term_keep_flag(t, keep_original) for t in bundle.certain_terms]
+            unresolved_signals = list(bundle.unresolved_signals)
+            glossary_stats = dict(bundle.stats)
+            warnings.extend(bundle.warnings)
+            rtf["glossary"] = _calc_rtf(time.perf_counter() - t_glossary, duration_s)
+        else:
+            # Chế độ 1 lượt: bỏ qua Pass 1, nhận diện chủ đề & Nguồn 3
+            _check_cancelled(cancel_check)
+            _notify(on_progress, "nhận diện chủ đề & glossary", 0.35)
+            t_glossary = time.perf_counter()
+            (
+                detected_topic,
+                single_all,
+                single_certain,
+                glossary_stats,
+                single_warnings,
+            ) = _build_single_pass_glossary(
+                effective_metadata,
+                effective_user_terms,
+                llm_glossary,
+                cfg,
+                glossaries_dir=glossaries_dir,
+                domain_cache_dir=domain_cache_dir,
+            )
+            all_terms = [_clone_term_keep_flag(t, keep_original) for t in single_all]
+            certain_terms = [_clone_term_keep_flag(t, keep_original) for t in single_certain]
+            warnings.extend(single_warnings)
+            rtf["glossary"] = _calc_rtf(time.perf_counter() - t_glossary, duration_s)
+
+        # 4. Lượt 2 (hoặc lượt chính duy nhất): ASR có bias từ glossary động
+        _check_cancelled(cancel_check)
+        _notify(on_progress, "ASR lượt 2", 0.58)
+        t_asr2 = time.perf_counter()
+        topic_label = detected_topic.domain_label if detected_topic else None
+        initial_prompt, hotwords = build_asr_bias_inputs(
+            all_terms, pass_cfg, topic_label=topic_label
+        )
+        raw = run_asr(
+            wav_path,
+            pass_cfg,
+            initial_prompt=initial_prompt,
+            hotwords=hotwords,
+            pipeline=pass_cfg.asr.main_pipeline,
+            backend=active_backend,
+            cache_dir=cache_dir,
+        )
+        rtf["asr_pass2"] = _calc_rtf(time.perf_counter() - t_asr2, duration_s)
+        rtf["asr"] = round(rtf.get("asr_pass1", 0.0) + rtf["asr_pass2"], 6)
+
+    # 5. Sửa tự động chắc chắn + LLM Luồng 1/2/Tóm tắt + Đánh dấu nghi ngờ
+    _check_cancelled(cancel_check)
+    _notify(on_progress, "sửa lỗi & đánh dấu nghi ngờ", 0.78)
+    t_rule = time.perf_counter()
+    if cfg.glossary.use_rule and certain_terms:
+        rule_segments, replacements = apply_certain_rules(
+            raw,
+            certain_terms,
+            threshold=cfg.glossary.auto_fix_threshold,
+        )
+    else:
+        rule_segments = [
+            Segment(
+                id=s.id,
+                start=s.start,
+                end=s.end,
+                text=unicodedata.normalize("NFC", s.text),
+                words=s.words,
+            )
+            for s in raw
+        ]
+        replacements = []
+    rtf["rule_matching"] = _calc_rtf(time.perf_counter() - t_rule, duration_s)
+
+    _check_cancelled(cancel_check)
+    t_llm = time.perf_counter()
+    topic_context: str | None = None
+    if detected_topic is not None:
+        topic_context = (
+            f"{detected_topic.domain_label}: {detected_topic.topic_summary}"
+            if detected_topic.topic_summary
+            else detected_topic.domain_label
+        )
+    elif effective_metadata.topic or effective_metadata.title:
+        topic_context = effective_metadata.topic or effective_metadata.title
+
+    processed, paragraphs, summary, fallback_ids, llm_warnings = _run_postprocess_llm(
+        rule_segments,
+        all_terms,
+        cfg,
+        duration_s=duration_s,
+        topic_context=topic_context,
+        read_mode=read_mode,
+        effective_use_summary=effective_use_summary,
+        llm_flow1=llm_flow1,
+        llm_flow2=llm_flow2,
+        llm_summary=llm_summary,
+    )
+    warnings.extend(llm_warnings)
+    rtf["llm"] = _calc_rtf(time.perf_counter() - t_llm, duration_s)
+
+    _check_cancelled(cancel_check)
+    suspicious = detect_suspicious_items(
+        raw,
+        processed,
+        low_prob_threshold=cfg.asr.low_prob_threshold,
+        unresolved_signals=unresolved_signals,
+        known_terms=all_terms,
+        fallback_segment_ids=fallback_ids,
+    )
+
+    # 6. Xuất tệp (.srt, .vtt, .txt, .docx, replacements.json, suspicious.json, metadata.json)
+    _check_cancelled(cancel_check)
+    _notify(on_progress, "xuất tệp", 0.92)
+    t_export = time.perf_counter()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    stem = unicodedata.normalize("NFC", src.stem or "transcript")
+    doc_title = (
+        unicodedata.normalize("NFC", effective_metadata.title.strip())
+        if effective_metadata.title and effective_metadata.title.strip()
+        else stem
+    )
+
+    cues = build_cues(processed, cfg)
+    srt_path = target_dir / f"{stem}.srt"
+    vtt_path = target_dir / f"{stem}.vtt"
+    txt_path = target_dir / f"{stem}.txt"
+    docx_path = target_dir / f"{stem}.docx"
+    replacements_path = target_dir / "replacements.json"
+    suspicious_path = target_dir / "suspicious.json"
+    metadata_path = target_dir / "metadata.json"
+
+    srt_path.write_text(to_srt(cues), encoding="utf-8")
+    vtt_path.write_text(to_vtt(cues), encoding="utf-8")
+    export_txt(paragraphs, txt_path)
+    export_docx(paragraphs, title=doc_title, path=docx_path)
+    save_replacements(replacements, replacements_path)
+    suspicious_path.write_text(
+        json.dumps([asdict(item) for item in suspicious], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    files: dict[str, Path] = {
+        "srt": srt_path,
+        "vtt": vtt_path,
+        "txt": txt_path,
+        "docx": docx_path,
+        "replacements": replacements_path,
+        "suspicious": suspicious_path,
+        "metadata": metadata_path,
+    }
+    rtf["export"] = _calc_rtf(time.perf_counter() - t_export, duration_s)
+    rtf["total"] = _calc_rtf(time.perf_counter() - t_total_start, duration_s)
+
+    sources = sorted({t.source for t in all_terms if t.source})
+    metadata_payload = {
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "input_file": src.name,
+        "duration_s": round(duration_s, 3),
+        "seed": cfg.seed,
+        "mode": cfg.mode,
+        "read_mode": read_mode,
+        "config": asdict(cfg),
+        "models": {
+            "asr_backend": cfg.asr.backend,
+            "asr_model": cfg.asr.model,
+            "llm_model": cfg.llm.model,
+            "flow1_model": cfg.llm.model_for("flow1"),
+            "flow2_model": cfg.llm.model_for("flow2"),
+            "summary_model": cfg.llm.model_for("summary"),
+            "versions": {
+                "faster_whisper": _pkg_version("faster-whisper"),
+                "python_docx": _pkg_version("python-docx"),
+                "pyyaml": _pkg_version("PyYAML"),
+            },
+        },
+        "glossary": {
+            "term_count": len(all_terms),
+            "sources": sources,
+            "stats": glossary_stats,
+            "keep_original": keep_original,
+            "use_two_pass": cfg.glossary.use_two_pass,
+            "auto_fix_threshold": cfg.glossary.auto_fix_threshold,
+            "use_asr": cfg.glossary.use_asr,
+            "use_rule": cfg.glossary.use_rule,
+            "use_llm": cfg.glossary.use_llm,
+        },
+        "detected_topic": asdict(detected_topic) if detected_topic is not None else None,
+        "suspicious_count": len(suspicious),
+        "rtf": rtf,
+        "warnings": warnings,
+        "warnings_count": len(warnings),
+        "files": {key: path.name for key, path in files.items()},
+    }
+    metadata_path.write_text(
+        json.dumps(metadata_payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    _notify(on_progress, "hoàn tất", 1.0)
+    return RunResult(
+        raw=raw,
+        processed=processed,
+        paragraphs=paragraphs,
+        replacements=replacements,
+        warnings=warnings,
+        files=files,
+        rtf=rtf,
+        summary=summary,
+        detected_topic=detected_topic,
+        suspicious=suspicious,
+        glossary_stats=glossary_stats,
+    )
 
 
 def _calc_rtf(elapsed_s: float, duration_s: float) -> float:
@@ -331,10 +898,41 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("input", type=Path, help="Đường dẫn tệp âm thanh/video (.mp3, .wav, .m4a, .mp4)")
     parser.add_argument("--config", type=Path, default=None, help="Tệp cấu hình YAML (trộn đè lên config.yaml)")
     parser.add_argument("--out", type=Path, required=True, help="Thư mục lưu tệp kết quả")
-    parser.add_argument("--domain", type=str, default=None, help="Tên lĩnh vực gói thuật ngữ (vd: cntt)")
+    parser.add_argument("--domain", type=str, default=None, help="Tên lĩnh vực hoặc chủ đề gợi ý (vd: logistics)")
     parser.add_argument("--terms", type=Path, default=None, help="Tệp thuật ngữ riêng (.csv hoặc .txt)")
     parser.add_argument("--title", type=str, default=None, help="Tiêu đề bài giảng cho tệp .docx")
+    parser.add_argument("--description", type=str, default=None, help="Mô tả ngắn nội dung bài giảng")
+    parser.add_argument("--speaker", type=str, default=None, help="Tên diễn giả/giảng viên")
+    parser.add_argument("--company", type=str, default=None, help="Tên công ty/tổ chức")
+    parser.add_argument(
+        "--slide",
+        type=Path,
+        default=None,
+        help="Tệp slide/tài liệu tham khảo (.pdf, .pptx, .docx, .txt, .md)",
+    )
     return parser
+
+
+def _build_cli_llms(
+    cfg: Config,
+) -> tuple[LLMClient | None, LLMClient | None, LLMClient | None, LLMClient | None]:
+    api_key = os.environ.get("LLM_API_KEY", "").strip()
+    if not api_key:
+        return None, None, None, None
+
+    cooldowns = ModelCooldowns()
+
+    def _make(task: Literal["flow1", "flow2", "summary"] | None) -> LLMClient:
+        model = cfg.llm.model_for(task) if task is not None else cfg.llm.model
+        inner = OpenAICompatibleLLM(
+            model=model,
+            reasoning_effort=cfg.llm.reasoning_effort,
+            fallback_models=list(cfg.llm.fallback_models),
+            cooldowns=cooldowns,
+        )
+        return CachedLLM(inner, model=model, mode=cfg.mode)
+
+    return _make("flow1"), _make("flow2"), _make("summary"), _make(None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -343,36 +941,58 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         cfg = load_config(args.config)
-        builtin_terms: list[Term] = []
-        user_terms: list[Term] = []
-        cli_warnings: list[str] = []
-        sources: list[str] = []
+        user_terms: list[Term] = load_user_terms(args.terms) if args.terms else []
 
-        if args.domain:
-            builtin_terms, domain_warnings = load_domain_terms(args.domain, DEFAULT_GLOSSARIES_DIR)
-            cli_warnings.extend(domain_warnings)
-            if builtin_terms:
-                sources.append(f"glossaries/{args.domain}.json")
+        slide_text: str | None = None
+        slide_filename: str | None = None
+        if args.slide:
+            slide_path = Path(args.slide)
+            if not slide_path.exists() or not slide_path.is_file():
+                raise UserError(
+                    message_vi=f"Không tìm thấy tệp tài liệu '{slide_path.name}'.",
+                    hint_vi="Kiểm tra lại đường dẫn tệp --slide và thử lại.",
+                )
+            max_doc_bytes = int(cfg.transcript.max_doc_mb * 1024 * 1024)
+            if slide_path.stat().st_size > max_doc_bytes:
+                raise UserError(
+                    message_vi=(
+                        f"Tệp tài liệu '{slide_path.name}' vượt quá giới hạn "
+                        f"{cfg.transcript.max_doc_mb:g} MB."
+                    ),
+                    hint_vi="Hãy nén hoặc cắt bớt dung lượng tài liệu trước khi chạy.",
+                )
+            slide_text = extract_context_doc_text(slide_path, max_chars=cfg.transcript.max_doc_chars)
+            slide_filename = slide_path.name
 
-        if args.terms:
-            user_terms = load_user_terms(args.terms)
-            sources.append(str(args.terms.name))
+        metadata = LectureMetadata(
+            topic=unicodedata.normalize("NFC", args.domain).strip() if args.domain else None,
+            title=unicodedata.normalize("NFC", args.title).strip() if args.title else None,
+            description=(
+                unicodedata.normalize("NFC", args.description).strip() if args.description else None
+            ),
+            speaker=unicodedata.normalize("NFC", args.speaker).strip() if args.speaker else None,
+            company=unicodedata.normalize("NFC", args.company).strip() if args.company else None,
+            slide_text=slide_text,
+            slide_filename=slide_filename,
+        )
 
-        merged_terms = merge_terms(user=user_terms, builtin=builtin_terms, wiki=[])
+        llm_flow1, llm_flow2, llm_summary, llm_glossary = _build_cli_llms(cfg)
 
         def _print_progress(stage: str, pct: float) -> None:
             print(f"[{int(pct * 100):3d}%] {stage}...", file=sys.stderr)
 
-        result = run_pipeline(
+        result = run_two_pass_pipeline(
             input_path=args.input,
             out_dir=args.out,
             cfg=cfg,
-            terms=merged_terms or None,
+            metadata=metadata,
+            user_terms=user_terms or None,
+            llm_flow1=llm_flow1,
+            llm_flow2=llm_flow2,
+            llm_summary=llm_summary,
+            llm_glossary=llm_glossary,
             on_progress=_print_progress,
-            title=args.title,
-            glossary_sources=sources,
         )
-        result.warnings.extend(cli_warnings)
         for warning in result.warnings:
             print(f"Cảnh báo: {warning}", file=sys.stderr)
 

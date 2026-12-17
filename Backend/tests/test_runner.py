@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from docx import Document
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -14,8 +15,8 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from config import load_config
-from runner import RunResult, main, run_pipeline, run_raw_pass
-from schemas import Segment, Term, Word
+from runner import PipelineCancelled, RunResult, main, run_pipeline, run_raw_pass, run_two_pass_pipeline
+from schemas import DetectedTopic, LectureMetadata, Segment, SuspiciousItem, Term, Word
 
 
 def _create_sample_wav(out_path: Path, duration_s: float = 3.0) -> Path:
@@ -321,3 +322,408 @@ def test_runner_cli_handles_user_error_without_traceback(tmp_path: Path, capsys)
     assert exit_code == 1
     assert "Không tìm thấy" in captured.err
     assert "Traceback" not in captured.err
+
+
+class _SequenceLLM:
+    def __init__(self, handler) -> None:
+        self._handler = handler
+        self.calls: list[tuple[str, str]] = []
+
+    def complete(self, system: str, prompt: str) -> str:
+        self.calls.append((system, prompt))
+        return self._handler(system, prompt, len(self.calls))
+
+
+def test_run_two_pass_pipeline_reuses_wav_runs_two_passes_and_marks_suspicious(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Chạy đủ 2 lượt ASR dùng chung 1 WAV, nhận diện chủ đề, sửa chắc chắn và đánh dấu nghi ngờ."""
+    import runner
+
+    src = _create_sample_wav(tmp_path / "logistics_talk.wav", duration_s=4.0)
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    cfg.asr.word_timestamps = False  # Đảm bảo không làm biến đổi cfg gốc
+    cfg.llm.use_summary = False
+
+    prepare_calls: list[Path] = []
+    real_prepare = runner.prepare_audio
+
+    def _counting_prepare(src_path: Path, out_dir: Path, prep_cfg) -> Path:
+        prepare_calls.append(src_path)
+        return real_prepare(src_path, out_dir, prep_cfg)
+
+    monkeypatch.setattr(runner, "prepare_audio", _counting_prepare)
+
+    pass1_segments = [
+        Segment(
+            id=0,
+            start=0.0,
+            end=2.0,
+            text="Hôm nay nói về đúp liu em ét và gamini trong kho vận.",
+            words=[
+                Word(start=0.0, end=0.5, text="Hôm", probability=0.95),
+                Word(start=0.5, end=1.0, text="gamini", probability=0.31),
+                Word(start=1.0, end=2.0, text="kho", probability=0.9),
+            ],
+        ),
+        Segment(
+            id=1,
+            start=2.0,
+            end=4.0,
+            text="Chúng ta dùng Gamini cùng hệ thống XYZ9.",
+            words=[
+                Word(start=2.0, end=2.8, text="Gamini", probability=0.35),
+                Word(start=2.8, end=4.0, text="XYZ9", probability=0.41),
+            ],
+        ),
+    ]
+    pass2_segments = [
+        Segment(
+            id=0,
+            start=0.0,
+            end=2.0,
+            text="Hôm nay nói về đúp liu em ét và Gamini trong kho vận.",
+            words=[
+                Word(start=0.0, end=0.8, text="Hôm", probability=0.95),
+                Word(start=0.8, end=1.4, text="Gamini", probability=0.33),
+                Word(start=1.4, end=2.0, text="vận", probability=0.91),
+            ],
+        ),
+        Segment(
+            id=1,
+            start=2.0,
+            end=4.0,
+            text="Hệ thống XYZ9 chưa rõ cần xem lại.",
+            words=[
+                Word(start=2.0, end=3.0, text="XYZ9", probability=0.42),
+                Word(start=3.0, end=4.0, text="lại", probability=0.94),
+            ],
+        ),
+    ]
+
+    asr_calls: list[dict] = []
+
+    class TwoPassFakeASR:
+        def transcribe(
+            self,
+            wav: Path,
+            initial_prompt: str | None = None,
+            hotwords: str | None = None,
+            *,
+            pipeline: str | None = None,
+        ) -> list[Segment]:
+            asr_calls.append(
+                {
+                    "wav": wav,
+                    "initial_prompt": initial_prompt,
+                    "hotwords": hotwords,
+                    "pipeline": pipeline,
+                }
+            )
+            if len(asr_calls) == 1:
+                return list(pass1_segments)
+            return list(pass2_segments)
+
+    def _glossary_llm_handler(system: str, prompt: str, idx: int) -> str:
+        if "domain_slug" in system:
+            return json.dumps(
+                {
+                    "domain_slug": "logistics",
+                    "domain_label": "Logistics và Chuỗi cung ứng",
+                    "topic_summary": "Quản lý kho bãi và vận hành giao nhận",
+                    "subtopics": ["WMS", "TMS", "3PL"],
+                },
+                ensure_ascii=False,
+            )
+        if "raw_form" in system:
+            return json.dumps(
+                [
+                    {
+                        "raw_form": "Gamini",
+                        "canonical_term": "Gemini",
+                        "keep_english": True,
+                        "confidence": "high",
+                    },
+                    {
+                        "raw_form": "XYZ9",
+                        "canonical_term": "XYZ9",
+                        "keep_english": True,
+                        "confidence": "low",
+                    },
+                ],
+                ensure_ascii=False,
+            )
+        if "kiến thức chuyên ngành" in system.lower() or "liệt kê" in system.lower() or "domain_label" in prompt:
+            return json.dumps(
+                [
+                    {"term": "TMS", "keep_english": True, "vi_equivalent": "quản lý vận tải"},
+                    {"term": "3PL", "keep_english": True, "vi_equivalent": "logistics bên thứ ba"},
+                ],
+                ensure_ascii=False,
+            )
+        return "[]"
+
+    def _flow1_handler(system: str, prompt: str, idx: int) -> str:
+        # Chỉ trả id=0 để id=1 rơi về fallback và bị đánh dấu llm_fallback
+        return json.dumps(
+            [{"id": 0, "text": "Hôm nay nói về WMS và Gemini trong kho vận."}],
+            ensure_ascii=False,
+        )
+
+    events: list[tuple[str, float]] = []
+    metadata = LectureMetadata(
+        title="Quản trị kho vận",
+        description="Giới thiệu WMS và đối tác 3PL",
+        speaker="Trần An",
+        company="VNPost",
+    )
+    user_terms = [Term(term="WMS", variants=["đúp liu em ét"], keep_english=True, source="user")]
+
+    result = run_two_pass_pipeline(
+        input_path=src,
+        out_dir=tmp_path / "out",
+        cfg=cfg,
+        metadata=metadata,
+        user_terms=user_terms,
+        asr_backend=TwoPassFakeASR(),
+        llm_flow1=_SequenceLLM(_flow1_handler),
+        llm_flow2=None,
+        llm_summary=None,
+        llm_glossary=_SequenceLLM(_glossary_llm_handler),
+        on_progress=lambda stage, pct: events.append((stage, pct)),
+        glossaries_dir=tmp_path / "glossaries",
+        domain_cache_dir=tmp_path / "domain_cache",
+        cache_dir=tmp_path / "asr_cache",
+    )
+
+    assert len(prepare_calls) == 1
+    assert cfg.asr.word_timestamps is False  # không bị mutate
+    assert len(asr_calls) == 2
+    assert asr_calls[0]["wav"] == asr_calls[1]["wav"]
+    assert asr_calls[0]["pipeline"] == "batched"
+    assert asr_calls[0]["initial_prompt"] is None
+    assert asr_calls[0]["hotwords"] is None
+    assert asr_calls[1]["pipeline"] == "standard"
+    assert asr_calls[1]["initial_prompt"] is not None
+    assert "Logistics" in asr_calls[1]["initial_prompt"]
+    assert asr_calls[1]["hotwords"] is not None
+    assert "WMS" in asr_calls[1]["hotwords"]
+
+    assert result.raw == pass2_segments
+    assert result.detected_topic is not None
+    assert result.detected_topic.domain_slug == "logistics"
+    assert result.processed[0].text == "Hôm nay nói về WMS và Gemini trong kho vận."
+    assert any(r.replaced == "WMS" for r in result.replacements)
+
+    reasons = {item.reason for item in result.suspicious}
+    assert "llm_fallback" in reasons
+    assert result.files["suspicious"].exists()
+    suspicious_json = json.loads(result.files["suspicious"].read_text(encoding="utf-8"))
+    assert len(suspicious_json) == len(result.suspicious)
+
+    meta_text = result.files["metadata"].read_text(encoding="utf-8")
+    meta = json.loads(meta_text)
+    assert meta["files"]["suspicious"] == "suspicious.json"
+    assert meta["detected_topic"]["domain_slug"] == "logistics"
+    assert "Hôm nay nói về" not in meta_text  # NFR-08
+
+    stages = [s for s, _ in events]
+    assert stages == [
+        "tiền xử lý",
+        "ASR lượt 1 (thô)",
+        "nhận diện chủ đề & glossary",
+        "ASR lượt 2",
+        "sửa lỗi & đánh dấu nghi ngờ",
+        "xuất tệp",
+        "hoàn tất",
+    ]
+    pcts = [p for _, p in events]
+    assert pcts == sorted(pcts)
+    assert pcts[-1] == 1.0
+
+
+def test_run_two_pass_pipeline_single_pass_when_use_two_pass_false(tmp_path: Path) -> None:
+    """Khi glossary.use_two_pass=False, bỏ qua Pass 1/topic detection/Nguồn 3 và chỉ chạy ASR 1 lần."""
+    src = _create_sample_wav(tmp_path / "one_pass.wav", duration_s=2.0)
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    cfg.glossary.use_two_pass = False
+
+    glossaries_dir = tmp_path / "glossaries"
+    glossaries_dir.mkdir()
+    (glossaries_dir / "logistics.json").write_text(
+        json.dumps(
+            {
+                "domain": "logistics",
+                "terms": [
+                    {"term": "Incoterms", "variants": ["in cô tơm"], "keep_english": True, "source": "builtin"},
+                    {"term": "Thomas Malthus", "variants": [], "keep_english": True, "source": "wiki"},
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    fake_asr = FakeASR(
+        [
+            Segment(
+                id=0,
+                start=0.0,
+                end=1.8,
+                text="Hôm nay học in cô tơm trong giao nhận.",
+                words=[Word(start=0.0, end=0.5, text="Hôm", probability=0.9)],
+            )
+        ]
+    )
+    result = run_two_pass_pipeline(
+        input_path=src,
+        out_dir=tmp_path / "out_1pass",
+        cfg=cfg,
+        metadata=LectureMetadata(topic="logistics", title="Vận tải biển"),
+        asr_backend=fake_asr,
+        glossaries_dir=glossaries_dir,
+        domain_cache_dir=tmp_path / "domain_cache",
+        cache_dir=tmp_path / "asr_cache",
+    )
+
+    assert len(fake_asr.calls) == 1
+    initial_prompt, hotwords, pipeline = fake_asr.calls[0]
+    assert pipeline == "standard"
+    assert hotwords is not None and "Incoterms" in hotwords
+    assert "Thomas Malthus" not in (hotwords or "")
+    assert "Thomas Malthus" not in (initial_prompt or "")
+    assert result.processed[0].text == "Hôm nay học Incoterms trong giao nhận."
+
+
+def test_run_two_pass_pipeline_offline_warning_and_cancel_check(tmp_path: Path) -> None:
+    """Thiếu LLM vẫn hoàn tất kèm cảnh báo; cancel_check=True hủy sạch trước ASR."""
+    src = _create_sample_wav(tmp_path / "offline_cancel.wav", duration_s=2.0)
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+
+    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Bài giảng thử nghiệm.")])
+    result = run_two_pass_pipeline(
+        input_path=src,
+        out_dir=tmp_path / "out_offline",
+        cfg=cfg,
+        asr_backend=fake_asr,
+        llm_flow1=None,
+        llm_glossary=None,
+        glossaries_dir=tmp_path / "glossaries",
+        domain_cache_dir=tmp_path / "domain_cache",
+        cache_dir=tmp_path / "asr_cache_offline",
+    )
+    assert result.warnings
+    assert result.summary is not None
+    assert result.summary.overall == ""
+    assert [p.text for p in result.paragraphs] == ["Bài giảng thử nghiệm."]
+
+    asr_cancel = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Không nên chạy.")])
+    with pytest.raises(PipelineCancelled):
+        run_two_pass_pipeline(
+            input_path=src,
+            out_dir=tmp_path / "out_cancel",
+            cfg=cfg,
+            asr_backend=asr_cancel,
+            cancel_check=lambda: True,
+            glossaries_dir=tmp_path / "glossaries",
+            domain_cache_dir=tmp_path / "domain_cache",
+            cache_dir=tmp_path / "asr_cache_cancel",
+        )
+    assert asr_cancel.calls == []
+
+
+def test_runner_cli_accepts_metadata_and_slide_flags(tmp_path: Path, monkeypatch, capsys) -> None:
+    """CLI hỗ trợ --description, --speaker, --company, --slide và fallback offline khi thiếu LLM_API_KEY."""
+    import runner
+
+    src = _create_sample_wav(tmp_path / "cli_talk.wav", duration_s=2.0)
+    slide = tmp_path / "slides.txt"
+    slide.write_text("Hệ thống WMS và chuẩn Incoterms 2020.", encoding="utf-8")
+    out_dir = tmp_path / "cli_out"
+
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.8, text="Giới thiệu WMS.")])
+    monkeypatch.setattr(runner, "get_backend", lambda _cfg: fake_asr)
+
+    exit_code = main(
+        [
+            str(src),
+            "--out",
+            str(out_dir),
+            "--domain",
+            "logistics",
+            "--title",
+            "Kho vận",
+            "--description",
+            "Vận hành kho hiện đại",
+            "--speaker",
+            "Nguyễn Lan",
+            "--company",
+            "ACME",
+            "--slide",
+            str(slide),
+        ]
+    )
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert (out_dir / "cli_talk.srt").exists()
+    assert (out_dir / "suspicious.json").exists()
+    assert "Cảnh báo:" in captured.err
+
+
+def test_run_two_pass_pipeline_smooth_and_summary(tmp_path: Path) -> None:
+    """Chạy đầy đủ Luồng 1 + Luồng 2 (smooth) + Tóm tắt khi use_summary=True."""
+    src = _create_sample_wav(tmp_path / "summary_talk.wav", duration_s=3.0)
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    cfg.glossary.use_two_pass = False
+
+    fake_asr = FakeASR(
+        [Segment(id=0, start=0.0, end=2.5, text="Hôm nay học về API và caching.")]
+    )
+    flow1_llm = _SequenceLLM(
+        lambda _s, _p, _i: json.dumps(
+            [{"id": 0, "text": "Hôm nay học về API và caching."}], ensure_ascii=False
+        )
+    )
+    flow2_llm = _SequenceLLM(
+        lambda _s, _p, _i: json.dumps(
+            [{"start": 0.0, "end": 2.5, "text": "Hôm nay chúng ta học về API và caching."}],
+            ensure_ascii=False,
+        )
+    )
+    summary_llm = _SequenceLLM(
+        lambda _s, _p, _i: json.dumps(
+            {
+                "overall": "Bài giảng giới thiệu API và caching.",
+                "sections": [{"start": 0.0, "title": "Mở đầu", "note": "Tổng quan", "detail": "Giới thiệu API."}],
+                "keywords": ["API", "caching"],
+                "questions": ["API là gì?", "Caching giúp ích gì?"],
+            },
+            ensure_ascii=False,
+        )
+    )
+
+    result = run_two_pass_pipeline(
+        input_path=src,
+        out_dir=tmp_path / "out_sum",
+        cfg=cfg,
+        metadata=LectureMetadata(topic="cntt", title="Kỹ thuật API"),
+        asr_backend=fake_asr,
+        llm_flow1=flow1_llm,
+        llm_flow2=flow2_llm,
+        llm_summary=summary_llm,
+        read_mode="smooth",
+        use_summary=True,
+        glossaries_dir=tmp_path / "glossaries",
+        domain_cache_dir=tmp_path / "domain_cache",
+        cache_dir=tmp_path / "asr_cache_sum",
+    )
+
+    assert len(flow1_llm.calls) == 1
+    assert len(flow2_llm.calls) == 1
+    assert len(summary_llm.calls) == 1
+    assert result.paragraphs[0].text == "Hôm nay chúng ta học về API và caching."
+    assert result.summary is not None
+    assert "API" in result.summary.overall
+    assert result.summary.keywords == ["API", "caching"]
