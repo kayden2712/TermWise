@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import re
@@ -21,9 +22,18 @@ from rapidfuzz import fuzz
 
 from config import Config
 from errors import UserError
-from glossary import load_glossary, merge_terms, strip_diacritics
+from glossary import apply_rules, load_glossary, merge_terms, strip_diacritics
 from llm_client import LLMClient
-from schemas import DetectedTopic, LectureMetadata, Segment, Term
+from schemas import (
+    DetectedTopic,
+    LectureMetadata,
+    Replacement,
+    Segment,
+    SuspiciousItem,
+    Term,
+    TermCorrectionSuggestion,
+    Word,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -2043,3 +2053,286 @@ def build_dynamic_glossary(
         stats=stats,
         warnings=warnings,
     )
+
+
+CERTAIN_SOURCES = frozenset({"user", "metadata", "user_correction", "builtin", "asr_raw_high"})
+
+_SPAN_STRIP_CHARS = " \t\r\n.,;:!?()[]{}\"'“”‘’…"
+_MAX_EDIT_DIFF_SIDE_WORDS = 4
+_MAX_EDIT_REWRITE_RATIO = 0.6
+
+
+def apply_certain_rules(
+    segments: list[Segment],
+    terms: list[Term],
+    *,
+    threshold: float = 92.0,
+) -> tuple[list[Segment], list[Replacement]]:
+    """Chỉ áp dụng luật sửa tự động cho các nguồn tin cậy cao (bỏ qua llm_domain và wiki)."""
+    certain = [
+        item for item in terms if (item.source or "").strip().lower() in CERTAIN_SOURCES
+    ]
+    return apply_rules(segments, certain, threshold=threshold)
+
+
+def _clean_span_token(text: str) -> str:
+    return _nfc(text).strip(_SPAN_STRIP_CHARS)
+
+
+def _find_phrase_in_text(tokens: list[str], proc_text: str) -> str | None:
+    if not tokens or not proc_text:
+        return None
+    pattern = re.compile(
+        r"(?<!\w)" + r"[\s,]+".join(re.escape(tok) for tok in tokens) + r"(?!\w)",
+        re.IGNORECASE,
+    )
+    match = pattern.search(proc_text)
+    return match.group(0) if match else None
+
+
+def _group_low_prob_words(
+    words: list[Word],
+    low_prob_threshold: float,
+    proc_text: str,
+    seg_id: int,
+) -> list[SuspiciousItem]:
+    items: list[SuspiciousItem] = []
+    group: list[Word] = []
+
+    def _flush() -> None:
+        if not group:
+            return
+        group_tokens = [_clean_span_token(w.text) for w in group]
+        matched_text = _find_phrase_in_text(group_tokens, proc_text)
+        if matched_text is not None:
+            min_prob = min(float(w.probability) for w in group if w.probability is not None)
+            items.append(
+                SuspiciousItem(
+                    segment_id=seg_id,
+                    text=matched_text,
+                    start=float(group[0].start),
+                    end=float(group[-1].end),
+                    reason="low_asr_prob",
+                    confidence=round(min_prob, 4),
+                )
+            )
+        group.clear()
+
+    for word in words:
+        raw_text = word.text if isinstance(word.text, str) else ""
+        cleaned = _clean_span_token(raw_text)
+        if not cleaned or not any(ch.isalnum() for ch in cleaned):
+            continue
+        if word.probability is not None and word.probability < low_prob_threshold:
+            group.append(word)
+        else:
+            _flush()
+    _flush()
+    return items
+
+
+def _find_word_timing(
+    words: list[Word] | None,
+    clean_signal: str,
+    default_start: float,
+    default_end: float,
+) -> tuple[float, float]:
+    if not words or len(clean_signal.split()) != 1:
+        return default_start, default_end
+    target = clean_signal.casefold()
+    for word in words:
+        if isinstance(word.text, str) and _clean_span_token(word.text).casefold() == target:
+            return float(word.start), float(word.end)
+    return default_start, default_end
+
+
+def detect_suspicious_items(
+    pass2_segments: list[Segment],
+    processed_segments: list[Segment],
+    *,
+    low_prob_threshold: float,
+    unresolved_signals: list[RawSignal],
+    known_terms: list[Term],
+    fallback_segment_ids: set[int],
+    max_per_segment: int = 5,
+) -> list[SuspiciousItem]:
+    """Đánh dấu các vị trí nghi ngờ (fallback LLM, tín hiệu chưa giải mã, xác suất ASR thấp)."""
+    if max_per_segment <= 0 or not processed_segments:
+        return []
+
+    pass2_by_id = {seg.id: seg for seg in pass2_segments}
+    known_keys = {
+        _nfc(t.term).strip().casefold()
+        for t in known_terms
+        if isinstance(t.term, str) and t.term.strip()
+    }
+
+    compiled_signals: list[tuple[RawSignal, str, re.Pattern[str]]] = []
+    seen_signal_keys: set[str] = set()
+    for sig in unresolved_signals:
+        clean_sig = _clean_span_token(sig.text)
+        if not clean_sig or not any(ch.isalnum() for ch in clean_sig):
+            continue
+        skey = clean_sig.casefold()
+        if skey in known_keys or skey in seen_signal_keys:
+            continue
+        seen_signal_keys.add(skey)
+        pattern = re.compile(rf"(?<!\w){re.escape(clean_sig)}(?!\w)", re.IGNORECASE)
+        compiled_signals.append((sig, clean_sig, pattern))
+
+    reason_rank = {"llm_fallback": 0, "unresolved_signal": 1, "low_asr_prob": 2}
+    all_items: list[SuspiciousItem] = []
+
+    for proc_seg in processed_segments:
+        proc_text = _nfc(proc_seg.text).strip() if isinstance(proc_seg.text, str) else ""
+        if not proc_text:
+            continue
+
+        pass2_seg = pass2_by_id.get(proc_seg.id)
+        pass2_words = pass2_seg.words if pass2_seg is not None else None
+        seg_start = float(proc_seg.start)
+        seg_end = float(proc_seg.end)
+
+        seg_candidates: list[SuspiciousItem] = []
+        if proc_seg.id in fallback_segment_ids:
+            seg_candidates.append(
+                SuspiciousItem(
+                    segment_id=proc_seg.id,
+                    text=proc_text,
+                    start=seg_start,
+                    end=seg_end,
+                    reason="llm_fallback",
+                    confidence=None,
+                )
+            )
+
+        unresolved_texts_in_seg: set[str] = set()
+        for sig, clean_sig, pattern in compiled_signals:
+            match = pattern.search(proc_text)
+            if not match:
+                continue
+            item_start, item_end = _find_word_timing(pass2_words, clean_sig, seg_start, seg_end)
+            confidence = round(float(sig.min_prob), 4) if sig.min_prob is not None else None
+            matched_surface = match.group(0)
+            unresolved_texts_in_seg.add(matched_surface.casefold())
+            seg_candidates.append(
+                SuspiciousItem(
+                    segment_id=proc_seg.id,
+                    text=matched_surface,
+                    start=item_start,
+                    end=item_end,
+                    reason="unresolved_signal",
+                    confidence=confidence,
+                )
+            )
+
+        if pass2_words:
+            low_prob_items = _group_low_prob_words(
+                pass2_words,
+                low_prob_threshold=low_prob_threshold,
+                proc_text=proc_text,
+                seg_id=proc_seg.id,
+            )
+            low_prob_items = [
+                item
+                for item in low_prob_items
+                if item.text.casefold() not in unresolved_texts_in_seg
+            ]
+            low_prob_items.sort(
+                key=lambda item: (item.confidence if item.confidence is not None else 1.0, item.start)
+            )
+            seg_candidates.extend(low_prob_items)
+
+        selected = seg_candidates[:max_per_segment]
+        selected.sort(key=lambda item: (item.start, reason_rank.get(item.reason, 9)))
+        all_items.extend(selected)
+
+    return all_items
+
+
+def _tokenize_for_diff(text: str) -> tuple[list[str], list[str]]:
+    originals: list[str] = []
+    normalized: list[str] = []
+    for raw in _nfc(text).split():
+        cleaned = raw.strip(_SPAN_STRIP_CHARS)
+        if not cleaned or not any(ch.isalnum() for ch in cleaned):
+            continue
+        originals.append(cleaned)
+        normalized.append(cleaned.casefold())
+    return originals, normalized
+
+
+def extract_correction_suggestions(
+    before_segments: list[Segment],
+    after_segments: list[Segment],
+) -> list[TermCorrectionSuggestion]:
+    """Trích gợi ý cặp thuật ngữ (original -> replacement) từ diff chỉnh sửa của người dùng."""
+    if not before_segments or not after_segments:
+        return []
+
+    before_by_id = {seg.id: seg for seg in before_segments}
+    aggregated: dict[tuple[str, str], dict[str, Any]] = {}
+    order_counter = 0
+
+    for after_seg in after_segments:
+        before_seg = before_by_id.get(after_seg.id)
+        if before_seg is None:
+            continue
+        old_text = _nfc(before_seg.text) if isinstance(before_seg.text, str) else ""
+        new_text = _nfc(after_seg.text) if isinstance(after_seg.text, str) else ""
+        if old_text == new_text:
+            continue
+
+        old_orig, old_norm = _tokenize_for_diff(old_text)
+        new_orig, new_norm = _tokenize_for_diff(new_text)
+        if not old_norm or not new_norm:
+            continue
+
+        matcher = difflib.SequenceMatcher(None, old_norm, new_norm, autojunk=False)
+        opcodes = matcher.get_opcodes()
+        total_words = max(len(old_norm), len(new_norm))
+        changed_words = sum(
+            max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in opcodes if tag != "equal"
+        )
+        if changed_words / total_words > _MAX_EDIT_REWRITE_RATIO:
+            continue
+
+        for tag, i1, i2, j1, j2 in opcodes:
+            if tag != "replace":
+                continue
+            old_len = i2 - i1
+            new_len = j2 - j1
+            if not (1 <= old_len <= _MAX_EDIT_DIFF_SIDE_WORDS and 1 <= new_len <= _MAX_EDIT_DIFF_SIDE_WORDS):
+                continue
+
+            orig_phrase = " ".join(old_orig[i1:i2])
+            repl_phrase = " ".join(new_orig[j1:j2])
+            if orig_phrase.casefold() == repl_phrase.casefold():
+                continue
+
+            key = (orig_phrase.casefold(), repl_phrase.casefold())
+            entry = aggregated.get(key)
+            if entry is None:
+                aggregated[key] = {
+                    "original": orig_phrase,
+                    "replacement": repl_phrase,
+                    "occurrences": 1,
+                    "order": order_counter,
+                }
+                order_counter += 1
+            else:
+                entry["occurrences"] += 1
+
+    ordered = sorted(
+        aggregated.values(),
+        key=lambda item: (-item["occurrences"], item["order"]),
+    )
+    return [
+        TermCorrectionSuggestion(
+            original=item["original"],
+            replacement=item["replacement"],
+            keep_english=_is_keep_english(item["replacement"]),
+            occurrences=item["occurrences"],
+        )
+        for item in ordered
+    ]

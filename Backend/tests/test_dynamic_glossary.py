@@ -19,13 +19,17 @@ if str(BACKEND_DIR) not in sys.path:
 
 from config import Config
 from dynamic_glossary import (
+    CERTAIN_SOURCES,
     DEFAULT_LLM_DOMAIN_CACHE_DIR,
     SUPPORTED_CONTEXT_DOC_EXTENSIONS,
     DynamicGlossaryBundle,
     RawSignal,
+    apply_certain_rules,
     build_dynamic_glossary,
+    detect_suspicious_items,
     detect_topic_from_raw,
     extract_context_doc_text,
+    extract_correction_suggestions,
     extract_metadata_terms,
     extract_raw_signals,
     fetch_llm_domain_terms,
@@ -38,7 +42,7 @@ from dynamic_glossary import (
 )
 from errors import UserError
 from glossary import load_glossary
-from schemas import DetectedTopic, LectureMetadata, Segment, Term, Word
+from schemas import DetectedTopic, LectureMetadata, Segment, SuspiciousItem, Term, TermCorrectionSuggestion, Word
 
 
 class FakeLLM:
@@ -789,3 +793,173 @@ def test_build_dynamic_glossary_handles_slash_in_free_text_topic(tmp_path: Path)
             domain_cache_dir=cache_dir,
         )
         assert b2.topic.domain_slug == "chung" or b2.topic.domain_slug == "node_js"
+
+
+def test_apply_certain_rules_skips_llm_domain_and_preserves_diacritic_guard() -> None:
+    assert CERTAIN_SOURCES == frozenset(
+        {"user", "metadata", "user_correction", "builtin", "asr_raw_high"}
+    )
+    # Review Focus #4: llm_domain must NEVER auto-replace; Vietnamese diacritics must not be overwritten by ASCII
+    segs = [Segment(id=0, start=0.0, end=2.0, text="Chúng ta dùng cách này với pai thon và Đắc cơ.")]
+    terms = [
+        Term(term="cache", variants=["cach"], keep_english=True, source="builtin"),
+        Term(term="Docker", variants=["Đắc cơ"], keep_english=True, source="llm_domain"),
+        Term(term="Python", variants=["pai thon"], keep_english=True, source="asr_raw_high"),
+    ]
+    updated, reps = apply_certain_rules(segs, terms, threshold=92.0)
+    assert updated[0].text == "Chúng ta dùng cách này với Python và Đắc cơ."
+    assert len(reps) == 1 and reps[0].replaced == "Python"
+
+    # All 5 CERTAIN_SOURCES work; wiki & llm_domain are skipped; default threshold 92.0 is stricter than 88.0
+    all_source_segs = [
+        Segment(
+            id=0,
+            start=0.0,
+            end=4.0,
+            text="u_var m_var uc_var b_var ar_var wk_var ld_var",
+        )
+    ]
+    all_source_terms = [
+        Term(term="UserT", variants=["u_var"], source="user"),
+        Term(term="MetaT", variants=["m_var"], source="metadata"),
+        Term(term="CorrT", variants=["uc_var"], source="user_correction"),
+        Term(term="BuiltT", variants=["b_var"], source="builtin"),
+        Term(term="RawT", variants=["ar_var"], source="asr_raw_high"),
+        Term(term="WikiT", variants=["wk_var"], source="wiki"),
+        Term(term="LlmT", variants=["ld_var"], source="llm_domain"),
+    ]
+    updated2, reps2 = apply_certain_rules(all_source_segs, all_source_terms)
+    assert updated2[0].text == "UserT MetaT CorrT BuiltT RawT wk_var ld_var"
+    assert [r.replaced for r in reps2] == ["UserT", "MetaT", "CorrT", "BuiltT", "RawT"]
+
+
+def test_detect_suspicious_items_and_extract_correction_suggestions() -> None:
+    pass2 = [
+        Segment(
+            id=0,
+            start=1.0,
+            end=4.0,
+            text="Thử VL3 với hệ thống mới.",
+            words=[
+                Word(start=1.2, end=1.6, text="hệ", probability=0.30),
+                Word(start=1.6, end=2.0, text="thống", probability=0.40),
+            ],
+        ),
+        Segment(id=1, start=4.0, end=6.0, text="Đoạn bị fallback."),
+    ]
+    processed = [
+        Segment(id=0, start=1.0, end=4.0, text="Thử VL3 với hệ thống mới."),
+        Segment(id=1, start=4.0, end=6.0, text="Đoạn bị fallback."),
+    ]
+    unresolved = [RawSignal(text="VL3", count=3, reasons=["repeated"], min_prob=None, segment_ids=[0])]
+    items = detect_suspicious_items(
+        pass2,
+        processed,
+        low_prob_threshold=0.5,
+        unresolved_signals=unresolved,
+        known_terms=[],
+        fallback_segment_ids={1},
+    )
+    assert all(isinstance(it, SuspiciousItem) for it in items)
+    reasons = {it.reason for it in items}
+    assert reasons == {"low_asr_prob", "unresolved_signal", "llm_fallback"}
+    low_prob_item = next(it for it in items if it.reason == "low_asr_prob")
+    assert "hệ thống" in low_prob_item.text  # consecutive low-prob words merged
+    assert low_prob_item.start == pytest.approx(1.2)
+    assert low_prob_item.end == pytest.approx(2.0)
+    assert low_prob_item.confidence == pytest.approx(0.30)
+
+    edited = [
+        Segment(id=0, start=1.0, end=4.0, text="Thử Veo 3 với hệ thống mới."),
+        Segment(id=1, start=4.0, end=6.0, text="Đoạn bị fallback!"),  # punctuation only -> ignored
+    ]
+    suggestions = extract_correction_suggestions(processed, edited)
+    assert len(suggestions) == 1
+    assert isinstance(suggestions[0], TermCorrectionSuggestion)
+    assert suggestions[0].original == "VL3"
+    assert suggestions[0].replacement == "Veo 3"
+    assert suggestions[0].keep_english is True
+    assert suggestions[0].occurrences == 1
+
+
+def test_detect_suspicious_items_filters_resolved_known_and_caps_per_segment() -> None:
+    pass2 = [
+        Segment(
+            id=0,
+            start=0.0,
+            end=10.0,
+            text="pai thon w1 w2 w3 w4 w5 w6 WMS",
+            words=[
+                Word(start=0.1, end=0.4, text="pai", probability=0.20),
+                Word(start=0.4, end=0.7, text="thon", probability=0.25),
+                Word(start=1.0, end=1.2, text="w1", probability=0.45),
+                Word(start=2.0, end=2.2, text="ok", probability=0.95),
+                Word(start=2.5, end=2.7, text="w2", probability=0.15),
+                Word(start=3.0, end=3.2, text="ok2", probability=0.95),
+                Word(start=3.5, end=3.7, text="w3", probability=0.35),
+                Word(start=4.0, end=4.2, text="ok3", probability=0.95),
+                Word(start=4.5, end=4.7, text="w4", probability=0.40),
+                Word(start=5.0, end=5.2, text="ok4", probability=0.95),
+                Word(start=5.5, end=5.7, text="w5", probability=0.10),
+                Word(start=6.0, end=6.2, text="ok5", probability=0.95),
+                Word(start=6.5, end=6.7, text="w6", probability=0.20),
+            ],
+        )
+    ]
+    # "pai thon" was fixed to "Python", so it must NOT be flagged
+    processed = [Segment(id=0, start=0.0, end=10.0, text="Python w1 w2 w3 w4 w5 w6 WMS")]
+    unresolved = [
+        RawSignal(text="WMS", count=2, reasons=["weird_latin"], min_prob=None, segment_ids=[0]),
+        RawSignal(text="pai thon", count=2, reasons=["weird_latin"], min_prob=0.20, segment_ids=[0]),
+        RawSignal(text="XYZ9", count=2, reasons=["weird_latin"], min_prob=None, segment_ids=[0]),
+    ]
+    known = [Term(term="WMS", variants=[], keep_english=True, source="metadata")]
+
+    items = detect_suspicious_items(
+        pass2,
+        processed,
+        low_prob_threshold=0.5,
+        unresolved_signals=unresolved,
+        known_terms=known,
+        fallback_segment_ids={0},
+        max_per_segment=5,
+    )
+    assert len(items) == 5
+    texts = {it.text for it in items}
+    assert "pai thon" not in texts
+    assert "WMS" not in texts
+    assert "XYZ9" not in texts
+    assert any(it.reason == "llm_fallback" for it in items)
+    # Highest prob low_asr_prob ("w1" at 0.45 and "w4" at 0.40) dropped when capping to 5
+    low_prob_texts = {it.text for it in items if it.reason == "low_asr_prob"}
+    assert {"w5", "w2", "w6", "w3"} == low_prob_texts
+
+
+def test_extract_correction_suggestions_filtering_aggregation_and_diacritics() -> None:
+    before = [
+        Segment(id=0, start=0.0, end=2.0, text="Dùng wms và lo gi tic để quản lý kho."),
+        Segment(id=1, start=2.0, end=4.0, text="Hôm nay học về lo gi tic và chuỗi cung ứng."),
+        Segment(id=2, start=4.0, end=6.0, text="Câu này sẽ bị viết lại hoàn toàn luôn."),
+        Segment(id=3, start=6.0, end=8.0, text="Cụm một hai ba bốn năm quá dài trong câu này rồi."),
+        Segment(id=4, start=8.0, end=10.0, text="Sửa sang cụm tiếng Việt có dấu chỗ sai nhé bạn."),
+    ]
+    after = [
+        # "wms" -> "WMS" (case only -> ignored), "lo gi tic" -> "Logistics"
+        Segment(id=0, start=0.0, end=2.0, text="Dùng WMS và Logistics để quản lý kho."),
+        # Second occurrence of "lo gi tic" -> "Logistics"
+        Segment(id=1, start=2.0, end=4.0, text="Hôm nay học về Logistics và chuỗi cung ứng!"),
+        # >60% words changed -> ignored
+        Segment(id=2, start=4.0, end=6.0, text="Phần nội dung mới thay thế toàn bộ đoạn cũ."),
+        # >4 words replaced on one side (5 words -> 1 word) -> ignored
+        Segment(id=3, start=6.0, end=8.0, text="Cụm X quá dài trong câu này rồi."),
+        # Replacement with Vietnamese diacritics -> keep_english=False
+        Segment(id=4, start=8.0, end=10.0, text="Sửa sang cụm tiếng Việt có dấu chuẩn xác nhé bạn."),
+    ]
+    suggestions = extract_correction_suggestions(before, after)
+    by_pair = {(s.original, s.replacement): s for s in suggestions}
+    assert ("wms", "WMS") not in by_pair
+    assert by_pair[("lo gi tic", "Logistics")].occurrences == 2
+    assert by_pair[("lo gi tic", "Logistics")].keep_english is True
+    assert by_pair[("chỗ sai", "chuẩn xác")].occurrences == 1
+    assert by_pair[("chỗ sai", "chuẩn xác")].keep_english is False
+    assert len(suggestions) == 2
