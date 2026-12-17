@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from api_schemas import APIError
-from schemas import Paragraph, Replacement, Segment, Term
+from schemas import DetectedTopic, Paragraph, Replacement, Segment, SuspiciousItem, Term
 from summarize import Summary
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,6 +56,9 @@ class SessionData:
 
     user_terms_path: Path | None = None
     user_terms: list[Term] = field(default_factory=list)
+    context_doc_path: Path | None = None
+    context_doc_filename: str | None = None
+    context_doc_text: str | None = None
 
     stage: str = "chờ xử lý"
     progress: float = 0.0
@@ -72,6 +75,9 @@ class SessionData:
     result_rtf: dict[str, float] = field(default_factory=dict)
     result_files: dict[str, Path] = field(default_factory=dict)
     result_title: str = ""
+    result_detected_topic: DetectedTopic | None = None
+    result_suspicious: list[SuspiciousItem] = field(default_factory=list)
+    result_glossary_stats: dict[str, int] = field(default_factory=dict)
     run_done: bool = False
 
     def is_in_use(self) -> bool:
@@ -176,6 +182,9 @@ class SessionManager:
             session.result_rtf = {}
             session.result_files = {}
             session.result_title = ""
+            session.result_detected_topic = None
+            session.result_suspicious = []
+            session.result_glossary_stats = {}
             session.run_done = False
             session.stage = "chờ xử lý"
             session.progress = 0.0

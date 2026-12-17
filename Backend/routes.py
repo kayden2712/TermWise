@@ -15,7 +15,10 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from api_schemas import (
     APIError,
+    ContextDocUploadResponse,
+    DeleteContextDocResponse,
     DeleteSessionResponse,
+    DetectedTopicDTO,
     DomainItem,
     DomainsResponse,
     EditsRequest,
@@ -31,15 +34,25 @@ from api_schemas import (
     ReplacementDTO,
     ResultResponse,
     RunRequest,
+    SaveGlossaryTermsRequest,
+    SaveGlossaryTermsResponse,
     SegmentDTO,
     SessionCreateResponse,
     StatusResponse,
     SummaryDTO,
+    SuspiciousItemDTO,
+    TermCorrectionSuggestionDTO,
     TermsUploadResponse,
     _nfc_opt,
     normalize_nfc,
 )
 from config import Config
+from dynamic_glossary import (
+    extract_context_doc_text,
+    extract_correction_suggestions,
+    list_clean_domains,
+    save_user_corrections,
+)
 from errors import UserError
 from eval.service import (
     list_experiment_runs,
@@ -49,7 +62,7 @@ from eval.service import (
     score_single_evaluation,
 )
 from export import export_docx, export_txt
-from glossary import load_glossary, load_user_terms
+from glossary import load_user_terms
 from jobs import JobWorker
 from preprocess import validate_input
 from schemas import validate_segments
@@ -205,22 +218,49 @@ def _iter_file_slice(path: Path, start: int, length: int) -> Iterator[bytes]:
 @router.get("/domains", response_model=DomainsResponse)
 def list_domains(request: Request) -> DomainsResponse:
     glossaries_dir = _get_glossaries_dir(request)
-    items: list[DomainItem] = []
-    if glossaries_dir.is_dir():
-        for path in sorted(glossaries_dir.glob("*.json"), key=lambda p: p.stem.lower()):
-            try:
-                terms = load_glossary(path)
-            except UserError:
-                continue
-            domain_id = normalize_nfc(path.stem)
-            items.append(
-                DomainItem(
-                    id=domain_id,
-                    name=domain_id,
-                    term_count=len(terms),
-                )
-            )
+    items = [
+        DomainItem(id=domain_id, name=domain_id, term_count=term_count)
+        for domain_id, term_count in list_clean_domains(glossaries_dir)
+    ]
     return DomainsResponse(domains=items)
+
+
+@router.post("/glossaries/{domain}/terms", response_model=SaveGlossaryTermsResponse)
+def save_glossary_terms(
+    domain: str,
+    body: SaveGlossaryTermsRequest,
+    request: Request,
+) -> SaveGlossaryTermsResponse:
+    glossaries_dir = _get_glossaries_dir(request)
+    items_payload = [
+        {
+            "original": item.original,
+            "term": item.term,
+            "keep_english": item.keep_english,
+        }
+        for item in body.terms
+    ]
+    try:
+        slug, saved_count, total_terms = save_user_corrections(
+            domain, items_payload, glossaries_dir
+        )
+    except UserError as exc:
+        raise APIError(
+            message_vi=exc.message_vi,
+            hint_vi=exc.hint_vi,
+            status_code=400,
+        ) from None
+
+    _LOGGER.info(
+        "Saved user glossary corrections (saved_count=%d, total_terms=%d)",
+        saved_count,
+        total_terms,
+    )
+    return SaveGlossaryTermsResponse(
+        domain=slug,
+        saved_count=saved_count,
+        total_terms=total_terms,
+    )
 
 
 @router.post("/sessions", response_model=SessionCreateResponse)
@@ -355,6 +395,110 @@ async def upload_user_terms(
         manager.end_op(session)
 
 
+@router.post("/sessions/{session_id}/context-doc", response_model=ContextDocUploadResponse)
+async def upload_context_doc(
+    session_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+) -> ContextDocUploadResponse:
+    manager = _get_manager(request)
+    cfg = _get_cfg(request)
+
+    session = manager.begin_op(session_id)
+    tmp_path: Path | None = None
+    try:
+        with manager.lock:
+            if session.state in ("queued", "running"):
+                raise APIError(
+                    message_vi="Phiên đang chạy tác vụ xử lý, chưa thể cập nhật tài liệu ngữ cảnh lúc này.",
+                    hint_vi="Vui lòng đợi tác vụ hiện tại kết thúc rồi tải tài liệu mới.",
+                    status_code=409,
+                )
+
+        ext = _safe_extension(file.filename)
+        display_name = _safe_display_filename(file.filename, f"context_doc{ext}")
+        max_bytes = int(cfg.transcript.max_doc_mb * 1024 * 1024)
+        tmp_path = session.session_dir / f".upload_context_doc_{uuid.uuid4().hex[:8]}{ext}"
+
+        await _stream_upload_to_path(
+            upload=file,
+            dest=tmp_path,
+            max_bytes=max_bytes,
+            limit_mb=cfg.transcript.max_doc_mb,
+            label_vi="tài liệu ngữ cảnh",
+        )
+
+        extracted_text = extract_context_doc_text(
+            tmp_path, max_chars=cfg.transcript.max_doc_chars
+        )
+
+        with manager.lock:
+            if session.deleted:
+                raise APIError(
+                    message_vi="Phiên làm việc đã bị xóa trong lúc tải tài liệu ngữ cảnh.",
+                    hint_vi="Hãy tạo phiên mới và thử lại.",
+                    status_code=404,
+                )
+            if session.state in ("queued", "running"):
+                raise APIError(
+                    message_vi="Phiên đang chạy tác vụ xử lý, chưa thể cập nhật tài liệu ngữ cảnh lúc này.",
+                    hint_vi="Vui lòng đợi tác vụ hiện tại kết thúc rồi tải tài liệu mới.",
+                    status_code=409,
+                )
+            if session.context_doc_path is not None and session.context_doc_path.exists():
+                try:
+                    session.context_doc_path.unlink()
+                except OSError:
+                    pass
+            final_path = session.session_dir / f"context_doc{ext}"
+            tmp_path.replace(final_path)
+            tmp_path = None
+            session.context_doc_path = final_path
+            session.context_doc_filename = display_name
+            session.context_doc_text = extracted_text
+
+        _LOGGER.info(
+            "Uploaded context document for session %s (chars=%d)",
+            session.session_id,
+            len(extracted_text),
+        )
+        return ContextDocUploadResponse(
+            filename=display_name,
+            char_count=len(extracted_text),
+        )
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+        manager.end_op(session)
+
+
+@router.delete("/sessions/{session_id}/context-doc", response_model=DeleteContextDocResponse)
+def delete_context_doc(session_id: str, request: Request) -> DeleteContextDocResponse:
+    manager = _get_manager(request)
+    with manager.lock:
+        session = manager.get_session(session_id, touch=True)
+        if session.state in ("queued", "running"):
+            raise APIError(
+                message_vi="Phiên đang chạy tác vụ xử lý, chưa thể gỡ tài liệu ngữ cảnh lúc này.",
+                hint_vi="Vui lòng đợi tác vụ hiện tại kết thúc rồi thử lại.",
+                status_code=409,
+            )
+        if session.context_doc_path is not None and session.context_doc_path.exists():
+            try:
+                session.context_doc_path.unlink()
+            except OSError:
+                pass
+        session.context_doc_path = None
+        session.context_doc_filename = None
+        session.context_doc_text = None
+
+    _LOGGER.info("Deleted context document for session %s", session.session_id)
+    return DeleteContextDocResponse(deleted=True)
+
+
 @router.post("/sessions/{session_id}/run", response_model=JobQueuedResponse, status_code=202)
 def start_run(
     session_id: str,
@@ -405,6 +549,15 @@ def get_result(session_id: str, request: Request) -> ResultResponse:
         duration = round(session.duration, 3)
         available_files = [fmt for fmt in ("srt", "vtt", "txt", "docx") if fmt in session.result_files]
         rtf = dict(session.result_rtf)
+        detected_topic_dto = (
+            DetectedTopicDTO.from_detected_topic(session.result_detected_topic)
+            if session.result_detected_topic is not None
+            else None
+        )
+        suspicious_dtos = [
+            SuspiciousItemDTO.from_suspicious_item(item) for item in session.result_suspicious
+        ]
+        glossary_stats = dict(session.result_glossary_stats)
 
     return ResultResponse(
         raw=raw_dtos,
@@ -416,6 +569,9 @@ def get_result(session_id: str, request: Request) -> ResultResponse:
         duration=duration,
         files=available_files,
         rtf=rtf,
+        detected_topic=detected_topic_dto,
+        suspicious=suspicious_dtos,
+        glossary_stats=glossary_stats,
     )
 
 
@@ -520,6 +676,15 @@ def update_edits(
                 status_code=409,
             )
 
+        previous_segments = list(session.result_processed or [])
+        suggested_terms_raw = extract_correction_suggestions(previous_segments, new_segments)
+        suggested_domain = (
+            normalize_nfc(session.result_detected_topic.domain_slug)
+            if session.result_detected_topic is not None
+            and session.result_detected_topic.domain_slug
+            else ""
+        )
+
         out_dir = session.session_dir / "outputs"
         out_dir.mkdir(parents=True, exist_ok=True)
         stem = session.result_title or "transcript"
@@ -552,6 +717,11 @@ def update_edits(
         segments=[SegmentDTO.from_segment(s) for s in new_segments],
         paragraphs=[ParagraphDTO.from_paragraph(p) for p in new_paragraphs],
         updated=True,
+        suggested_terms=[
+            TermCorrectionSuggestionDTO.from_suggestion(item)
+            for item in suggested_terms_raw
+        ],
+        suggested_domain=suggested_domain,
     )
 
 

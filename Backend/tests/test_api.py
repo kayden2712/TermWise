@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import uuid
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,7 @@ from glossary import load_glossary
 from jobs import JobWorker
 from llm_client import CachedLLM, ModelCooldowns, OpenAICompatibleLLM
 from main import create_app
-from schemas import Segment
+from schemas import Segment, Word
 from session import SessionManager
 
 
@@ -79,48 +80,103 @@ class FakeASR:
         ]
 
 
+def _create_sample_pptx(out_path: Path, slides: list[str]) -> Path:
+    with zipfile.ZipFile(out_path, "w") as zf:
+        for idx, text in enumerate(slides, start=1):
+            xml = (
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+                "<p:cSld><p:spTree><p:sp><p:txBody>"
+                f"<a:p><a:r><a:t>{text}</a:t></a:r></a:p>"
+                "</p:txBody></p:sp></p:spTree></p:cSld></p:sld>"
+            )
+            zf.writestr(f"ppt/slides/slide{idx}.xml", xml.encode("utf-8"))
+    return out_path
+
+
 class FakeLLM:
-    """FakeLLM phục vụ cả trích xuất ứng viên (Task 13b), Luồng 1, Luồng 2 và Tóm tắt."""
+    """FakeLLM phục vụ nhận diện chủ đề, glossary động 4 nguồn, Luồng 1, Luồng 2 và Tóm tắt."""
 
     def __init__(
         self,
         *,
         extract_payload: list[dict[str, Any]] | None = None,
+        metadata_terms_payload: list[dict[str, Any]] | None = None,
+        topic_payload: dict[str, Any] | None = None,
+        domain_terms_payload: list[dict[str, Any]] | None = None,
+        raw_signals_payload: list[dict[str, Any]] | None = None,
         fail: bool = False,
         parallel_barrier: threading.Barrier | None = None,
     ) -> None:
         self.extract_payload = extract_payload or []
+        self.metadata_terms_payload = metadata_terms_payload or []
+        self.topic_payload = topic_payload or {
+            "domain_slug": "cntt",
+            "domain_label": "Công nghệ thông tin",
+            "topic_summary": "Bài giảng công nghệ thông tin",
+            "subtopics": ["Python", "API"],
+        }
+        self.domain_terms_payload = domain_terms_payload or []
+        self.raw_signals_payload = raw_signals_payload or []
         self.fail = fail
         self.parallel_barrier = parallel_barrier
         self._lock = threading.Lock()
         self.calls: int = 0
         self.calls_by_kind: dict[str, int] = {
+            "metadata_terms": 0,
+            "topic": 0,
+            "domain_terms": 0,
+            "raw_signals": 0,
             "extract": 0,
             "flow1": 0,
             "flow2": 0,
             "summary": 0,
         }
+        self.prompts: list[tuple[str, str]] = []
         self.barrier_passed: int = 0
 
-    def _record_call(self, kind: str) -> None:
+    def _record_call(self, kind: str, system: str, prompt: str) -> None:
         with self._lock:
             self.calls += 1
             self.calls_by_kind[kind] += 1
+            self.prompts.append((system, prompt))
 
     def complete(self, system: str, prompt: str) -> str:
         if self.fail:
             with self._lock:
                 self.calls += 1
+                self.prompts.append((system, prompt))
             raise RuntimeError("Simulated LLM outage")
 
-        # 1. Trích xuất ứng viên từ bản thô (Task 13b)
+        # 1a. Trích thuật ngữ từ metadata & slide (Nguồn 1)
+        if "metadata và slide bài giảng" in system:
+            self._record_call("metadata_terms", system, prompt)
+            return json.dumps(self.metadata_terms_payload, ensure_ascii=False)
+
+        # 1b. Phân loại chủ đề bài giảng
+        if "phân loại chủ đề bài giảng tiếng Việt" in system:
+            self._record_call("topic", system, prompt)
+            return json.dumps(self.topic_payload, ensure_ascii=False)
+
+        # 1c. Thuật ngữ kiến thức chuyên ngành LLM (Nguồn 2)
+        if "biên soạn từ điển thuật ngữ chuyên ngành" in system:
+            self._record_call("domain_terms", system, prompt)
+            return json.dumps(self.domain_terms_payload, ensure_ascii=False)
+
+        # 1d. Giải mã tín hiệu ASR Lượt 1 (Nguồn 3)
+        if "chuẩn hóa thuật ngữ bị nhận diện sai" in system:
+            self._record_call("raw_signals", system, prompt)
+            return json.dumps(self.raw_signals_payload, ensure_ascii=False)
+
+        # 1e. Trích xuất ứng viên từ bản thô cũ (nếu gọi)
         if "trích xuất thuật ngữ chuyên ngành" in system:
-            self._record_call("extract")
+            self._record_call("extract", system, prompt)
             return json.dumps(self.extract_payload, ensure_ascii=False)
 
         # 2. Tóm tắt & mục lục (Task 12)
         if "tóm tắt bài giảng tiếng Việt" in system:
-            self._record_call("summary")
+            self._record_call("summary", system, prompt)
             if self.parallel_barrier is not None:
                 self.parallel_barrier.wait()
                 with self._lock:
@@ -148,7 +204,7 @@ class FakeLLM:
 
         # 3. Luồng 2 (bản đọc)
         if "Luồng 2" in system:
-            self._record_call("flow2")
+            self._record_call("flow2", system, prompt)
             if self.parallel_barrier is not None:
                 self.parallel_barrier.wait()
                 with self._lock:
@@ -170,7 +226,7 @@ class FakeLLM:
             )
 
         # 4. Luồng 1 (phụ đề)
-        self._record_call("flow1")
+        self._record_call("flow1", system, prompt)
         marker = "Các đoạn cần hiệu đính"
         idx = prompt.find(marker)
         json_start = prompt.find("\n[", idx) + 1
@@ -410,20 +466,93 @@ def test_full_flow_to_downloads_srt_vtt_txt_docx(tmp_path: Path) -> None:
         assert "Python" in joined_docx
 
 
-def test_topic_uses_saved_glossary_and_auto_enriches_with_new_wiki_terms(tmp_path: Path) -> None:
-    """Khi nhập đề tài đã có gói lưu, hệ thống dùng gói đó và tự tra Wiki thêm từ mới vào gói."""
+def test_domains_endpoint_hides_wiki_only_and_counts_only_clean_terms(tmp_path: Path) -> None:
+    """Review Focus #3: GET /api/domains ẩn gói chỉ chứa source=='wiki' và chỉ đếm thuật ngữ sạch."""
+    glossaries_dir = tmp_path / "glossaries"
+    _write_sample_glossary(glossaries_dir, "cntt")
+
+    (glossaries_dir / "logistic.json").write_text(
+        json.dumps(
+            {
+                "domain": "logistic",
+                "terms": [
+                    {"term": "Thomas Malthus", "variants": [], "keep_english": True, "source": "wiki"},
+                    {"term": "Sigmoid", "variants": [], "keep_english": True, "source": "wiki"},
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    (glossaries_dir / "music.json").write_text(
+        json.dumps(
+            {
+                "domain": "music",
+                "terms": [
+                    {"term": "NBA", "variants": [], "keep_english": True, "source": "wiki"},
+                    {"term": "Tempo", "variants": ["tem pô"], "keep_english": True, "source": "user_correction"},
+                    {"term": "Arpeggio", "variants": [], "keep_english": True, "source": "builtin"},
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    app = create_app(
+        sessions_dir=tmp_path / "sessions",
+        glossaries_dir=glossaries_dir,
+    )
+    with TestClient(app) as client:
+        resp = client.get("/api/domains")
+        assert resp.status_code == 200
+        domains = resp.json()["domains"]
+        by_id = {d["id"]: d["term_count"] for d in domains}
+        assert "logistic" not in by_id
+        assert by_id == {"cntt": 2, "music": 2}
+
+
+def test_topic_uses_saved_memory_without_wiki_and_isolates_llm_domain(tmp_path: Path) -> None:
+    """Khi chọn đề tài đã có gói lưu, hệ thống dùng Bộ nhớ tích lũy (lọc bỏ wiki cũ), không gọi Wikipedia và không ghi bẩn glossaries_dir."""
     wav_path = _create_sample_wav(tmp_path / "bio.wav", duration_s=2.0)
     sessions_dir = tmp_path / "sessions"
     glossaries_dir = tmp_path / "glossaries"
-    _write_sample_glossary(glossaries_dir, "sinh_hoc")
+    glossaries_dir.mkdir(parents=True, exist_ok=True)
+    (glossaries_dir / "sinh_hoc.json").write_text(
+        json.dumps(
+            {
+                "domain": "sinh_hoc",
+                "terms": [
+                    {"term": "Python", "variants": ["pai thon"], "keep_english": True, "source": "builtin"},
+                    {"term": "CRISPR", "variants": ["cờ rít pơ"], "keep_english": True, "source": "user_correction"},
+                    {"term": "Thomas Malthus", "variants": ["môn thớt"], "keep_english": True, "source": "wiki"},
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
 
     fake_asr = FakeASR(
         [
-            Segment(id=0, start=0.0, end=1.0, text="Hôm nay học lập trình pai thon cơ bản."),
-            Segment(id=1, start=1.1, end=1.9, text="Công nghệ CRISPR giúp chỉnh sửa gen."),
+            Segment(id=0, start=0.0, end=1.0, text="Hôm nay học lập trình pai thon và môn thớt."),
+            Segment(id=1, start=1.1, end=1.9, text="Công nghệ cờ rít pơ giúp chỉnh sửa gen."),
         ]
     )
-    fake_llm = FakeLLM()
+    fake_llm = FakeLLM(
+        topic_payload={
+            "domain_slug": "sinh_hoc",
+            "domain_label": "Sinh học phân tử",
+            "topic_summary": "Chỉnh sửa gen với CRISPR",
+            "subtopics": ["CRISPR", "Gene editing"],
+        },
+        domain_terms_payload=[
+            {"term": "Cas9", "keep_english": True, "vi_equivalent": "enzyme cắt DNA"},
+        ],
+    )
     fake_wiki = FakeWikiSession()
 
     app = create_app(
@@ -455,27 +584,49 @@ def test_topic_uses_saved_glossary_and_auto_enriches_with_new_wiki_terms(tmp_pat
         run_status = _poll_until_done(client, session_id)
         assert run_status["error"] is None
 
-        # Gói sinh_hoc.json đã được bổ sung thuật ngữ mới từ Wikipedia (CRISPR) mà vẫn giữ Python/API
-        saved_file = glossaries_dir / "sinh_hoc.json"
-        assert saved_file.exists()
-        saved_terms = {t.term for t in load_glossary(saved_file)}
-        assert "Python" in saved_terms
-        assert "API" in saved_terms
-        assert "CRISPR" in saved_terms
+        # Không gọi Wikipedia; không tự ghi LLM domain term (Cas9) vào glossaries/sinh_hoc.json
+        assert fake_wiki.requests_count == 0
+        saved_terms = {t.term for t in load_glossary(glossaries_dir / "sinh_hoc.json")}
+        assert "Cas9" not in saved_terms
+
+        # Pass 2 ASR nhận bias từ bộ nhớ sạch + LLM domain, tuyệt đối không chứa rác wiki
+        assert len(fake_asr.calls) == 2
+        assert fake_asr.calls[0][2] == "batched"
+        pass2_prompt, pass2_hotwords, pass2_pipe = fake_asr.calls[1]
+        assert pass2_pipe == "standard"
+        assert "Thomas Malthus" not in (pass2_prompt or "")
+        assert "Thomas Malthus" not in (pass2_hotwords or "")
+        assert "CRISPR" in (pass2_hotwords or "") or "CRISPR" in (pass2_prompt or "")
+
+        result = client.get(f"/api/sessions/{session_id}/result").json()
+        assert result["detected_topic"]["domain_slug"] == "sinh_hoc"
+        assert result["glossary_stats"]["memory"] >= 2
+        assert result["glossary_stats"]["llm_domain"] >= 1
 
         srt = client.get(f"/api/sessions/{session_id}/files/srt").text
         assert "Python" in srt
         assert "CRISPR" in srt
+        assert "Thomas Malthus" not in srt
 
 
-def test_new_topic_creates_glossary_from_wiki_automatically(tmp_path: Path) -> None:
-    """Khi nhập đề tài mới chưa có gói, hệ thống tự tra Wiki và tạo gói mới trong glossaries_dir."""
+def test_new_topic_builds_dynamic_glossary_without_wiki_or_dirtying_domains(tmp_path: Path) -> None:
+    """Khi nhập đề tài mới chưa có gói, hệ thống dùng glossary động 4 nguồn (không tra Wiki, không ghi bẩn glossaries_dir)."""
     wav_path = _create_sample_wav(tmp_path / "new_topic.wav", duration_s=2.0)
     glossaries_dir = tmp_path / "glossaries"
     glossaries_dir.mkdir(parents=True, exist_ok=True)
 
-    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.8, text="Công nghệ CRISPR rất hữu ích.")])
-    fake_llm = FakeLLM()
+    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.8, text="Công nghệ cờ rít pơ rất hữu ích.")])
+    fake_llm = FakeLLM(
+        topic_payload={
+            "domain_slug": "sinh_hoc_phan_tu",
+            "domain_label": "Sinh học phân tử",
+            "topic_summary": "Công nghệ sinh học CRISPR",
+            "subtopics": ["CRISPR"],
+        },
+        domain_terms_payload=[
+            {"term": "CRISPR", "keep_english": True, "vi_equivalent": "chỉnh sửa gen"},
+        ],
+    )
     fake_wiki = FakeWikiSession()
 
     app = create_app(
@@ -501,24 +652,39 @@ def test_new_topic_creates_glossary_from_wiki_automatically(tmp_path: Path) -> N
         assert res_run.status_code == 202
         assert _poll_until_done(client, session_id)["error"] is None
 
-        saved_file = glossaries_dir / "sinh_hoc_phan_tu.json"
-        assert saved_file.exists()
-        saved_terms = {t.term for t in load_glossary(saved_file)}
-        assert "CRISPR" in saved_terms
+        assert fake_wiki.requests_count == 0
+        # Không tự ghi gói mới chưa xác nhận vào glossaries_dir
+        assert not (glossaries_dir / "sinh_hoc_phan_tu.json").exists()
+        assert client.get("/api/domains").json()["domains"] == []
 
-        # Gói mới xuất hiện ngay trong /api/domains
-        domains = client.get("/api/domains").json()["domains"]
-        assert any(d["id"] == "sinh_hoc_phan_tu" for d in domains)
+        # Pass 2 ASR vẫn nhận bias từ LLM domain
+        assert len(fake_asr.calls) == 2
+        p2_prompt, p2_hotwords, _ = fake_asr.calls[1]
+        assert "CRISPR" in (p2_prompt or "") or "CRISPR" in (p2_hotwords or "")
+
+        result = client.get(f"/api/sessions/{session_id}/result").json()
+        assert result["detected_topic"]["domain_slug"] == "sinh_hoc_phan_tu"
+        assert result["glossary_stats"]["llm_domain"] == 1
 
 
-def test_empty_topic_runs_directly_without_wiki_or_glossary(tmp_path: Path) -> None:
-    """Đề tài là tùy chọn: để trống vẫn chạy chuyển đổi trực tiếp và dùng thuật ngữ riêng nếu có."""
+def test_empty_topic_auto_detects_topic_and_builds_4source_glossary(tmp_path: Path) -> None:
+    """Khi để trống topic, pipeline 2 lượt tự nhận diện chủ đề từ ASR Lượt 1, gộp user terms + 4 nguồn và không ghi vào glossaries_dir."""
     wav_path = _create_sample_wav(tmp_path / "no_topic.wav", duration_s=1.8)
     glossaries_dir = tmp_path / "glossaries"
     glossaries_dir.mkdir(parents=True, exist_ok=True)
 
     fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Hệ thống dùng ku bơ nét.")])
-    fake_llm = FakeLLM()
+    fake_llm = FakeLLM(
+        topic_payload={
+            "domain_slug": "devops",
+            "domain_label": "DevOps & Hạ tầng đám mây",
+            "topic_summary": "Triển khai container với Kubernetes",
+            "subtopics": ["Kubernetes", "Container"],
+        },
+        domain_terms_payload=[
+            {"term": "Docker", "keep_english": True, "vi_equivalent": None},
+        ],
+    )
 
     app = create_app(
         sessions_dir=tmp_path / "sessions",
@@ -554,8 +720,15 @@ def test_empty_topic_runs_directly_without_wiki_or_glossary(tmp_path: Path) -> N
         assert res_ok.status_code == 202
         assert _poll_until_done(client, session_id)["error"] is None
 
+        assert len(fake_asr.calls) == 2
+        assert fake_asr.calls[0] == (None, None, "batched")
+        assert fake_asr.calls[1][2] == "standard"
+
         result = client.get(f"/api/sessions/{session_id}/result").json()
         assert "Kubernetes" in result["processed"][0]["text"]
+        assert result["detected_topic"]["domain_slug"] == "devops"
+        assert result["glossary_stats"]["user"] == 1
+        assert result["glossary_stats"]["llm_domain"] == 1
         assert list(glossaries_dir.glob("*.json")) == []
 
 
@@ -971,7 +1144,11 @@ def test_worker_lazy_caches_single_asr_backend_across_runs(
         assert _poll_until_done(client, session_id)["error"] is None
 
     assert len(get_backend_calls) == 1
-    assert fake_asr.calls == [(None, None, "standard"), (None, None, "standard")]
+    assert len(fake_asr.calls) == 4
+    assert fake_asr.calls[0] == (None, None, "batched")
+    assert fake_asr.calls[1][2] == "standard"
+    assert fake_asr.calls[2] == (None, None, "batched")
+    assert fake_asr.calls[3][2] == "standard"
 
 
 @pytest.mark.parametrize(
@@ -1033,10 +1210,10 @@ def test_run_routes_flow2_and_summary_by_read_mode_and_use_summary(
         assert res_result.status_code == 200
         body = res_result.json()
 
+        assert fake_llm.calls_by_kind["topic"] == 1
         assert fake_llm.calls_by_kind["flow1"] == 1
         assert fake_llm.calls_by_kind["flow2"] == expected_flow2
         assert fake_llm.calls_by_kind["summary"] == expected_summary
-        assert fake_llm.calls == 1 + expected_flow2 + expected_summary
 
         assert len(body["paragraphs"]) >= 1
         if use_summary:
@@ -1162,4 +1339,282 @@ def test_job_worker_get_llm_client_routes_models_and_shares_cooldowns(tmp_path: 
     assert isinstance(c_inj, CachedLLM)
     assert c_inj.model == "model-flow2"
     assert c_inj.inner is injected
+
+
+def test_context_doc_upload_pptx_txt_413_and_delete_clears_before_run(tmp_path: Path) -> None:
+    """Review Focus #5: Upload .pptx/.txt + giới hạn 413 + DELETE /context-doc xóa sạch trước /run."""
+    wav_path = _create_sample_wav(tmp_path / "slides_audio.wav", duration_s=2.0)
+    pptx_path = _create_sample_pptx(
+        tmp_path / "deck.pptx",
+        ["SlideSecretTermX99 giới thiệu kiến trúc hệ thống microservices."],
+    )
+    cfg = load_config()
+    cfg.transcript.max_doc_mb = 0.01  # ~10 KB
+
+    fake_asr = FakeASR([Segment(id=0, start=0.0, end=1.6, text="Hôm nay học về Docker.")])
+    fake_llm = FakeLLM(
+        topic_payload={
+            "domain_slug": "cntt",
+            "domain_label": "CNTT",
+            "topic_summary": "Docker",
+            "subtopics": ["Docker"],
+        }
+    )
+
+    sessions_dir = tmp_path / "sessions"
+    app = create_app(
+        cfg=cfg,
+        sessions_dir=sessions_dir,
+        glossaries_dir=tmp_path / "glossaries",
+        asr_backend=fake_asr,
+        llm_client=fake_llm,
+    )
+
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+
+        # 1. Upload .txt hợp lệ
+        res_txt = client.post(
+            f"/api/sessions/{session_id}/context-doc",
+            files={"file": ("notes.txt", "Tài liệu Docker Compose.".encode("utf-8"), "text/plain")},
+        )
+        assert res_txt.status_code == 200
+        assert res_txt.json()["filename"] == "notes.txt"
+        assert res_txt.json()["char_count"] == len("Tài liệu Docker Compose.")
+
+        # 2. Ghi đè bằng .pptx hợp lệ
+        with pptx_path.open("rb") as fh:
+            res_pptx = client.post(
+                f"/api/sessions/{session_id}/context-doc",
+                files={
+                    "file": (
+                        "deck.pptx",
+                        fh,
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    )
+                },
+            )
+        assert res_pptx.status_code == 200
+        assert res_pptx.json()["filename"] == "deck.pptx"
+        assert res_pptx.json()["char_count"] > 10
+
+        # 3. Quá dung lượng -> 413
+        oversized = ("X" * (20 * 1024)).encode("utf-8")
+        res_413 = client.post(
+            f"/api/sessions/{session_id}/context-doc",
+            files={"file": ("huge.txt", oversized, "text/plain")},
+        )
+        assert res_413.status_code == 413
+        assert "message_vi" in res_413.json() and "hint_vi" in res_413.json()
+
+        # 4. Định dạng không hỗ trợ -> 400
+        res_bad = client.post(
+            f"/api/sessions/{session_id}/context-doc",
+            files={"file": ("virus.exe", b"MZ", "application/octet-stream")},
+        )
+        assert res_bad.status_code == 400
+        assert "message_vi" in res_bad.json()
+
+        # 5. Đổi file âm thanh giữ nguyên context_doc đang có; sau đó DELETE /context-doc xóa sạch
+        with wav_path.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/file",
+                    files={"file": ("slides_audio.wav", fh, "audio/wav")},
+                ).status_code
+                == 200
+            )
+        mgr = app.state.session_manager
+        assert mgr.get_session(session_id, touch=False).context_doc_text is not None
+
+        res_del = client.delete(f"/api/sessions/{session_id}/context-doc")
+        assert res_del.status_code == 200
+        assert res_del.json() == {"deleted": True}
+        sess_obj = mgr.get_session(session_id, touch=False)
+        assert sess_obj.context_doc_path is None
+        assert sess_obj.context_doc_filename is None
+        assert sess_obj.context_doc_text is None
+
+        # 6. Chặn 409 khi phiên đang chạy
+        with mgr.lock:
+            sess_obj.state = "running"
+        assert client.delete(f"/api/sessions/{session_id}/context-doc").status_code == 409
+        with mgr.lock:
+            sess_obj.state = "idle"
+
+        # 7. Chạy /run sau khi đã DELETE context-doc: slide cũ không được xuất hiện trong prompt hay bias
+        res_run = client.post(
+            f"/api/sessions/{session_id}/run",
+            json={
+                "title": "Docker cơ bản",
+                "description": "Giới thiệu container",
+                "speaker": "Minh",
+                "company": "Termwise",
+            },
+        )
+        assert res_run.status_code == 202
+        assert _poll_until_done(client, session_id)["error"] is None
+
+        for sys_p, usr_p in fake_llm.prompts:
+            assert "SlideSecretTermX99" not in sys_p
+            assert "SlideSecretTermX99" not in usr_p
+        for p_init, p_hot, _ in fake_asr.calls:
+            assert "SlideSecretTermX99" not in (p_init or "")
+            assert "SlideSecretTermX99" not in (p_hot or "")
+
+
+def test_result_new_fields_edits_suggestions_and_save_glossary_terms_nfr08(
+    tmp_path: Path, caplog
+) -> None:
+    """Kiểm tra WordDTO.probability, detected_topic, suspicious, glossary_stats, PUT /edits diff, POST /glossaries/{domain}/terms và NFR-08."""
+    wav_path = _create_sample_wav(tmp_path / "logistics.wav", duration_s=2.5)
+    glossaries_dir = tmp_path / "glossaries"
+    glossaries_dir.mkdir(parents=True, exist_ok=True)
+    # Có rác wiki cũ trong file để kiểm chứng save_user_corrections tự dọn sạch
+    (glossaries_dir / "logistics.json").write_text(
+        json.dumps(
+            {
+                "domain": "logistics",
+                "terms": [
+                    {"term": "Thomas Malthus", "variants": [], "keep_english": True, "source": "wiki"}
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    secret_transcript = "NOI_DUNG_RIENG_TU_9911"
+    fake_asr = FakeASR(
+        [
+            Segment(
+                id=0,
+                start=0.0,
+                end=2.0,
+                text=f"{secret_transcript} cần áp dụng in cô tơm ngay.",
+                words=[
+                    Word(start=0.0, end=0.5, text=secret_transcript, probability=0.92),
+                    Word(start=1.2, end=1.8, text="in cô tơm", probability=0.35),
+                ],
+            )
+        ]
+    )
+    fake_llm = FakeLLM(
+        topic_payload={
+            "domain_slug": "logistics",
+            "domain_label": "Logistics & Chuỗi cung ứng",
+            "topic_summary": "Giao nhận quốc tế",
+            "subtopics": ["Incoterms"],
+        },
+        metadata_terms_payload=[
+            {"term": "FOB", "keep_english": True, "vi_equivalent": "giao lên tàu"}
+        ],
+    )
+
+    app = create_app(
+        sessions_dir=tmp_path / "sessions",
+        glossaries_dir=glossaries_dir,
+        asr_backend=fake_asr,
+        llm_client=fake_llm,
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        with TestClient(app) as client:
+            session_id = client.post("/api/sessions").json()["session_id"]
+            with wav_path.open("rb") as fh:
+                assert (
+                    client.post(
+                        f"/api/sessions/{session_id}/file",
+                        files={"file": ("logistics.wav", fh, "audio/wav")},
+                    ).status_code
+                    == 200
+                )
+
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/run",
+                    json={
+                        "title": "Thương mại quốc tế",
+                        "description": "Các điều kiện FOB và vận tải biển",
+                        "speaker": "Lan Anh",
+                        "company": "VNPost",
+                    },
+                ).status_code
+                == 202
+            )
+            assert _poll_until_done(client, session_id)["error"] is None
+
+            result = client.get(f"/api/sessions/{session_id}/result").json()
+            assert result["detected_topic"]["domain_slug"] == "logistics"
+            assert result["detected_topic"]["domain_label"] == "Logistics & Chuỗi cung ứng"
+            assert result["glossary_stats"]["metadata"] >= 1
+            assert any(item["reason"] == "low_asr_prob" for item in result["suspicious"])
+            assert result["processed"][0]["words"][1]["probability"] == pytest.approx(0.35)
+
+            # Người dùng sửa "in cô tơm" -> "Incoterms" qua PUT /edits
+            edits_resp = client.put(
+                f"/api/sessions/{session_id}/edits",
+                json={
+                    "segments": [
+                        {
+                            "id": 0,
+                            "start": 0.0,
+                            "end": 2.0,
+                            "text": f"{secret_transcript} cần áp dụng Incoterms ngay.",
+                        }
+                    ],
+                    "paragraphs": [
+                        {"start": 0.0, "end": 2.0, "text": f"{secret_transcript} cần áp dụng Incoterms ngay."}
+                    ],
+                },
+            )
+            assert edits_resp.status_code == 200
+            edits_data = edits_resp.json()
+            assert edits_data["suggested_domain"] == "logistics"
+            assert len(edits_data["suggested_terms"]) >= 1
+            first_sug = edits_data["suggested_terms"][0]
+            assert first_sug["original"] == "in cô tơm"
+            assert first_sug["replacement"] == "Incoterms"
+            assert first_sug["keep_english"] is True
+            assert first_sug["occurrences"] == 1
+
+            # Lưu xác nhận vào POST /api/glossaries/{domain}/terms
+            save_resp = client.post(
+                "/api/glossaries/logistics/terms",
+                json={
+                    "terms": [
+                        {
+                            "original": first_sug["original"],
+                            "term": first_sug["replacement"],
+                            "keep_english": first_sug["keep_english"],
+                        }
+                    ]
+                },
+            )
+            assert save_resp.status_code == 200
+            assert save_resp.json() == {
+                "domain": "logistics",
+                "saved_count": 1,
+                "total_terms": 1,
+            }
+
+            saved_terms = load_glossary(glossaries_dir / "logistics.json")
+            assert len(saved_terms) == 1
+            assert saved_terms[0].term == "Incoterms"
+            assert saved_terms[0].source == "user_correction"
+            assert "in cô tơm" in saved_terms[0].variants
+
+            # Domain slug không hợp lệ -> 400
+            bad_save = client.post(
+                "/api/glossaries/..bad/terms",
+                json={"terms": [{"term": "Incoterms", "keep_english": True}]},
+            )
+            assert bad_save.status_code == 400
+            assert "message_vi" in bad_save.json()
+
+            # GET /api/domains giờ hiển thị logistics với 1 thuật ngữ sạch
+            domains = client.get("/api/domains").json()["domains"]
+            assert domains == [{"id": "logistics", "name": "logistics", "term_count": 1}]
+
+    assert secret_transcript not in caplog.text
 

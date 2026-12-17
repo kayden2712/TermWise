@@ -8,7 +8,15 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from errors import UserError
-from schemas import Paragraph, Replacement, Segment, Word
+from schemas import (
+    DetectedTopic,
+    Paragraph,
+    Replacement,
+    Segment,
+    SuspiciousItem,
+    TermCorrectionSuggestion,
+    Word,
+)
 from summarize import Section, Summary
 
 
@@ -60,6 +68,15 @@ class TermsUploadResponse(BaseModel):
     count: int
 
 
+class ContextDocUploadResponse(BaseModel):
+    filename: str
+    char_count: int
+
+
+class DeleteContextDocResponse(BaseModel):
+    deleted: bool = True
+
+
 class JobQueuedResponse(BaseModel):
     status: str = "queued"
     session_id: str
@@ -67,6 +84,10 @@ class JobQueuedResponse(BaseModel):
 
 class RunRequest(BaseModel):
     topic: str | None = None
+    title: str | None = None
+    description: str | None = None
+    speaker: str | None = None
+    company: str | None = None
     keep_original: bool = True
     read_mode: Literal["smooth", "verbatim"] = "smooth"
 
@@ -83,13 +104,24 @@ class WordDTO(BaseModel):
     start: float
     end: float
     text: str
+    probability: float | None = None
 
     def to_word(self) -> Word:
-        return Word(start=float(self.start), end=float(self.end), text=normalize_nfc(self.text))
+        return Word(
+            start=float(self.start),
+            end=float(self.end),
+            text=normalize_nfc(self.text),
+            probability=float(self.probability) if self.probability is not None else None,
+        )
 
     @classmethod
     def from_word(cls, w: Word) -> WordDTO:
-        return cls(start=w.start, end=w.end, text=normalize_nfc(w.text))
+        return cls(
+            start=w.start,
+            end=w.end,
+            text=normalize_nfc(w.text),
+            probability=w.probability,
+        )
 
 
 class SegmentDTO(BaseModel):
@@ -188,6 +220,58 @@ class SummaryDTO(BaseModel):
         )
 
 
+class DetectedTopicDTO(BaseModel):
+    domain_slug: str
+    domain_label: str
+    topic_summary: str = ""
+    subtopics: list[str] = Field(default_factory=list)
+
+    @classmethod
+    def from_detected_topic(cls, dt: DetectedTopic) -> DetectedTopicDTO:
+        return cls(
+            domain_slug=normalize_nfc(dt.domain_slug),
+            domain_label=normalize_nfc(dt.domain_label),
+            topic_summary=normalize_nfc(dt.topic_summary),
+            subtopics=[normalize_nfc(s) for s in dt.subtopics],
+        )
+
+
+class SuspiciousItemDTO(BaseModel):
+    segment_id: int
+    text: str
+    start: float
+    end: float
+    reason: str
+    confidence: float | None = None
+
+    @classmethod
+    def from_suspicious_item(cls, item: SuspiciousItem) -> SuspiciousItemDTO:
+        return cls(
+            segment_id=item.segment_id,
+            text=normalize_nfc(item.text),
+            start=item.start,
+            end=item.end,
+            reason=normalize_nfc(item.reason),
+            confidence=item.confidence,
+        )
+
+
+class TermCorrectionSuggestionDTO(BaseModel):
+    original: str
+    replacement: str
+    keep_english: bool = True
+    occurrences: int = 1
+
+    @classmethod
+    def from_suggestion(cls, item: TermCorrectionSuggestion) -> TermCorrectionSuggestionDTO:
+        return cls(
+            original=normalize_nfc(item.original),
+            replacement=normalize_nfc(item.replacement),
+            keep_english=bool(item.keep_english),
+            occurrences=int(item.occurrences),
+        )
+
+
 class ResultResponse(BaseModel):
     raw: list[SegmentDTO]
     processed: list[SegmentDTO]
@@ -198,6 +282,9 @@ class ResultResponse(BaseModel):
     duration: float
     files: list[str]
     rtf: dict[str, float]
+    detected_topic: DetectedTopicDTO | None = None
+    suspicious: list[SuspiciousItemDTO] = Field(default_factory=list)
+    glossary_stats: dict[str, int] = Field(default_factory=dict)
 
 
 class EditsRequest(BaseModel):
@@ -209,6 +296,24 @@ class EditsResponse(BaseModel):
     segments: list[SegmentDTO]
     paragraphs: list[ParagraphDTO]
     updated: bool = True
+    suggested_terms: list[TermCorrectionSuggestionDTO] = Field(default_factory=list)
+    suggested_domain: str = ""
+
+
+class SaveGlossaryTermItem(BaseModel):
+    original: str | None = None
+    term: str
+    keep_english: bool = True
+
+
+class SaveGlossaryTermsRequest(BaseModel):
+    terms: list[SaveGlossaryTermItem]
+
+
+class SaveGlossaryTermsResponse(BaseModel):
+    domain: str
+    saved_count: int
+    total_terms: int
 
 
 class DeleteSessionResponse(BaseModel):
