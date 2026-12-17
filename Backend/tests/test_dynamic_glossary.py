@@ -17,12 +17,17 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from dynamic_glossary import (
+    DEFAULT_LLM_DOMAIN_CACHE_DIR,
     SUPPORTED_CONTEXT_DOC_EXTENSIONS,
+    detect_topic_from_raw,
     extract_context_doc_text,
     extract_metadata_terms,
+    fetch_llm_domain_terms,
+    sample_transcript,
+    sanitize_domain_slug,
 )
 from errors import UserError
-from schemas import LectureMetadata
+from schemas import DetectedTopic, LectureMetadata, Segment
 
 
 class FakeLLM:
@@ -329,3 +334,200 @@ def test_extract_metadata_terms_llm_error_warns_gracefully_and_short_skips_llm()
     names_cap = {t.term for t in terms_cap}
     assert {"FastAPI", "GraphQL", "Term00", "Term59"} <= names_cap
     assert "Term60" not in names_cap
+
+
+def test_sanitize_domain_slug_normalizes_and_blocks_traversal() -> None:
+    assert sanitize_domain_slug("logistics") == "logistics"
+    assert sanitize_domain_slug("Logistics & Supply Chain") == "logistics_supply_chain"
+    nfd_topic = unicodedata.normalize("NFD", "Công nghệ thông tin")
+    assert sanitize_domain_slug(nfd_topic) == "cong_nghe_thong_tin"
+
+    for bad in ("", "   ", "---", "../evil", "a/b", "a\\b", "a..b", "foo\x00bar"):
+        with pytest.raises(UserError):
+            sanitize_domain_slug(bad)
+
+
+def test_sample_transcript_short_and_long_non_overlapping() -> None:
+    short = [Segment(id=0, start=0.0, end=2.0, text="Xin chào các bạn.")]
+    assert sample_transcript(short, slice_chars=1500) == {"start": "Xin chào các bạn.", "middle": "", "end": ""}
+
+    long_segs = [Segment(id=i, start=float(i), end=float(i + 1), text=f"Đoạn số {i:03d} nội dung dài.") for i in range(60)]
+    samples = sample_transcript(long_segs, slice_chars=120)
+    assert samples["start"] and samples["middle"] and samples["end"]
+    assert "Đoạn số 000" in samples["start"]
+    assert "Đoạn số 059" in samples["end"]
+    assert set(samples["start"].splitlines()).isdisjoint(samples["end"].splitlines())
+    assert set(samples["start"].splitlines()).isdisjoint(samples["middle"].splitlines())
+    assert set(samples["middle"].splitlines()).isdisjoint(samples["end"].splitlines())
+    assert len(samples["start"]) <= 120
+    assert len(samples["middle"]) <= 120
+    assert len(samples["end"]) <= 120
+
+    # Empty and single huge segment edge cases
+    assert sample_transcript([], slice_chars=120) == {"start": "", "middle": "", "end": ""}
+    huge = [Segment(id=0, start=0.0, end=10.0, text="A" * 200 + " " + "B" * 200 + " " + "C" * 200)]
+    huge_samples = sample_transcript(huge, slice_chars=100)
+    assert huge_samples["start"] and huge_samples["middle"] and huge_samples["end"]
+    assert len(huge_samples["start"]) <= 100
+    assert len(huge_samples["middle"]) <= 100
+    assert len(huge_samples["end"]) <= 100
+
+
+def test_detect_topic_and_llm_domain_cache_isolated_from_glossaries(tmp_path: Path) -> None:
+    fake_llm = FakeLLM([
+        '{"domain_slug": "logistics", "domain_label": "Logistics", "topic_summary": "Vận hành kho", "subtopics": ["WMS", "3PL"]}',
+        '[{"term": "WMS", "keep_english": true, "vi_equivalent": "Hệ thống quản lý kho"}, {"term": "3PL", "keep_english": true}]',
+    ])
+    segs = [Segment(id=0, start=0.0, end=3.0, text="Hôm nay học về kho bãi và giao nhận.")]
+    topic, warns = detect_topic_from_raw(segs, LectureMetadata(), fake_llm, existing_domains=["cntt"])
+    assert topic.domain_slug == "logistics" and "WMS" in topic.subtopics and warns == []
+
+    cache_dir = tmp_path / "domain_llm"
+    terms1, _ = fetch_llm_domain_terms(topic, fake_llm, cache_dir=cache_dir, max_terms=100)
+    assert len(terms1) == 2 and all(t.source == "llm_domain" for t in terms1)
+    assert (cache_dir / "logistics.json").is_file()
+    # Second call uses cache (FakeLLM only had 2 responses; would fail if called again)
+    terms2, _ = fetch_llm_domain_terms(topic, fake_llm, cache_dir=cache_dir, max_terms=100)
+    assert [t.term for t in terms2] == ["WMS", "3PL"]
+    assert len(fake_llm.calls) == 2
+
+    # Cache hit works even when llm is None and < 2 new subtopics
+    topic_one_new = DetectedTopic(
+        domain_slug="logistics",
+        domain_label="Logistics",
+        topic_summary="Vận hành kho",
+        subtopics=["WMS", "3PL", "Incoterms"],
+    )
+    terms3, warns3 = fetch_llm_domain_terms(topic_one_new, None, cache_dir=cache_dir, max_terms=100)
+    assert [t.term for t in terms3] == ["WMS", "3PL"]
+    assert warns3 == []
+
+
+def test_detect_topic_prompt_context_fallbacks_and_privacy(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert DEFAULT_LLM_DOMAIN_CACHE_DIR.name == "domain_llm"
+    assert DEFAULT_LLM_DOMAIN_CACHE_DIR.parent.name == "cache"
+
+    long_segs = [
+        Segment(id=i, start=float(i), end=float(i + 1), text=f"Đoạn số {i:03d} nội dung dài.")
+        for i in range(60)
+    ]
+    slide_prefix = "SLIDE_HEAD_" + ("x" * 1989)
+    slide_tail = "SECRET_SLIDE_TAIL_SHOULD_BE_TRUNCATED"
+    meta = LectureMetadata(
+        topic="Chuỗi cung ứng",
+        title="Tối ưu vận hành kho",
+        description="Phân tích KPI giao nhận",
+        speaker="Trần Minh",
+        company="VietLogix",
+        slide_text=slide_prefix + slide_tail,
+    )
+    fake_llm = FakeLLM([
+        '```json\n{"domain_slug": "Logistics & Kho", "domain_label": "Logistics", "topic_summary": "Kho vận", "subtopics": ["WMS"]}\n```'
+    ])
+    topic, warns = detect_topic_from_raw(long_segs, meta, fake_llm, existing_domains=["cntt", "logistics"])
+    assert warns == []
+    assert topic.domain_slug == "logistics_kho"
+    _, user_prompt = fake_llm.calls[0]
+    assert "Đoạn số 000" in user_prompt
+    assert "Đoạn số 059" in user_prompt
+    assert "Chuỗi cung ứng" in user_prompt
+    assert "Tối ưu vận hành kho" in user_prompt
+    assert "Phân tích KPI giao nhận" in user_prompt
+    assert "Trần Minh" in user_prompt
+    assert "VietLogix" in user_prompt
+    assert "SLIDE_HEAD_" in user_prompt
+    assert slide_tail not in user_prompt
+    assert "cntt" in user_prompt
+
+    # Fallback when llm is None with metadata.topic vs without metadata.topic
+    fb_with_topic, warns_none1 = detect_topic_from_raw(long_segs, meta, None)
+    assert fb_with_topic.domain_slug == "chuoi_cung_ung"
+    assert len(warns_none1) == 1
+
+    fb_empty, warns_none2 = detect_topic_from_raw(long_segs, LectureMetadata(title="Bài giảng mẫu"), None)
+    assert fb_empty.domain_slug == "chung"
+    assert fb_empty.domain_label == "Bài giảng mẫu"
+    assert len(warns_none2) == 1
+
+    # Fallback on unsafe slug, bad JSON, or exception + NFR-08 no text in logs
+    secret_seg = [Segment(id=0, start=0.0, end=2.0, text="BI_MAT_TRANSCRIPT")]
+    secret_meta = LectureMetadata(topic="Tài chính", slide_text="BI_MAT_SLIDE")
+    with caplog.at_level(logging.DEBUG):
+        t_unsafe, w_unsafe = detect_topic_from_raw(
+            secret_seg, secret_meta, FakeLLM(['{"domain_slug": "../etc/passwd"}'])
+        )
+        t_bad_json, w_bad = detect_topic_from_raw(secret_seg, secret_meta, FakeLLM(["{not json"]))
+        t_err, w_err = detect_topic_from_raw(secret_seg, secret_meta, FakeLLM([RuntimeError("boom")]))
+
+    assert t_unsafe.domain_slug == "tai_chinh" and len(w_unsafe) == 1
+    assert t_bad_json.domain_slug == "tai_chinh" and len(w_bad) == 1
+    assert t_err.domain_slug == "tai_chinh" and len(w_err) == 1
+
+    joined_logs = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert "BI_MAT_TRANSCRIPT" not in joined_logs
+    assert "BI_MAT_SLIDE" not in joined_logs
+    assert "Tài chính" not in joined_logs
+
+
+def test_fetch_llm_domain_terms_supplemental_errors_and_isolation(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    cache_dir = tmp_path / "domain_llm"
+    glossaries_dir = BACKEND_DIR / "glossaries"
+    glossaries_before = {p.name: p.stat().st_mtime_ns for p in glossaries_dir.glob("*.json")}
+
+    initial_topic = DetectedTopic(
+        domain_slug="logistics",
+        domain_label="Logistics",
+        topic_summary="Kho vận",
+        subtopics=["WMS", "3PL"],
+    )
+    llm = FakeLLM([
+        '[{"term": "WMS", "keep_english": true}, {"term": "3PL", "keep_english": true}]',
+        "[" + ", ".join(f'{{"term": "Sup{i:02d}", "keep_english": true}}' for i in range(50)) + "]",
+    ])
+    terms1, w1 = fetch_llm_domain_terms(initial_topic, llm, cache_dir=cache_dir, max_terms=100)
+    assert w1 == []
+    assert [t.term for t in terms1] == ["WMS", "3PL"]
+
+    # >= 2 new subtopics -> supplemental fetch capped at 40 new terms and cache updated
+    expanded_topic = DetectedTopic(
+        domain_slug="logistics",
+        domain_label="Logistics",
+        topic_summary="Kho vận",
+        subtopics=["WMS", "3PL", "Incoterms", "Cross-docking"],
+    )
+    terms2, w2 = fetch_llm_domain_terms(expanded_topic, llm, cache_dir=cache_dir, max_terms=100)
+    assert w2 == []
+    assert len(llm.calls) == 2
+    assert len(terms2) == 42  # 2 existing + 40 supplemental cap
+    assert all(t.source == "llm_domain" for t in terms2)
+
+    # Now those subtopics are cached; calling again with same expanded_topic skips LLM
+    terms3, w3 = fetch_llm_domain_terms(expanded_topic, llm, cache_dir=cache_dir, max_terms=100)
+    assert len(llm.calls) == 2
+    assert len(terms3) == 42 and w3 == []
+
+    # Cache miss with llm=None or error -> ([], [warning]) and no file written
+    miss_topic = DetectedTopic(domain_slug="y_hoc", domain_label="Y học", topic_summary="Nội khoa", subtopics=[])
+    terms_none, w_none = fetch_llm_domain_terms(miss_topic, None, cache_dir=cache_dir)
+    assert terms_none == [] and len(w_none) == 1
+    assert not (cache_dir / "y_hoc.json").exists()
+
+    with caplog.at_level(logging.DEBUG):
+        terms_err, w_err = fetch_llm_domain_terms(miss_topic, FakeLLM([RuntimeError("timeout")]), cache_dir=cache_dir)
+    assert terms_err == [] and len(w_err) == 1
+    assert not (cache_dir / "y_hoc.json").exists()
+    assert "Y học" not in "\n".join(rec.getMessage() for rec in caplog.records)
+
+    # Traversal slug rejected cleanly
+    evil_topic = DetectedTopic(domain_slug="../outside", domain_label="Evil", topic_summary="")
+    with pytest.raises(UserError):
+        fetch_llm_domain_terms(evil_topic, llm, cache_dir=cache_dir)
+
+    # Backend/glossaries/ untouched
+    glossaries_after = {p.name: p.stat().st_mtime_ns for p in glossaries_dir.glob("*.json")}
+    assert glossaries_after == glossaries_before
