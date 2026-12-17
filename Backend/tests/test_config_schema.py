@@ -16,7 +16,17 @@ if str(BACKEND_DIR) not in sys.path:
 
 from config import Config, LLMConfig, _validate_config_values, load_config
 from errors import UserError
-from schemas import Replacement, Segment, Term, Word, validate_segments
+from schemas import (
+    DetectedTopic,
+    LectureMetadata,
+    Replacement,
+    Segment,
+    SuspiciousItem,
+    Term,
+    TermCorrectionSuggestion,
+    Word,
+    validate_segments,
+)
 
 
 def test_config_default_values() -> None:
@@ -140,7 +150,7 @@ def test_schemas_and_user_error_contract() -> None:
 
 def test_asr_new_config_defaults_and_override(tmp_path: Path) -> None:
     cfg = load_config()
-    assert cfg.asr.bias == "hotwords"
+    assert cfg.asr.bias == "both"
     assert cfg.asr.prompt_max_chars == 400
     assert cfg.asr.hotwords_max_chars == 200
     assert cfg.asr.hotwords_max_terms == 30
@@ -277,3 +287,51 @@ def test_positive_max_duration_min_override_loads(tmp_path: Path) -> None:
     override = tmp_path / "dur.yaml"
     override.write_text("max_duration_min: 180\n", encoding="utf-8")
     assert load_config(override).max_duration_min == 180
+
+
+def test_two_pass_schemas_defaults() -> None:
+    meta = LectureMetadata()
+    assert meta.topic is None
+    assert meta.slide_filename is None
+
+    topic = DetectedTopic(
+        domain_slug="logistics",
+        domain_label="Logistics",
+        topic_summary="Kho bãi",
+    )
+    assert topic.subtopics == []
+
+    sus = SuspiciousItem(
+        segment_id=1,
+        text="WMS",
+        start=1.0,
+        end=2.0,
+        reason="low_asr_prob",
+    )
+    assert sus.confidence is None
+
+    sug = TermCorrectionSuggestion(original="vi eo", replacement="video")
+    assert sug.keep_english is True
+    assert sug.occurrences == 1
+
+
+def test_two_pass_and_both_bias_defaults_and_c_configs_pinned(tmp_path: Path) -> None:
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    assert cfg.asr.bias == "both"
+    assert cfg.glossary.auto_fix_threshold == 92.0
+    assert cfg.glossary.use_two_pass is True
+    assert cfg.glossary.llm_domain_max_terms == 100
+
+    for name in ("c1", "c2", "c3", "c4", "c5"):
+        exp_cfg = load_config(BACKEND_DIR / "configs" / f"{name}.yaml")
+        assert exp_cfg.asr.bias == "hotwords"
+
+    bad_thresh = tmp_path / "bad_thresh.yaml"
+    bad_thresh.write_text("glossary:\n  auto_fix_threshold: 105\n", encoding="utf-8")
+    with pytest.raises(UserError):
+        load_config(bad_thresh)
+
+    bad_max = tmp_path / "bad_max.yaml"
+    bad_max.write_text("glossary:\n  llm_domain_max_terms: 0\n", encoding="utf-8")
+    with pytest.raises(UserError):
+        load_config(bad_max)

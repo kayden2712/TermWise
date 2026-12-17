@@ -254,15 +254,15 @@ def test_hotwords_limits() -> None:
         Term(term="RawTerm", variants=[], source="asr_raw"),
         Term(term="UserTerm", variants=[], source="user"),
     ]
-    # Priority order: user > asr_raw/doc > builtin > wiki; respects char cap without cutting mid-term
+    # Priority order: user > metadata > user_correction > builtin > asr_raw_high/asr_raw/doc > llm_domain > wiki; respects char cap without cutting mid-term
     result = build_hotwords(terms, cfg)
-    assert result == "UserTerm, RawTerm"
+    assert result == "UserTerm, BuiltinTerm"
     assert len(result) <= cfg.asr.hotwords_max_chars
 
     cfg.asr.hotwords_max_chars = 200
     cfg.asr.hotwords_max_terms = 2
     result_term_cap = build_hotwords(terms, cfg)
-    assert result_term_cap == "UserTerm, RawTerm"
+    assert result_term_cap == "UserTerm, BuiltinTerm"
 
 
 def test_hotwords_skips_oversized_and_dedupes_nfc() -> None:
@@ -304,3 +304,21 @@ def test_build_asr_bias_inputs_and_can_reuse_raw_pass() -> None:
     cfg.glossary.use_asr = True
     assert can_reuse_raw_pass(cfg, []) is True
     assert can_reuse_raw_pass(cfg, terms) is False
+
+
+def test_build_asr_bias_inputs_both_priority_and_topic_label() -> None:
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    cfg.asr.bias = "both"
+    cfg.asr.prompt_max_chars = 80
+    cfg.asr.hotwords_max_chars = 40
+    cfg.asr.hotwords_max_terms = 2
+    terms = [
+        Term(term="LLMOnlyTerm", variants=[], source="llm_domain"),
+        Term(term="MemoryTerm", variants=[], source="user_correction"),
+        Term(term="MetaTerm", variants=[], source="metadata"),
+        Term(term="UserTerm", variants=[], source="user"),
+    ]
+    prompt, hotwords = build_asr_bias_inputs(terms, cfg, topic_label="Logistics")
+    assert prompt is not None and "Logistics" in prompt
+    assert "UserTerm" in prompt and "MetaTerm" in prompt
+    assert hotwords == "UserTerm, MetaTerm"

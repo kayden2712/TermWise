@@ -541,7 +541,7 @@ def test_raw_pass_cache_and_session_cleanup(tmp_path: Path, monkeypatch: pytest.
     cfg_web_with_asr = load_config()
     cfg_web_with_asr.mode = "web"
     cfg_web_with_asr.glossary.use_asr = True
-    assert cfg_web_with_asr.asr.bias == "hotwords"
+    cfg_web_with_asr.asr.bias = "hotwords"
     fake_pipe_rerun = FakeASR(raw_segs)
     run_pipeline(
         input_path=wav_src,

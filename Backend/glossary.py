@@ -346,15 +346,24 @@ def merge_terms(user: list[Term], builtin: list[Term], wiki: list[Term]) -> list
 
 _SOURCE_PRIORITY: dict[str, int] = {
     "user": 0,
-    "asr_raw": 1,
-    "doc": 1,
-    "builtin": 2,
+    "metadata": 1,
+    "user_correction": 2,
+    "builtin": 3,
+    "asr_raw_high": 4,
+    "asr_raw": 4,
+    "doc": 4,
+    "llm_domain": 5,
 }
 
 
 def _source_priority(source: str) -> int:
-    """Trả về thứ tự ưu tiên nguồn thuật ngữ cho hotwords (nhỏ hơn = ưu tiên cao hơn)."""
-    return _SOURCE_PRIORITY.get((source or "").strip().lower(), 3)
+    """Trả về thứ tự ưu tiên nguồn thuật ngữ cho bias ASR (nhỏ hơn = ưu tiên cao hơn)."""
+    return _SOURCE_PRIORITY.get((source or "").strip().lower(), 6)
+
+
+def _prioritize_terms(terms: list[Term]) -> list[Term]:
+    """Sắp xếp thuật ngữ ổn định theo thứ tự ưu tiên nguồn."""
+    return sorted(terms, key=lambda item: _source_priority(item.source))
 
 
 def _join_terms_within_limits(
@@ -389,30 +398,64 @@ def _join_terms_within_limits(
     return ", ".join(selected)
 
 
-def build_asr_prompt(terms: list[Term], max_chars: int = 400) -> str:
+def build_asr_prompt(
+    terms: list[Term],
+    max_chars: int = 400,
+    *,
+    topic_label: str | None = None,
+) -> str:
     """Tạo initial_prompt cho ASR từ danh sách thuật ngữ, không cắt ngang thuật ngữ."""
+    clean_topic = _nfc(topic_label).strip() if topic_label else ""
+    if clean_topic and max_chars > 0:
+        prefix = f"Chủ đề: {clean_topic}. "
+        if len(prefix) < max_chars:
+            joined = _join_terms_within_limits(terms, max_chars=max_chars - len(prefix))
+            return f"{prefix}{joined}" if joined else prefix.rstrip()
     return _join_terms_within_limits(terms, max_chars=max_chars)
 
 
 def build_hotwords(terms: list[Term], cfg: Config) -> str:
-    """Tạo chuỗi hotwords ưu tiên nguồn (user > asr_raw/doc > builtin > wiki), theo giới hạn ký tự và số lượng."""
-    prioritized = sorted(terms, key=lambda item: _source_priority(item.source))
+    """Tạo chuỗi hotwords ưu tiên nguồn (user > metadata > user_correction > builtin > asr_raw/doc > llm_domain), theo giới hạn."""
     return _join_terms_within_limits(
-        prioritized,
+        _prioritize_terms(terms),
         max_chars=cfg.asr.hotwords_max_chars,
         max_terms=cfg.asr.hotwords_max_terms,
     )
 
 
-def build_asr_bias_inputs(terms: list[Term], cfg: Config) -> tuple[str | None, str | None]:
+def build_asr_bias_inputs(
+    terms: list[Term],
+    cfg: Config,
+    *,
+    topic_label: str | None = None,
+) -> tuple[str | None, str | None]:
     """Định tuyến thuật ngữ thành (initial_prompt, hotwords) theo cấu hình asr.bias."""
     if not cfg.glossary.use_asr or not terms:
         return None, None
-    if cfg.asr.bias == "hotwords":
-        return None, build_hotwords(terms, cfg) or None
-    if cfg.asr.bias == "initial_prompt":
-        return build_asr_prompt(terms, max_chars=cfg.asr.prompt_max_chars) or None, None
-    raise ValueError(f"Unsupported asr.bias mode: {cfg.asr.bias!r}")
+    if cfg.asr.bias not in {"hotwords", "initial_prompt", "both"}:
+        raise ValueError(f"Unsupported asr.bias mode: {cfg.asr.bias!r}")
+    prioritized = _prioritize_terms(terms)
+    prompt = (
+        build_asr_prompt(
+            prioritized,
+            max_chars=cfg.asr.prompt_max_chars,
+            topic_label=topic_label,
+        )
+        or None
+        if cfg.asr.bias in {"initial_prompt", "both"}
+        else None
+    )
+    hotwords = (
+        _join_terms_within_limits(
+            prioritized,
+            max_chars=cfg.asr.hotwords_max_chars,
+            max_terms=cfg.asr.hotwords_max_terms,
+        )
+        or None
+        if cfg.asr.bias in {"hotwords", "both"}
+        else None
+    )
+    return prompt, hotwords
 
 
 def can_reuse_raw_pass(cfg: Config, active_terms: list[Term]) -> bool:

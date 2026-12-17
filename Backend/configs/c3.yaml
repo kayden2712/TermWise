@@ -1,6 +1,9 @@
 # Cấu hình thực nghiệm C3: C2 + truyền gói thuật ngữ dựng sẵn vào prompt LLM
 mode: experiment
 
+asr:
+  bias: hotwords
+
 glossary:
   use_asr: true
   use_rule: true

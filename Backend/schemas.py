@@ -28,7 +28,7 @@ class Term:
     variants: list[str]
     keep_english: bool = True
     vi_equivalent: str | None = None
-    source: str = "builtin"  # builtin | user | wiki | asr_raw | doc
+    source: str = "builtin"  # builtin | user | wiki | asr_raw | doc | metadata | user_correction | asr_raw_high | llm_domain
     source_title: str | None = None
     source_page: str | None = None
     retrieved_at: str | None = None
@@ -65,6 +65,43 @@ class Candidate:
     evidence: list[VariantEvidence]
     status: str = "unverified"  # unverified | approved
     flags: list[str] = field(default_factory=list)
+
+
+@dataclass
+class LectureMetadata:
+    topic: str | None = None
+    title: str | None = None
+    description: str | None = None
+    speaker: str | None = None
+    company: str | None = None
+    slide_text: str | None = None
+    slide_filename: str | None = None
+
+
+@dataclass
+class DetectedTopic:
+    domain_slug: str
+    domain_label: str
+    topic_summary: str
+    subtopics: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SuspiciousItem:
+    segment_id: int
+    text: str
+    start: float
+    end: float
+    reason: str
+    confidence: float | None = None
+
+
+@dataclass
+class TermCorrectionSuggestion:
+    original: str
+    replacement: str
+    keep_english: bool = True
+    occurrences: int = 1
 
 
 def validate_segments(segments: list[Segment]) -> None:

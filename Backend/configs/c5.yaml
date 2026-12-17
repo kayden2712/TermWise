@@ -1,6 +1,9 @@
 # Cấu hình thực nghiệm C5: C3 + ứng viên trích từ bản ASR thô tự duyệt (tách riêng với C4)
 mode: experiment
 
+asr:
+  bias: hotwords
+
 glossary:
   use_asr: true
   use_rule: true

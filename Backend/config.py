@@ -13,7 +13,7 @@ from errors import UserError
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config.yaml"
 _VALID_MODES = {"web", "experiment"}
-_VALID_ASR_BIAS = {"hotwords", "initial_prompt"}
+_VALID_ASR_BIAS = {"hotwords", "initial_prompt", "both"}
 _VALID_ASR_PIPELINES = {"batched", "standard"}
 _VALID_LOUDNORM_MODES = {"2pass", "1pass", "off"}
 _VALID_REASONING_EFFORTS = {None, "low", "medium", "high"}
@@ -46,6 +46,9 @@ class GlossaryConfig:
     use_wiki: bool = False
     use_transcript: bool = False
     fuzzy_threshold: float = 88.0
+    auto_fix_threshold: float = 92.0
+    use_two_pass: bool = True
+    llm_domain_max_terms: int = 100
 
 
 @dataclass
@@ -251,7 +254,7 @@ def _validate_config_values(cfg: Config) -> None:
     if cfg.asr.bias not in _VALID_ASR_BIAS:
         raise UserError(
             message_vi=f"Chế độ gợi ý thuật ngữ asr.bias='{cfg.asr.bias}' không hợp lệ.",
-            hint_vi="Chỉ chấp nhận 'hotwords' hoặc 'initial_prompt'.",
+            hint_vi="Chỉ chấp nhận 'hotwords', 'initial_prompt' hoặc 'both'.",
         )
     if cfg.asr.raw_pipeline not in _VALID_ASR_PIPELINES or cfg.asr.main_pipeline not in _VALID_ASR_PIPELINES:
         raise UserError(
@@ -285,6 +288,29 @@ def _validate_config_values(cfg: Config) -> None:
         raise UserError(
             message_vi="Ngưỡng glossary.fuzzy_threshold phải nằm trong khoảng 0 đến 100.",
             hint_vi="Đặt glossary.fuzzy_threshold trong đoạn [0, 100] (vd: 88).",
+        )
+    if (
+        isinstance(cfg.glossary.auto_fix_threshold, bool)
+        or not isinstance(cfg.glossary.auto_fix_threshold, (int, float))
+        or not (0 <= cfg.glossary.auto_fix_threshold <= 100)
+    ):
+        raise UserError(
+            message_vi="Ngưỡng glossary.auto_fix_threshold phải nằm trong khoảng 0 đến 100.",
+            hint_vi="Đặt glossary.auto_fix_threshold trong đoạn [0, 100] (vd: 92).",
+        )
+    if not isinstance(cfg.glossary.use_two_pass, bool):
+        raise UserError(
+            message_vi="Tham số glossary.use_two_pass phải là kiểu boolean (true/false).",
+            hint_vi="Đặt glossary.use_two_pass là true hoặc false trong config.yaml.",
+        )
+    if (
+        isinstance(cfg.glossary.llm_domain_max_terms, bool)
+        or not isinstance(cfg.glossary.llm_domain_max_terms, int)
+        or cfg.glossary.llm_domain_max_terms <= 0
+    ):
+        raise UserError(
+            message_vi="Tham số glossary.llm_domain_max_terms phải là số nguyên lớn hơn 0.",
+            hint_vi="Đặt glossary.llm_domain_max_terms > 0 (mặc định 100).",
         )
     if cfg.llm.max_terms <= 0 or cfg.llm.max_retries < 0:
         raise UserError(

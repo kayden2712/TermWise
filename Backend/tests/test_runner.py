@@ -189,7 +189,7 @@ def test_run_pipeline_routes_bias_hotwords_and_initial_prompt(tmp_path: Path) ->
 
     cfg_hw = load_config()
     cfg_hw.mode = "web"
-    assert cfg_hw.asr.bias == "hotwords"
+    cfg_hw.asr.bias = "hotwords"
     fake_hw = FakeASR([Segment(id=0, start=0.0, end=1.5, text="Python")])
     run_pipeline(src, tmp_path / "out_hw", cfg_hw, terms=terms, asr_backend=fake_hw)
     assert fake_hw.calls == [(None, "Python, API", "standard")]

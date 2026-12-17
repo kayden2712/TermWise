@@ -6,7 +6,7 @@ loudness_lufs: -16
 asr:
   model: small
   backend: faster-whisper
-  bias: hotwords
+  bias: both
   prompt_max_chars: 400
   hotwords_max_chars: 200
   hotwords_max_terms: 30
@@ -27,6 +27,9 @@ glossary:
   use_wiki: false
   use_transcript: false
   fuzzy_threshold: 88
+  auto_fix_threshold: 92
+  use_two_pass: true
+  llm_domain_max_terms: 100
 
 llm:
   model: openai/gpt-oss-120b
