@@ -107,6 +107,7 @@ class FakeLLM:
         topic_payload: dict[str, Any] | None = None,
         domain_terms_payload: list[dict[str, Any]] | None = None,
         raw_signals_payload: list[dict[str, Any]] | None = None,
+        chunk_analysis_payload: list[dict[str, Any]] | None = None,
         fail: bool = False,
         parallel_barrier: threading.Barrier | None = None,
     ) -> None:
@@ -120,6 +121,7 @@ class FakeLLM:
         }
         self.domain_terms_payload = domain_terms_payload or []
         self.raw_signals_payload = raw_signals_payload or []
+        self.chunk_analysis_payload = chunk_analysis_payload
         self.fail = fail
         self.parallel_barrier = parallel_barrier
         self._lock = threading.Lock()
@@ -174,6 +176,8 @@ class FakeLLM:
         # 1d-bis. Phân tích thuật ngữ mức chunk (Stage 1)
         if "phân tích bài giảng và chuẩn hóa thuật ngữ" in system:
             self._record_call("chunk_analysis", system, prompt)
+            if self.chunk_analysis_payload is not None:
+                return json.dumps({"chunks": self.chunk_analysis_payload}, ensure_ascii=False)
             chunk_ids = [int(cid) for cid in re.findall(r"--- Chunk (\d+)\b", prompt)] or [0]
             return json.dumps(
                 {
@@ -1802,4 +1806,156 @@ def test_save_glossary_terms_concurrent_requests_no_lost_updates(tmp_path: Path)
         saved_terms = load_glossary(glossaries_dir / "logistics.json")
         saved_names = {t.term for t in saved_terms}
         assert {f"ConcurrentTerm{i:02d}" for i in range(8)} <= saved_names
+
+
+def test_web_run_with_pptx_slides_uses_stage1_and_writes_no_chunk_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Task 8: Upload .pptx slides -> Stage 1 nhận outline slide, Pass 2 hotwords loại llm_domain/related_terms, 0 ghi cache chunk."""
+    import chunk_glossary
+
+    real_cache_dir = chunk_glossary.DEFAULT_CHUNK_CACHE_DIR
+    before_real_cache = (
+        sorted(p.name for p in real_cache_dir.rglob("*") if p.is_file())
+        if real_cache_dir.exists()
+        else []
+    )
+    isolated_cache_dir = tmp_path / "chunk_cache"
+    monkeypatch.setattr(chunk_glossary, "DEFAULT_CHUNK_CACHE_DIR", isolated_cache_dir)
+
+    wav_path = _create_sample_wav(tmp_path / "stage1_web.wav", duration_s=2.5)
+    pptx_path = _create_sample_pptx(
+        tmp_path / "lecture_slides.pptx",
+        [
+            "SlideAnchorTermAlpha kiến trúc Kubernetes",
+            "SlideAnchorTermBeta triển khai Ingress",
+        ],
+    )
+
+    fake_asr = FakeASR(
+        [
+            Segment(
+                id=0,
+                start=0.0,
+                end=2.2,
+                text="Hôm nay học về cu bơ nét trong hệ thống.",
+                words=[
+                    Word(start=0.6, end=0.9, text="cu", probability=0.31),
+                    Word(start=0.9, end=1.2, text="bơ", probability=0.33),
+                    Word(start=1.2, end=1.5, text="nét", probability=0.34),
+                ],
+            )
+        ]
+    )
+    fake_llm = FakeLLM(
+        metadata_terms_payload=[{"term": "SlideAnchorTermAlpha", "keep_english": True}],
+        topic_payload={
+            "domain_slug": "cntt",
+            "domain_label": "Công nghệ thông tin",
+            "topic_summary": "Kubernetes",
+            "subtopics": ["Kubernetes"],
+        },
+        domain_terms_payload=[{"term": "DomainOnlyTermY77", "keep_english": True}],
+        chunk_analysis_payload=[
+            {
+                "chunk_id": 0,
+                "chunk_topic": "Giới thiệu Kubernetes",
+                "continues_previous": None,
+                "subtopics": ["Kubernetes"],
+                "slide_refs": [1],
+                "resolved_terms": [
+                    {
+                        "raw_form": "cu bơ nét",
+                        "canonical": "Kubernetes",
+                        "keep_english": True,
+                        "evidence": "cu bơ nét trong hệ thống",
+                        "confidence": "high",
+                    }
+                ],
+                "related_terms": ["RelatedOnlyTermZ88"],
+            }
+        ],
+    )
+
+    app = create_app(
+        sessions_dir=tmp_path / "sessions",
+        glossaries_dir=tmp_path / "glossaries",
+        asr_backend=fake_asr,
+        llm_client=fake_llm,
+    )
+
+    with TestClient(app) as client:
+        session_id = client.post("/api/sessions").json()["session_id"]
+
+        with wav_path.open("rb") as fh:
+            assert (
+                client.post(
+                    f"/api/sessions/{session_id}/file",
+                    files={"file": ("stage1_web.wav", fh, "audio/wav")},
+                ).status_code
+                == 200
+            )
+
+        with pptx_path.open("rb") as fh:
+            res_pptx = client.post(
+                f"/api/sessions/{session_id}/context-doc",
+                files={
+                    "file": (
+                        "lecture_slides.pptx",
+                        fh,
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    )
+                },
+            )
+            assert res_pptx.status_code == 200
+
+        sess = app.state.session_manager.get_session(session_id, touch=False)
+        assert len(sess.context_doc_slides) == 2
+
+        res_run = client.post(
+            f"/api/sessions/{session_id}/run",
+            json={"title": "Hệ thống phân tán", "description": "Slide Kubernetes"},
+        )
+        assert res_run.status_code == 202
+        status = _poll_until_done(client, session_id)
+        assert status["state"] == "done"
+        assert status["error"] is None
+
+        # 1. Stage 1 (analyze_chunks) được gọi và nhận dàn ý từ session.context_doc_slides
+        assert fake_llm.calls_by_kind["chunk_analysis"] == 1
+        chunk_prompts = [
+            user_prompt
+            for sys_prompt, user_prompt in fake_llm.prompts
+            if "phân tích bài giảng và chuẩn hóa thuật ngữ" in sys_prompt
+        ]
+        assert len(chunk_prompts) == 1
+        assert "Dàn ý slide/tài liệu:" in chunk_prompts[0]
+        assert "SlideAnchorTermAlpha" in chunk_prompts[0]
+        assert "SlideAnchorTermBeta" in chunk_prompts[0]
+
+        # 2. Pass 2 hotwords chỉ nhận nguồn có bằng chứng, loại trừ llm_domain và related_terms
+        assert len(fake_asr.calls) == 2
+        pass2_prompt, pass2_hotwords, _ = fake_asr.calls[1]
+        assert pass2_hotwords is not None
+        assert "Kubernetes" in pass2_hotwords
+        assert "SlideAnchorTermAlpha" in pass2_hotwords
+        assert "DomainOnlyTermY77" not in pass2_hotwords
+        assert "RelatedOnlyTermZ88" not in pass2_hotwords
+        assert pass2_prompt is not None
+
+        # Kiểm tra thống kê kết quả API
+        result = client.get(f"/api/sessions/{session_id}/result").json()
+        assert result["glossary_stats"]["asr_raw"] == 1
+        assert result["glossary_stats"]["llm_domain"] == 1
+        assert result["glossary_stats"]["related_terms"] == 1
+
+    # 3. Web mode (NFR-07/NFR-08) không ghi bất kỳ tệp nào vào chunk_analysis cache
+    assert not isolated_cache_dir.exists()
+    after_real_cache = (
+        sorted(p.name for p in real_cache_dir.rglob("*") if p.is_file())
+        if real_cache_dir.exists()
+        else []
+    )
+    assert after_real_cache == before_real_cache
+
 
