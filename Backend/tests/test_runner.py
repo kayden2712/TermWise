@@ -920,10 +920,14 @@ def test_run_two_pass_pipeline_ablation_modes_a_b_c_and_nfr08_metadata(
         *,
         enable_chunk: bool,
         enable_chapter: bool,
+        use_two_pass: bool = True,
+        use_asr: bool = True,
     ) -> tuple[RunResult, ModeAwareASR]:
         cfg = load_config(BACKEND_DIR / "config.yaml")
         cfg.mode = "experiment"
         cfg.asr.bias = "both"
+        cfg.glossary.use_two_pass = use_two_pass
+        cfg.glossary.use_asr = use_asr
         cfg.glossary.enable_chunk_analysis = enable_chunk
         cfg.glossary.chunk_chars_target = 400
         cfg.asr.enable_chapter_bias = enable_chapter
@@ -1019,3 +1023,9 @@ def test_run_two_pass_pipeline_ablation_modes_a_b_c_and_nfr08_metadata(
     assert asr_fb.calls[1]["is_ndarray"] is False
     assert "DomainOnlyTerm" not in str(asr_fb.calls[1]["hotwords"] or "")
     assert any("chunk" in w.lower() or "chương" in w.lower() for w in res_fb.warnings)
+
+    # Single-pass hoặc use_asr=False không phát cảnh báo fallback Pass 2 gây hiểu nhầm
+    res_1pass, _ = _run_mode("fb_1pass", enable_chunk=False, enable_chapter=True, use_two_pass=False)
+    assert not any("phân tích chunk" in w.lower() for w in res_1pass.warnings)
+    res_no_asr, _ = _run_mode("fb_no_asr", enable_chunk=False, enable_chapter=True, use_asr=False)
+    assert not any("phân tích chunk" in w.lower() for w in res_no_asr.warnings)

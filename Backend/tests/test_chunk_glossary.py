@@ -181,6 +181,13 @@ def test_verify_slide_refs_expands_ranges_and_drops_invalid() -> None:
     assert verify_slide_refs(None, 80, group_map) == []
     assert verify_slide_refs([1], 0, {}) == []
     assert verify_slide_refs([True, "S5-3", "S0-2"], 80, {}) == [1, 2]
+    assert verify_slide_refs(["[S70-73]", " [S5] ", "[bad]", "[S70", "S70]"], 80, group_map) == [
+        5,
+        70,
+        71,
+        72,
+        73,
+    ]
 
 
 def test_extract_local_ranked_terms_from_text_orders_acronyms_first_and_dedupes() -> None:

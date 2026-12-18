@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import wave
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -340,6 +341,125 @@ def test_plan_chapter_audio_cuts_fallback_overlap_when_no_silence() -> None:
     assert clamped[0].audio_end_sec == pytest.approx(0.5)
     assert clamped[1].audio_start_sec == pytest.approx(0.0)
     assert clamped[1].used_fallback_overlap is True
+
+
+def test_group_chunks_into_chapters_merges_internal_micro_chapter() -> None:
+    cfg = Config()
+    # Micro-chapter ở giữa (< 0.35 * 420 = 147s): gộp vào chương trước khi tổng <= 630s
+    chunks = [
+        _make_chunk(0, 0.0, 200.0, "Đoạn A."),
+        _make_chunk(1, 200.0, 260.0, "Đoạn B ngắn."),
+        _make_chunk(2, 260.0, 500.0, "Đoạn C."),
+    ]
+    analyses = [
+        _make_analysis(0, chunk_topic="Topic A", subtopics=["Sub A"], slide_refs=[1], related_terms=["TermA"], continues_previous=False),
+        _make_analysis(1, chunk_topic="Topic B", subtopics=["Sub B"], slide_refs=[2], related_terms=["TermB"], continues_previous=False),
+        _make_analysis(2, chunk_topic="Topic C", subtopics=["Sub C"], slide_refs=[3], related_terms=["TermC"], continues_previous=False),
+    ]
+    merged_prev = group_chunks_into_chapters(chunks, analyses, cfg)
+    assert [ch.chapter_id for ch in merged_prev] == [0, 1]
+    assert [ch.chunk_ids for ch in merged_prev] == [[0, 1], [2]]
+    assert merged_prev[0].end_sec == pytest.approx(260.0)
+    assert merged_prev[0].topic_total_duration_sec == pytest.approx(260.0)
+    assert merged_prev[0].segment_indices == [0, 1, 2, 3]
+    assert merged_prev[0].raw_text == "Đoạn A.\nĐoạn B ngắn."
+    assert merged_prev[0].slide_refs == [1, 2]
+    assert merged_prev[0].chunk_topics == ["Topic A", "Topic B"]
+    assert merged_prev[0].subtopics == ["Sub A", "Sub B"]
+    assert merged_prev[0].related_terms == ["TermA", "TermB"]
+    assert merged_prev[0].same_topic_as_previous is False
+
+    # Khi gộp vào chương trước vượt 1.5 * target (630s), gộp vào chương sau nếu <= 630s
+    fwd_chunks = [
+        _make_chunk(0, 0.0, 580.0, "Đoạn A dài."),
+        _make_chunk(1, 580.0, 660.0, "Đoạn B ngắn."),
+        _make_chunk(2, 660.0, 900.0, "Đoạn C."),
+    ]
+    fwd_analyses = [
+        _make_analysis(0, chunk_topic="Topic A", continues_previous=False),
+        _make_analysis(1, chunk_topic="Topic B", slide_refs=[5], related_terms=["TermB"], continues_previous=False),
+        _make_analysis(2, chunk_topic="Topic C", slide_refs=[6], related_terms=["TermC"], continues_previous=False),
+    ]
+    merged_next = group_chunks_into_chapters(fwd_chunks, fwd_analyses, cfg)
+    assert [ch.chapter_id for ch in merged_next] == [0, 1]
+    assert [ch.chunk_ids for ch in merged_next] == [[0], [1, 2]]
+    assert merged_next[1].start_sec == pytest.approx(580.0)
+    assert merged_next[1].end_sec == pytest.approx(900.0)
+    assert merged_next[1].topic_total_duration_sec == pytest.approx(320.0)
+    assert merged_next[1].slide_refs == [5, 6]
+    assert merged_next[1].related_terms == ["TermB", "TermC"]
+
+    # 200s + 200s vẫn giữ tách đôi vì 200s >= 147s
+    pair_chapters = group_chunks_into_chapters(
+        [_make_chunk(0, 0.0, 200.0), _make_chunk(1, 200.0, 400.0)],
+        [_make_analysis(0), _make_analysis(1)],
+        cfg,
+    )
+    assert [ch.chunk_ids for ch in pair_chapters] == [[0], [1]]
+
+
+def test_plan_chapter_audio_cuts_ignores_overlap_false_silence_and_never_inverts() -> None:
+    cfg = Config()
+    two_chapters = [_make_chapter(0), replace(_make_chapter(1), start_sec=420.0, end_sec=840.0)]
+
+    # Các segment chồng lấn [400, 415], [405, 407], [408, 440]: [407, 408] KHÔNG phải khoảng lặng thật
+    overlapping_segs = [
+        Segment(id=1, start=400.0, end=415.0, text="s1"),
+        Segment(id=2, start=405.0, end=407.0, text="s2"),
+        Segment(id=3, start=408.0, end=440.0, text="s3"),
+    ]
+    cuts_overlap = plan_chapter_audio_cuts(two_chapters, overlapping_segs, 840.0, cfg)
+    assert cuts_overlap[1].used_fallback_overlap is True
+    assert cuts_overlap[0].audio_end_sec == pytest.approx(420.75)
+    assert cuts_overlap[1].audio_start_sec == pytest.approx(419.25)
+
+    # Khi có khoảng lặng thật sau cụm chồng lấn ([415, 415.8]), mid phải tính từ max_end=415.0 -> 415.4
+    real_gap_after_overlap = [
+        Segment(id=1, start=400.0, end=415.0, text="s1"),
+        Segment(id=2, start=405.0, end=407.0, text="s2"),
+        Segment(id=3, start=408.0, end=414.0, text="s3"),
+        Segment(id=4, start=415.8, end=440.0, text="s4"),
+    ]
+    cuts_real_gap = plan_chapter_audio_cuts(two_chapters, real_gap_after_overlap, 840.0, cfg)
+    assert cuts_real_gap[1].used_fallback_overlap is False
+    assert cuts_real_gap[0].audio_end_sec == pytest.approx(415.4 + 0.2)
+    assert cuts_real_gap[1].audio_start_sec == pytest.approx(415.4 - 0.2)
+
+    # Chương giữa ngắn hơn 2 * window (10s < 60s): không bao giờ đảo audio_start_sec > audio_end_sec
+    short_mid_chapters = [
+        replace(_make_chapter(0), start_sec=0.0, end_sec=420.0),
+        replace(_make_chapter(1), start_sec=420.0, end_sec=430.0),
+        replace(_make_chapter(2), start_sec=430.0, end_sec=840.0),
+    ]
+    # Khoảng lặng lớn nằm ở 445s (> chapters[1].end_sec=430.0) không được kéo cut_0 vượt quá chương 1
+    segs_after_mid = [
+        Segment(id=1, start=385.0, end=444.0, text="s1"),
+        Segment(id=2, start=446.0, end=460.0, text="s2"),
+    ]
+    cuts_short_mid = plan_chapter_audio_cuts(short_mid_chapters, segs_after_mid, 840.0, cfg)
+    assert all(c.audio_start_sec <= c.audio_end_sec for c in cuts_short_mid)
+    assert cuts_short_mid[1].used_fallback_overlap is True
+    assert cuts_short_mid[1].audio_start_sec == pytest.approx(419.25)
+    assert cuts_short_mid[1].audio_end_sec == pytest.approx(445.2)
+    assert cuts_short_mid[2].audio_start_sec == pytest.approx(444.8)
+
+    # Hai mốc cắt trùng/sát nhau (< 2 * pad) vẫn giữ audio_start_sec <= audio_end_sec
+    tight_chapters = [
+        replace(_make_chapter(0), start_sec=0.0, end_sec=420.0),
+        replace(_make_chapter(1), start_sec=420.0, end_sec=420.2),
+        replace(_make_chapter(2), start_sec=420.2, end_sec=840.0),
+    ]
+    cuts_tight_fallback = plan_chapter_audio_cuts(tight_chapters, [], 840.0, cfg)
+    assert all(c.audio_start_sec <= c.audio_end_sec for c in cuts_tight_fallback)
+
+    shared_gap_segs = [
+        Segment(id=1, start=385.0, end=419.5, text="s1"),
+        Segment(id=2, start=420.7, end=460.0, text="s2"),
+    ]
+    cuts_tight_silence = plan_chapter_audio_cuts(tight_chapters, shared_gap_segs, 840.0, cfg)
+    assert all(c.audio_start_sec <= c.audio_end_sec for c in cuts_tight_silence)
+    assert cuts_tight_silence[1].audio_start_sec == pytest.approx(419.9)
+    assert cuts_tight_silence[1].audio_end_sec == pytest.approx(420.3)
 
 
 

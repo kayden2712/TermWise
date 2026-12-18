@@ -465,7 +465,12 @@ def run_two_pass_pipeline(
         evidenced_hotwords_only = bool(
             cfg.glossary.enable_chunk_analysis or cfg.asr.enable_chapter_bias
         )
-        if cfg.asr.enable_chapter_bias and not cfg.glossary.enable_chunk_analysis:
+        if (
+            cfg.asr.enable_chapter_bias
+            and not cfg.glossary.enable_chunk_analysis
+            and cfg.glossary.use_two_pass
+            and cfg.glossary.use_asr
+        ):
             warnings.append(
                 "Đã tắt phân tích chunk (glossary.enable_chunk_analysis=False) nên bỏ qua "
                 "bias ASR theo chương và chuyển về chế độ Pass 2 toàn cục."

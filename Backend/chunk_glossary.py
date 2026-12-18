@@ -1053,7 +1053,10 @@ def verify_slide_refs(
         if isinstance(item, int):
             candidates: tuple[int, ...] | range = (item,) if 1 <= item <= total_slides else ()
         elif isinstance(item, str):
-            match = _SLIDE_REF_RE.fullmatch(item)
+            text = item.strip()
+            if len(text) >= 2 and text.startswith("[") and text.endswith("]"):
+                text = text[1:-1]
+            match = _SLIDE_REF_RE.fullmatch(text)
             if not match:
                 continue
             start = int(match.group(1))

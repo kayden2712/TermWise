@@ -182,20 +182,51 @@ def _build_chapter_plan(
     )
 
 
-def _merge_trailing_micro_chapter(
+def _spec_duration(pairs: list[tuple[TranscriptChunk, ChunkAnalysis]]) -> float:
+    return float(pairs[-1][0].end_sec) - float(pairs[0][0].start_sec)
+
+
+def _merge_micro_chapters(
     specs: list[tuple[list[tuple[TranscriptChunk, ChunkAnalysis]], bool, float]],
     target: float,
 ) -> None:
-    while len(specs) >= 2:
-        last_pairs, _, _ = specs[-1]
-        prev_pairs, prev_same_topic, prev_topic_dur = specs[-2]
-        last_dur = float(last_pairs[-1][0].end_sec) - float(last_pairs[0][0].start_sec)
-        merged_dur = float(last_pairs[-1][0].end_sec) - float(prev_pairs[0][0].start_sec)
-        if last_dur < _MICRO_CHAPTER_RATIO * target and merged_dur <= _MICRO_MERGE_MAX_RATIO * target:
-            specs[-2] = (prev_pairs + last_pairs, prev_same_topic, prev_topic_dur)
-            specs.pop()
-        else:
-            break
+    if target <= 0.0:
+        return
+    idx = 0
+    while idx < len(specs) and len(specs) >= 2:
+        pairs, same_topic, topic_dur = specs[idx]
+        if _spec_duration(pairs) >= _MICRO_CHAPTER_RATIO * target:
+            idx += 1
+            continue
+
+        merged = False
+        if idx > 0:
+            prev_pairs, prev_same_topic, prev_topic_dur = specs[idx - 1]
+            merged_dur = float(pairs[-1][0].end_sec) - float(prev_pairs[0][0].start_sec)
+            if merged_dur <= _MICRO_MERGE_MAX_RATIO * target:
+                specs[idx - 1] = (
+                    prev_pairs + pairs,
+                    prev_same_topic,
+                    max(prev_topic_dur, topic_dur, merged_dur),
+                )
+                specs.pop(idx)
+                idx = max(0, idx - 1)
+                merged = True
+
+        if not merged and idx + 1 < len(specs):
+            next_pairs, next_same_topic, next_topic_dur = specs[idx + 1]
+            merged_dur = float(next_pairs[-1][0].end_sec) - float(pairs[0][0].start_sec)
+            if merged_dur <= _MICRO_MERGE_MAX_RATIO * target:
+                specs[idx + 1] = (
+                    pairs + next_pairs,
+                    same_topic or next_same_topic,
+                    max(topic_dur, next_topic_dur, merged_dur),
+                )
+                specs.pop(idx)
+                merged = True
+
+        if not merged:
+            idx += 1
 
 
 def group_chunks_into_chapters(
@@ -246,11 +277,11 @@ def group_chunks_into_chapters(
         if buf:
             run_specs.append((buf, len(run_specs) > 0, run_total_sec))
 
-        _merge_trailing_micro_chapter(run_specs, target)
+        _merge_micro_chapters(run_specs, target)
         chapter_specs.extend(run_specs)
 
-    # Bước 3: gộp micro-chapter ở cuối bài nếu vẫn giữ độ dài trong ngưỡng cho phép.
-    _merge_trailing_micro_chapter(chapter_specs, target)
+    # Bước 3: gộp micro-chapter (cả ở giữa và cuối bài) vào chương liền kề trong ngưỡng cho phép.
+    _merge_micro_chapters(chapter_specs, target)
 
     return [
         _build_chapter_plan(
@@ -288,53 +319,67 @@ def plan_chapter_audio_cuts(
     ordered_segs = sorted(raw_segments, key=lambda seg: (seg.start, seg.end))
     window = float(cfg.asr.chapter_cut_search_window_sec)
     min_silence = float(cfg.asr.chapter_min_silence_sec)
-    pad = float(cfg.asr.chapter_pad_sec)
-    half_overlap = float(cfg.asr.chapter_fallback_overlap_sec) / 2.0
+    pad = max(0.0, float(cfg.asr.chapter_pad_sec))
+    half_overlap = max(0.0, float(cfg.asr.chapter_fallback_overlap_sec) / 2.0)
+
+    # Dùng max_end lũy tiến để các segment Pass 1 chồng lấn không tạo khe lặng giả.
+    silence_gaps: list[tuple[float, float]] = []
+    if len(ordered_segs) >= 2:
+        max_end = float(ordered_segs[0].end)
+        for seg_idx in range(len(ordered_segs) - 1):
+            max_end = max(max_end, float(ordered_segs[seg_idx].end))
+            right_start = float(ordered_segs[seg_idx + 1].start)
+            gap = right_start - max_end
+            if gap + _FLOAT_EPS >= min_silence:
+                silence_gaps.append((gap, (max_end + right_start) / 2.0))
 
     starts = [0.0] * len(chapters)
     ends = [total_sec] * len(chapters)
     ideal_cuts: list[float | None] = [None] * len(chapters)
     fallbacks = [False] * len(chapters)
+    prev_cut_mid = 0.0
 
     for idx in range(len(chapters) - 1):
         t_ideal = float(chapters[idx].end_sec)
-        win_lo = t_ideal - window - _FLOAT_EPS
-        win_hi = t_ideal + window + _FLOAT_EPS
+        next_end = max(prev_cut_mid, float(chapters[idx + 1].end_sec))
+        win_lo = max(t_ideal - window - _FLOAT_EPS, prev_cut_mid)
+        win_hi = min(t_ideal + window + _FLOAT_EPS, next_end)
 
         best_candidate: tuple[float, float] | None = None
-        for seg_idx in range(len(ordered_segs) - 1):
-            left_end = float(ordered_segs[seg_idx].end)
-            right_start = float(ordered_segs[seg_idx + 1].start)
-            gap = right_start - left_end
-            if gap + _FLOAT_EPS < min_silence:
-                continue
-            mid = (left_end + right_start) / 2.0
-            if not (win_lo <= mid <= win_hi):
-                continue
-            if best_candidate is None:
-                best_candidate = (gap, mid)
-            else:
-                best_gap, best_mid = best_candidate
-                if (-round(gap, 6), abs(mid - t_ideal)) < (
-                    -round(best_gap, 6),
-                    abs(best_mid - t_ideal),
-                ):
+        if win_lo <= win_hi:
+            for gap, mid in silence_gaps:
+                if not (win_lo <= mid <= win_hi):
+                    continue
+                if best_candidate is None:
                     best_candidate = (gap, mid)
+                else:
+                    best_gap, best_mid = best_candidate
+                    if (-round(gap, 6), abs(mid - t_ideal)) < (
+                        -round(best_gap, 6),
+                        abs(best_mid - t_ideal),
+                    ):
+                        best_candidate = (gap, mid)
 
         if best_candidate is not None:
-            _, mid = best_candidate
-            cut_end = mid + pad
-            cut_start = mid - pad
+            _, cut_mid = best_candidate
+            cut_end = cut_mid + pad
+            cut_start = cut_mid - pad
             used_fallback = False
         else:
-            cut_end = t_ideal + half_overlap
-            cut_start = t_ideal - half_overlap
+            cut_mid = min(max(t_ideal, prev_cut_mid), next_end)
+            cut_end = cut_mid + half_overlap
+            cut_start = cut_mid - half_overlap
             used_fallback = True
 
+        prev_cut_mid = cut_mid
         ends[idx] = min(total_sec, max(0.0, cut_end))
         starts[idx + 1] = min(total_sec, max(0.0, cut_start))
         ideal_cuts[idx + 1] = t_ideal
         fallbacks[idx + 1] = used_fallback
+
+    for idx in range(len(chapters)):
+        if starts[idx] > ends[idx]:
+            starts[idx] = ends[idx]
 
     return [
         ChapterCut(
