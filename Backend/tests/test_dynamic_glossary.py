@@ -390,6 +390,53 @@ def test_extract_metadata_terms_skips_ascii_vietnamese_stopwords_and_headings() 
     assert fb_topic.topic_summary == ""
 
 
+def test_extract_metadata_terms_strips_synthetic_slide_page_markers(tmp_path: Path) -> None:
+    pptx = tmp_path / "markers.pptx"
+    with zipfile.ZipFile(pptx, "w") as zf:
+        zf.writestr(
+            "ppt/slides/slide1.xml",
+            '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+            'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+            "<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Hệ thống WMS.</a:t></a:r>"
+            "</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>",
+        )
+    slide_text, slides = extract_context_doc_with_slides(pptx, max_chars=5000)
+    terms_pptx, _ = extract_metadata_terms(
+        LectureMetadata(slide_text=slide_text, slides=slides, slide_source_kind="pptx"),
+        llm=None,
+    )
+    names_pptx = {t.term.casefold() for t in terms_pptx}
+    assert "wms" in names_pptx
+    assert "slide" not in names_pptx
+
+    pdf = tmp_path / "markers.pdf"
+    pdf.write_bytes(_build_minimal_text_pdf("Quy trình FCL."))
+    pdf_text, pdf_slides = extract_context_doc_with_slides(pdf, max_chars=5000)
+    terms_pdf, _ = extract_metadata_terms(
+        LectureMetadata(slide_text=pdf_text, slides=pdf_slides, slide_source_kind="pdf"),
+        llm=None,
+    )
+    names_pdf = {t.term.casefold() for t in terms_pdf}
+    assert "fcl" in names_pdf
+    assert "page" not in names_pdf
+
+    # Truncated trailing marker and real content containing Slide/Page
+    terms_trunc, _ = extract_metadata_terms(
+        LectureMetadata(slide_text="[Slide 1]\nHệ thống WMS.\n[Slide 2"),
+        llm=None,
+    )
+    assert "slide" not in {t.term.casefold() for t in terms_trunc}
+
+    terms_real, _ = extract_metadata_terms(
+        LectureMetadata(slide_text="[Slide 1]\nDùng Google Slide và Landing Page cho WMS."),
+        llm=None,
+    )
+    names_real = {t.term.casefold() for t in terms_real}
+    assert "wms" in names_real
+    assert ("google slide" in names_real or "slide" in names_real)
+    assert ("landing page" in names_real or "page" in names_real)
+
+
 def test_sanitize_domain_slug_normalizes_and_blocks_traversal() -> None:
     assert sanitize_domain_slug("logistics") == "logistics"
     assert sanitize_domain_slug("Logistics & Supply Chain") == "logistics_supply_chain"

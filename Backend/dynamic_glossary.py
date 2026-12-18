@@ -76,6 +76,9 @@ _MULTI_CAP_PHRASE_RE = re.compile(
 )
 _FOREIGN_LATIN_WORD_RE = re.compile(r"(?<!\w)[A-Za-z]{3,}(?!\w)")
 _FOREIGN_LETTER_HINT_RE = re.compile(r"[fjwzFJWZ]|(?:tion|sion|ment|ness|ing|ware|flow|chain|dock|port)$", re.IGNORECASE)
+_SLIDE_PAGE_MARKER_RE = re.compile(
+    r"(?m)^\[(?:Slide|Page)\s+\d+\]\s*$|\n?\[(?:Slide|Page)(?:\s+\d*)?\Z"
+)
 _COMMON_ENGLISH_SKIP = frozenset(
     {
         "the",
@@ -314,7 +317,7 @@ def _clean_local_term(raw_term: str) -> str | None:
 
 def _iter_local_term_candidates(text: str) -> list[tuple[str, bool | None]]:
     """Trích ứng viên thuật ngữ theo bucket ưu tiên: viết tắt/mã số trước, rồi cụm/tên riêng."""
-    normalized = _nfc(text)
+    normalized = _SLIDE_PAGE_MARKER_RE.sub("", _nfc(text))
     candidates: list[tuple[str, bool | None]] = []
 
     for regex in (_ACRONYM_OR_ALNUM_RE, _HYPHENATED_FOREIGN_RE, _CAMELCASE_RE):
