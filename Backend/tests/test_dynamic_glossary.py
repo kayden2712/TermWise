@@ -990,3 +990,15 @@ def test_extract_correction_suggestions_filtering_aggregation_and_diacritics() -
     assert by_pair[("chỗ sai", "chuẩn xác")].occurrences == 1
     assert by_pair[("chỗ sai", "chuẩn xác")].keep_english is False
     assert len(suggestions) == 2
+
+
+def test_extract_raw_signals_max_signals_none_returns_all_over_50() -> None:
+    segs = [
+        Segment(id=i, start=float(i), end=float(i) + 0.8, text=f"Dùng mã ZQX{i:03d} và ZQX{i:03d}.")
+        for i in range(60)
+    ]
+    capped = extract_raw_signals(segs, max_signals=50)
+    unbounded = extract_raw_signals(segs, max_signals=None)
+    assert len(capped) == 50
+    assert len(unbounded) >= 60
+    assert unbounded[0].unresolved_reason is None

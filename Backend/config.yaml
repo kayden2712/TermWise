@@ -19,6 +19,16 @@ asr:
   word_timestamps: true
   chunk_duration_s: 600
   chunk_overlap_s: 15
+  enable_chapter_bias: false
+  chapter_trigger_min_duration_sec: 1200
+  chapter_trigger_min_terms: 30
+  chapter_target_sec: 420
+  chapter_cut_search_window_sec: 30
+  chapter_min_silence_sec: 0.4
+  chapter_pad_sec: 0.2
+  chapter_fallback_overlap_sec: 1.5
+  chapter_same_topic_tail_chars: 80
+  chapter_tail_min_topic_sec: 600
 
 glossary:
   use_asr: true
@@ -30,6 +40,12 @@ glossary:
   auto_fix_threshold: 92
   use_two_pass: true
   llm_domain_max_terms: 100
+  enable_chunk_analysis: true
+  chunk_chars_target: 2000
+  chunk_batch_size: 4
+  chunk_max_markers: 10
+  chunk_max_related_terms: 5
+  slide_outline_max_chars: 3500
 
 llm:
   model: openai/gpt-oss-120b

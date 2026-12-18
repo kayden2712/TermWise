@@ -36,6 +36,16 @@ class ASRConfig:
     word_timestamps: bool = True
     chunk_duration_s: int = 600
     chunk_overlap_s: int = 15
+    enable_chapter_bias: bool = False
+    chapter_trigger_min_duration_sec: float = 1200.0
+    chapter_trigger_min_terms: int = 30
+    chapter_target_sec: float = 420.0
+    chapter_cut_search_window_sec: float = 30.0
+    chapter_min_silence_sec: float = 0.4
+    chapter_pad_sec: float = 0.2
+    chapter_fallback_overlap_sec: float = 1.5
+    chapter_same_topic_tail_chars: int = 80
+    chapter_tail_min_topic_sec: float = 600.0
 
 
 @dataclass
@@ -49,6 +59,12 @@ class GlossaryConfig:
     auto_fix_threshold: float = 92.0
     use_two_pass: bool = True
     llm_domain_max_terms: int = 100
+    enable_chunk_analysis: bool = True
+    chunk_chars_target: int = 2000
+    chunk_batch_size: int = 4
+    chunk_max_markers: int = 10
+    chunk_max_related_terms: int = 5
+    slide_outline_max_chars: int = 3500
 
 
 @dataclass
@@ -312,6 +328,49 @@ def _validate_config_values(cfg: Config) -> None:
             message_vi="Tham số glossary.llm_domain_max_terms phải là số nguyên lớn hơn 0.",
             hint_vi="Đặt glossary.llm_domain_max_terms > 0 (mặc định 100).",
         )
+    for name, val in (
+        ("glossary.enable_chunk_analysis", cfg.glossary.enable_chunk_analysis),
+        ("asr.enable_chapter_bias", cfg.asr.enable_chapter_bias),
+    ):
+        if not isinstance(val, bool):
+            raise UserError(
+                message_vi=f"Tham số {name} phải là kiểu boolean (true/false).",
+                hint_vi=f"Đặt {name} là true hoặc false trong config.yaml.",
+            )
+    for name, val, min_val in (
+        ("glossary.chunk_chars_target", cfg.glossary.chunk_chars_target, 400),
+        ("glossary.chunk_batch_size", cfg.glossary.chunk_batch_size, 1),
+        ("glossary.chunk_max_markers", cfg.glossary.chunk_max_markers, 1),
+        ("glossary.chunk_max_related_terms", cfg.glossary.chunk_max_related_terms, 0),
+        ("glossary.slide_outline_max_chars", cfg.glossary.slide_outline_max_chars, 500),
+        ("asr.chapter_trigger_min_terms", cfg.asr.chapter_trigger_min_terms, 0),
+        ("asr.chapter_same_topic_tail_chars", cfg.asr.chapter_same_topic_tail_chars, 0),
+    ):
+        if isinstance(val, bool) or not isinstance(val, int) or val < min_val:
+            raise UserError(
+                message_vi=f"Tham số {name}={val!r} phải là số nguyên >= {min_val}.",
+                hint_vi=f"Đặt {name} >= {min_val} trong config.yaml.",
+            )
+    for name, val, min_val, max_val in (
+        ("asr.chapter_trigger_min_duration_sec", cfg.asr.chapter_trigger_min_duration_sec, 0.0, None),
+        ("asr.chapter_target_sec", cfg.asr.chapter_target_sec, 60.0, None),
+        ("asr.chapter_cut_search_window_sec", cfg.asr.chapter_cut_search_window_sec, 0.0, None),
+        ("asr.chapter_min_silence_sec", cfg.asr.chapter_min_silence_sec, 0.0, None),
+        ("asr.chapter_pad_sec", cfg.asr.chapter_pad_sec, 0.0, 2.0),
+        ("asr.chapter_fallback_overlap_sec", cfg.asr.chapter_fallback_overlap_sec, 0.0, None),
+        ("asr.chapter_tail_min_topic_sec", cfg.asr.chapter_tail_min_topic_sec, 60.0, None),
+    ):
+        if (
+            isinstance(val, bool)
+            or not isinstance(val, (int, float))
+            or val < min_val
+            or (max_val is not None and val > max_val)
+        ):
+            bounds = f"[{min_val}, {max_val}]" if max_val is not None else f">= {min_val}"
+            raise UserError(
+                message_vi=f"Tham số {name}={val!r} phải là số nằm trong {bounds}.",
+                hint_vi=f"Đặt {name} trong {bounds} trong config.yaml.",
+            )
     if cfg.llm.max_terms <= 0 or cfg.llm.max_retries < 0:
         raise UserError(
             message_vi="Tham số llm.max_terms phải > 0 và llm.max_retries phải >= 0.",

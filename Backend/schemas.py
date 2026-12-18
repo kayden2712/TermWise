@@ -28,7 +28,7 @@ class Term:
     variants: list[str]
     keep_english: bool = True
     vi_equivalent: str | None = None
-    source: str = "builtin"  # builtin | user | wiki | asr_raw | doc | metadata | user_correction | asr_raw_high | llm_domain
+    source: str = "builtin"  # builtin | user | wiki | asr_raw | doc | metadata | user_correction | asr_raw_high | llm_domain | related_terms
     source_title: str | None = None
     source_page: str | None = None
     retrieved_at: str | None = None
@@ -68,6 +68,13 @@ class Candidate:
 
 
 @dataclass
+class SlideEntry:
+    index: int
+    title_words: list[str]
+    ranked_terms: list[str]
+
+
+@dataclass
 class LectureMetadata:
     topic: str | None = None
     title: str | None = None
@@ -76,6 +83,8 @@ class LectureMetadata:
     company: str | None = None
     slide_text: str | None = None
     slide_filename: str | None = None
+    slides: list[SlideEntry] = field(default_factory=list)
+    slide_source_kind: str | None = None
 
 
 @dataclass

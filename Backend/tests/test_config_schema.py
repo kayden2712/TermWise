@@ -21,6 +21,7 @@ from schemas import (
     LectureMetadata,
     Replacement,
     Segment,
+    SlideEntry,
     SuspiciousItem,
     Term,
     TermCorrectionSuggestion,
@@ -335,3 +336,46 @@ def test_two_pass_and_both_bias_defaults_and_c_configs_pinned(tmp_path: Path) ->
     bad_max.write_text("glossary:\n  llm_domain_max_terms: 0\n", encoding="utf-8")
     with pytest.raises(UserError):
         load_config(bad_max)
+
+
+def test_chunk_and_chapter_config_defaults_and_validation(tmp_path: Path) -> None:
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    assert cfg.glossary.enable_chunk_analysis is True
+    assert cfg.glossary.chunk_chars_target == 2000
+    assert cfg.glossary.chunk_batch_size == 4
+    assert cfg.glossary.chunk_max_markers == 10
+    assert cfg.glossary.chunk_max_related_terms == 5
+    assert cfg.glossary.slide_outline_max_chars == 3500
+    assert cfg.asr.enable_chapter_bias is False
+    assert cfg.asr.chapter_trigger_min_duration_sec == 1200
+    assert cfg.asr.chapter_trigger_min_terms == 30
+    assert cfg.asr.chapter_target_sec == 420
+    assert cfg.asr.chapter_cut_search_window_sec == 30
+    assert cfg.asr.chapter_min_silence_sec == 0.4
+    assert cfg.asr.chapter_pad_sec == 0.2
+    assert cfg.asr.chapter_fallback_overlap_sec == 1.5
+    assert cfg.asr.chapter_same_topic_tail_chars == 80
+    assert cfg.asr.chapter_tail_min_topic_sec == 600
+
+    for bad_yaml in [
+        "glossary:\n  enable_chunk_analysis: 'yes'\n",
+        "glossary:\n  chunk_chars_target: 100\n",
+        "glossary:\n  chunk_batch_size: 0\n",
+        "glossary:\n  slide_outline_max_chars: 100\n",
+        "asr:\n  enable_chapter_bias: 1\n",
+        "asr:\n  chapter_target_sec: 10\n",
+        "asr:\n  chapter_pad_sec: 5.0\n",
+        "asr:\n  chapter_tail_min_topic_sec: 10\n",
+    ]:
+        bad_path = tmp_path / "bad.yaml"
+        bad_path.write_text(bad_yaml, encoding="utf-8")
+        with pytest.raises(UserError):
+            load_config(bad_path)
+
+
+def test_slide_entry_and_lecture_metadata_defaults() -> None:
+    meta = LectureMetadata()
+    assert meta.slides == []
+    assert meta.slide_source_kind is None
+    entry = SlideEntry(index=1, title_words=["WMS"], ranked_terms=["WMS"])
+    assert entry.index == 1

@@ -1277,6 +1277,7 @@ class RawSignal:
     reasons: list[str] = field(default_factory=list)
     min_prob: float | None = None
     segment_ids: list[int] = field(default_factory=list)
+    unresolved_reason: str | None = None
 
 
 @dataclass
@@ -1366,10 +1367,10 @@ def _preferred_surface(counts: Counter[str]) -> str:
 def extract_raw_signals(
     raw_segments: list[Segment],
     low_prob_threshold: float = 0.5,
-    max_signals: int = _RAW_SIGNAL_MAX_DEFAULT,
+    max_signals: int | None = _RAW_SIGNAL_MAX_DEFAULT,
 ) -> list[RawSignal]:
     """Quét transcript thô Lượt 1 (Nguồn 3) tìm token/cụm 2 từ bất thường hoặc độ tin cậy thấp."""
-    if max_signals <= 0 or not raw_segments:
+    if (max_signals is not None and max_signals <= 0) or not raw_segments:
         return []
 
     unigram_stats: dict[str, dict[str, Any]] = {}
@@ -1520,7 +1521,8 @@ def extract_raw_signals(
         )
 
     scored.sort(key=lambda item: (-item[0], -item[1].count, item[1].text.casefold()))
-    return [sig for _, sig in scored[:max_signals]]
+    selected = scored if max_signals is None else scored[:max_signals]
+    return [sig for _, sig in selected]
 
 
 def _collect_signal_context_snippets(
