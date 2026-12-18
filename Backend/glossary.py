@@ -353,17 +353,25 @@ _SOURCE_PRIORITY: dict[str, int] = {
     "builtin": 3,
     "asr_raw_high": 4,
     "llm_domain": 5,
+    "related_terms": 6,
 }
+_NON_HOTWORD_ALWAYS = frozenset({"related_terms"})
+_NON_EVIDENCED_SOURCES = frozenset({"llm_domain", "related_terms"})
 
 
 def _source_priority(source: str) -> int:
     """Trả về thứ tự ưu tiên nguồn thuật ngữ cho bias ASR (nhỏ hơn = ưu tiên cao hơn)."""
-    return _SOURCE_PRIORITY.get((source or "").strip().lower(), 6)
+    return _SOURCE_PRIORITY.get((source or "").strip().lower(), 7)
 
 
 def _prioritize_terms(terms: list[Term]) -> list[Term]:
     """Sắp xếp thuật ngữ ổn định theo thứ tự ưu tiên nguồn."""
     return sorted(terms, key=lambda item: _source_priority(item.source))
+
+
+def _filter_hotword_candidates(terms: list[Term], *, evidenced_only: bool) -> list[Term]:
+    blocked = _NON_EVIDENCED_SOURCES if evidenced_only else _NON_HOTWORD_ALWAYS
+    return [item for item in terms if (item.source or "").strip().lower() not in blocked]
 
 
 def _join_terms_within_limits(
@@ -414,10 +422,16 @@ def build_asr_prompt(
     return _join_terms_within_limits(terms, max_chars=max_chars)
 
 
-def build_hotwords(terms: list[Term], cfg: Config) -> str:
-    """Tạo chuỗi hotwords ưu tiên nguồn (user > metadata > user_correction > builtin > asr_raw/doc > llm_domain), theo giới hạn."""
+def build_hotwords(
+    terms: list[Term],
+    cfg: Config,
+    *,
+    evidenced_only: bool = False,
+) -> str:
+    """Tạo chuỗi hotwords ưu tiên nguồn (loại bỏ related_terms và tùy chọn loại llm_domain), theo giới hạn."""
+    candidates = _filter_hotword_candidates(terms, evidenced_only=evidenced_only)
     return _join_terms_within_limits(
-        _prioritize_terms(terms),
+        _prioritize_terms(candidates),
         max_chars=cfg.asr.hotwords_max_chars,
         max_terms=cfg.asr.hotwords_max_terms,
     )
@@ -428,6 +442,7 @@ def build_asr_bias_inputs(
     cfg: Config,
     *,
     topic_label: str | None = None,
+    evidenced_hotwords_only: bool = False,
 ) -> tuple[str | None, str | None]:
     """Định tuyến thuật ngữ thành (initial_prompt, hotwords) theo cấu hình asr.bias."""
     if not cfg.glossary.use_asr or not terms:
@@ -446,12 +461,7 @@ def build_asr_bias_inputs(
         else None
     )
     hotwords = (
-        _join_terms_within_limits(
-            prioritized,
-            max_chars=cfg.asr.hotwords_max_chars,
-            max_terms=cfg.asr.hotwords_max_terms,
-        )
-        or None
+        build_hotwords(prioritized, cfg, evidenced_only=evidenced_hotwords_only) or None
         if cfg.asr.bias in {"hotwords", "both"}
         else None
     )

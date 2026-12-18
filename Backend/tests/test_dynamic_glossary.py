@@ -43,7 +43,7 @@ from dynamic_glossary import (
 )
 from errors import UserError
 from glossary import load_glossary
-from schemas import DetectedTopic, LectureMetadata, Segment, SuspiciousItem, Term, TermCorrectionSuggestion, Word
+from schemas import DetectedTopic, LectureMetadata, Segment, SlideEntry, SuspiciousItem, Term, TermCorrectionSuggestion, Word
 
 
 class FakeLLM:
@@ -791,15 +791,18 @@ def test_build_dynamic_glossary_priority_reordering_and_certain_terms(tmp_path: 
         ' {"term": "KPI", "keep_english": true}]',
     ])
 
+    cfg = Config()
+    cfg.glossary.enable_chunk_analysis = False
     bundle = build_dynamic_glossary(
         segs,
         meta,
         user_terms,
         fake_llm,
-        Config(),
+        cfg,
         glossaries_dir=gdir,
         domain_cache_dir=cache_dir,
     )
+    assert bundle.chunk_stats == {"enabled": False}
     assert isinstance(bundle, DynamicGlossaryBundle)
     assert bundle.topic.domain_slug == "logistics"
 
@@ -1061,3 +1064,122 @@ def test_extract_raw_signals_max_signals_none_returns_all_over_50() -> None:
     assert len(capped) == 50
     assert len(unbounded) >= 60
     assert unbounded[0].unresolved_reason is None
+
+
+def test_build_dynamic_glossary_stage1_chunk_analysis_subtopic_feedback_and_certain_terms(
+    tmp_path: Path,
+) -> None:
+    gdir = tmp_path / "glossaries"
+    gdir.mkdir()
+    cache_dir = tmp_path / "domain_llm"
+    chunk_cache_dir = tmp_path / "chunk_cache"
+    segs = [
+        Segment(id=0, start=0.0, end=2.0, text="Bài giảng nói về VL3 và hệ thống FOO9 trong kho."),
+        Segment(id=1, start=2.0, end=4.0, text="Nhắc lại VL3 cùng mã FOO9 khi kiểm kho."),
+    ]
+    meta = LectureMetadata(
+        title="Quản trị kho vận nâng cao",
+        slide_text="Hệ thống WMS và quản lý kho bãi hiện đại.",
+        slides=[SlideEntry(index=1, title_words=["Kho", "vận"], ranked_terms=["WMS"])],
+    )
+    user_terms = [Term(term="MyUserTerm", variants=[], keep_english=True, source="user")]
+    chunk_reply = json.dumps(
+        {
+            "chunks": [
+                {
+                    "chunk_id": 0,
+                    "chunk_topic": "Quản lý kho vận",
+                    "continues_previous": None,
+                    "subtopics": ["putaway", "cross-docking"],
+                    "slide_refs": [1],
+                    "resolved_terms": [
+                        {
+                            "raw_form": "VL3",
+                            "canonical": "Veo 3",
+                            "keep_english": True,
+                            "evidence": "nói về VL3",
+                            "confidence": "high",
+                        },
+                        {
+                            "raw_form": "FOO9",
+                            "canonical": "FOO9",
+                            "keep_english": True,
+                            "evidence": "hệ thống FOO9",
+                            "confidence": "high",
+                        },
+                    ],
+                    "related_terms": ["putaway", "FOO9"],
+                }
+            ]
+        },
+        ensure_ascii=False,
+    )
+    fake_llm = FakeLLM([
+        '{"domain_slug": "logistics", "domain_label": "Logistics", "topic_summary": "Kho vận", "subtopics": ["WMS"]}',
+        '[{"term": "WMS", "keep_english": true, "vi_equivalent": "quản lý kho"}]',
+        chunk_reply,
+        '[{"term": "Forklift", "keep_english": true}, {"term": "Pallet", "keep_english": true}]',
+    ])
+
+    cfg = Config()
+    cfg.mode = "experiment"
+    cfg.glossary.enable_chunk_analysis = True
+
+    bundle = build_dynamic_glossary(
+        segs,
+        meta,
+        user_terms,
+        fake_llm,
+        cfg,
+        glossaries_dir=gdir,
+        domain_cache_dir=cache_dir,
+        chunk_cache_dir=chunk_cache_dir,
+    )
+
+    # Chunk subtopics merged into topic.subtopics BEFORE fetch_llm_domain_terms was called
+    assert "putaway" in bundle.topic.subtopics
+    assert "cross-docking" in bundle.topic.subtopics
+    assert len(fake_llm.calls) == 4
+    nguon2_prompt = fake_llm.calls[3][1]
+    assert "putaway" in nguon2_prompt
+    assert "cross-docking" in nguon2_prompt
+
+    all_names = [t.term for t in bundle.all_terms]
+    by_name = {t.term: t for t in bundle.all_terms}
+    assert by_name["Veo 3"].source == "asr_raw_high"
+    assert by_name["Forklift"].source == "llm_domain"
+    assert by_name["putaway"].source == "related_terms"
+    assert all_names.index("Veo 3") < all_names.index("Forklift") < all_names.index("putaway")
+
+    # certain_terms strictly excludes llm_domain, related_terms, and uncorroborated FOO9
+    certain_names = {t.term for t in bundle.certain_terms}
+    assert all(t.source in CERTAIN_SOURCES for t in bundle.certain_terms)
+    assert {"MyUserTerm", "WMS", "Veo 3"} <= certain_names
+    assert "Forklift" not in certain_names
+    assert "putaway" not in certain_names
+    assert "FOO9" not in certain_names
+
+    # Uncorroborated identity FOO9 stays unresolved and NOT in all_terms -> still flagged suspicious
+    assert "FOO9" not in all_names
+    assert any(
+        sig.text == "FOO9" and sig.unresolved_reason == "uncorroborated_identity"
+        for sig in bundle.unresolved_signals
+    )
+    suspicious = detect_suspicious_items(
+        segs,
+        segs,
+        low_prob_threshold=0.5,
+        unresolved_signals=bundle.unresolved_signals,
+        known_terms=bundle.all_terms,
+        fallback_segment_ids=set(),
+    )
+    assert any(item.reason == "unresolved_signal" and item.text == "FOO9" for item in suspicious)
+
+    # Stage 1 bundle diagnostics and cache forwarding
+    assert len(bundle.chunk_analyses) == 1
+    assert len(bundle.chunks) == 1
+    assert bundle.slide_terms_map == {1: ["WMS"]}
+    assert bundle.chunk_stats["enabled"] is True
+    assert bundle.chunk_stats["chunks_total"] == 1
+    assert bundle.stats["related_terms"] == 1
+    assert len(list(chunk_cache_dir.glob("*.json"))) == 1

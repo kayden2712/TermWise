@@ -332,3 +332,26 @@ def test_build_asr_bias_inputs_both_priority_and_topic_label() -> None:
     assert prompt is not None and "Logistics" in prompt
     assert "UserTerm" in prompt and "MetaTerm" in prompt
     assert hotwords == "UserTerm, MetaTerm"
+
+
+def test_build_asr_bias_inputs_evidenced_hotwords_and_related_terms_tail() -> None:
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    cfg.asr.bias = "both"
+    cfg.asr.prompt_max_chars = 200
+    cfg.asr.hotwords_max_chars = 200
+    cfg.asr.hotwords_max_terms = 20
+    terms = [
+        Term(term="RelatedOnly", variants=[], source="related_terms"),
+        Term(term="LLMDomainOnly", variants=[], source="llm_domain"),
+        Term(term="RawHighTerm", variants=[], source="asr_raw_high"),
+        Term(term="MetaTerm", variants=[], source="metadata"),
+    ]
+    prompt, hotwords = build_asr_bias_inputs(terms, cfg, evidenced_hotwords_only=True)
+    assert hotwords == "MetaTerm, RawHighTerm"
+    assert prompt == "MetaTerm, RawHighTerm, LLMDomainOnly, RelatedOnly"
+    assert build_hotwords(terms, cfg, evidenced_only=True) == "MetaTerm, RawHighTerm"
+
+    # Even when evidenced_hotwords_only=False (Mode A), related_terms NEVER enters hotwords
+    _, hw_legacy = build_asr_bias_inputs(terms, cfg, evidenced_hotwords_only=False)
+    assert "RelatedOnly" not in (hw_legacy or "")
+    assert build_hotwords(terms, cfg, evidenced_only=False) == "MetaTerm, RawHighTerm, LLMDomainOnly"

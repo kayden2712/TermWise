@@ -342,6 +342,7 @@ def test_run_two_pass_pipeline_reuses_wav_runs_two_passes_and_marks_suspicious(
 
     src = _create_sample_wav(tmp_path / "logistics_talk.wav", duration_s=4.0)
     cfg = load_config(BACKEND_DIR / "config.yaml")
+    cfg.glossary.enable_chunk_analysis = False
     cfg.asr.word_timestamps = False  # Đảm bảo không làm biến đổi cfg gốc
     cfg.llm.use_summary = False
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
 import subprocess
 import sys
 import threading
@@ -128,6 +129,7 @@ class FakeLLM:
             "topic": 0,
             "domain_terms": 0,
             "raw_signals": 0,
+            "chunk_analysis": 0,
             "extract": 0,
             "flow1": 0,
             "flow2": 0,
@@ -168,6 +170,28 @@ class FakeLLM:
         if "chuẩn hóa thuật ngữ bị nhận diện sai" in system:
             self._record_call("raw_signals", system, prompt)
             return json.dumps(self.raw_signals_payload, ensure_ascii=False)
+
+        # 1d-bis. Phân tích thuật ngữ mức chunk (Stage 1)
+        if "phân tích bài giảng và chuẩn hóa thuật ngữ" in system:
+            self._record_call("chunk_analysis", system, prompt)
+            chunk_ids = [int(cid) for cid in re.findall(r"--- Chunk (\d+)\b", prompt)] or [0]
+            return json.dumps(
+                {
+                    "chunks": [
+                        {
+                            "chunk_id": cid,
+                            "chunk_topic": "",
+                            "continues_previous": None if cid == 0 else True,
+                            "subtopics": [],
+                            "slide_refs": [],
+                            "resolved_terms": [],
+                            "related_terms": [],
+                        }
+                        for cid in chunk_ids
+                    ]
+                },
+                ensure_ascii=False,
+            )
 
         # 1e. Trích xuất ứng viên từ bản thô cũ (nếu gọi)
         if "trích xuất thuật ngữ chuyên ngành" in system:

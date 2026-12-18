@@ -1338,6 +1338,13 @@ class DynamicGlossaryBundle:
     unresolved_signals: list[RawSignal]
     stats: dict[str, int]
     warnings: list[str]
+    chunk_analyses: list[Any] = field(default_factory=list)
+    chunks: list[Any] = field(default_factory=list)
+    slide_terms_map: dict[int, list[str]] = field(default_factory=dict)
+    chunk_stats: dict[str, Any] = field(default_factory=dict)
+
+
+CERTAIN_SOURCES = frozenset({"user", "metadata", "user_correction", "builtin", "asr_raw_high"})
 
 
 def _source_rank(source: str) -> int:
@@ -2031,8 +2038,9 @@ def build_dynamic_glossary(
     *,
     glossaries_dir: Path,
     domain_cache_dir: Path | None = None,
+    chunk_cache_dir: Path | None = None,
 ) -> DynamicGlossaryBundle:
-    """Điều phối nhận diện chủ đề và gộp glossary động 4 nguồn theo thứ tự ưu tiên chuẩn."""
+    """Điều phối nhận diện chủ đề và gộp glossary động theo thứ tự ưu tiên chuẩn (hỗ trợ Stage 1 theo cờ)."""
     clean_domains = [slug for slug, _ in list_clean_domains(glossaries_dir)]
     topic, topic_warnings = detect_topic_from_raw(
         raw_segments,
@@ -2048,24 +2056,6 @@ def build_dynamic_glossary(
         safe_explicit_topic,
         glossaries_dir,
     )
-    signals = extract_raw_signals(
-        raw_segments,
-        low_prob_threshold=cfg.asr.low_prob_threshold,
-    )
-    raw_high_terms, unresolved_signals, raw_warnings = resolve_raw_signals(
-        signals,
-        raw_segments,
-        topic,
-        metadata,
-        llm,
-    )
-    llm_domain_terms, domain_warnings = fetch_llm_domain_terms(
-        topic,
-        llm,
-        cache_dir=domain_cache_dir,
-        max_terms=cfg.glossary.llm_domain_max_terms,
-    )
-    reordered_llm_domain = _prioritize_llm_domain_by_raw(llm_domain_terms, raw_segments)
 
     explicit_user_group = [
         Term(
@@ -2093,11 +2083,70 @@ def build_dynamic_glossary(
         item for item in memory_terms if item.source not in {"user", "user_correction", "wiki"}
     ]
 
-    # Thứ tự ưu tiên tuyệt đối: user > metadata > user_correction > builtin > asr_raw_high > llm_domain
+    related_terms: list[Term] = []
+    chunk_analyses: list[Any] = []
+    chunks: list[Any] = []
+    slide_terms_map: dict[int, list[str]] = {}
+    chunk_stats: dict[str, Any] = {"enabled": False}
+
+    if cfg.glossary.enable_chunk_analysis:
+        from chunk_glossary import analyze_chunks
+
+        signals = extract_raw_signals(
+            raw_segments,
+            low_prob_threshold=cfg.asr.low_prob_threshold,
+            max_signals=None,
+        )
+        chunk_res = analyze_chunks(
+            raw_segments,
+            signals,
+            topic,
+            metadata,
+            user_group + metadata_terms + memory_terms,
+            llm,
+            cfg,
+            chunk_cache_dir=chunk_cache_dir,
+        )
+        raw_high_terms = chunk_res.resolved_terms
+        related_terms = chunk_res.related_terms
+        unresolved_signals = chunk_res.unresolved_signals
+        raw_warnings = chunk_res.warnings
+        chunk_analyses = chunk_res.analyses
+        chunks = chunk_res.chunks
+        slide_terms_map = chunk_res.slide_terms_map
+        chunk_stats = chunk_res.stats
+
+        chunk_subtopics = [sub for analysis in chunk_analyses for sub in analysis.subtopics]
+        if chunk_subtopics:
+            topic.subtopics = _dedupe_clean_strings(list(topic.subtopics) + chunk_subtopics)
+    else:
+        signals = extract_raw_signals(
+            raw_segments,
+            low_prob_threshold=cfg.asr.low_prob_threshold,
+        )
+        raw_high_terms, unresolved_signals, raw_warnings = resolve_raw_signals(
+            signals,
+            raw_segments,
+            topic,
+            metadata,
+            llm,
+        )
+
+    llm_domain_terms, domain_warnings = fetch_llm_domain_terms(
+        topic,
+        llm,
+        cache_dir=domain_cache_dir,
+        max_terms=cfg.glossary.llm_domain_max_terms,
+    )
+    reordered_llm_domain = _prioritize_llm_domain_by_raw(llm_domain_terms, raw_segments)
+
+    # Thứ tự ưu tiên tuyệt đối: user > metadata > user_correction > builtin > asr_raw_high > llm_domain > related_terms
     high_priority = merge_terms(user_group, metadata_terms, user_corr_group)
     low_priority = merge_terms(builtin_group, raw_high_terms, reordered_llm_domain)
-    all_terms = merge_terms(high_priority, low_priority, [])
-    certain_terms = [item for item in all_terms if item.source != "llm_domain"]
+    all_terms = merge_terms(high_priority, low_priority, related_terms)
+    certain_terms = [
+        item for item in all_terms if (item.source or "").strip().lower() in CERTAIN_SOURCES
+    ]
 
     stats = {
         "user": len(user_group),
@@ -2109,6 +2158,9 @@ def build_dynamic_glossary(
         "unresolved_signals": len(unresolved_signals),
         "total": len(all_terms),
     }
+    if cfg.glossary.enable_chunk_analysis:
+        stats["related_terms"] = len(related_terms)
+
     warnings = _dedupe_clean_strings(
         topic_warnings + meta_warnings + mem_warnings + raw_warnings + domain_warnings
     )
@@ -2120,10 +2172,12 @@ def build_dynamic_glossary(
         unresolved_signals=unresolved_signals,
         stats=stats,
         warnings=warnings,
+        chunk_analyses=chunk_analyses,
+        chunks=chunks,
+        slide_terms_map=slide_terms_map,
+        chunk_stats=chunk_stats,
     )
 
-
-CERTAIN_SOURCES = frozenset({"user", "metadata", "user_correction", "builtin", "asr_raw_high"})
 
 _SPAN_STRIP_CHARS = " \t\r\n.,;:!?()[]{}\"'“”‘’…"
 _MAX_EDIT_DIFF_SIDE_WORDS = 4
