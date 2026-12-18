@@ -1381,6 +1381,10 @@ def test_context_doc_upload_pptx_txt_413_and_delete_clears_before_run(tmp_path: 
         assert res_txt.status_code == 200
         assert res_txt.json()["filename"] == "notes.txt"
         assert res_txt.json()["char_count"] == len("Tài liệu Docker Compose.")
+        mgr = app.state.session_manager
+        sess_txt = mgr.get_session(session_id, touch=False)
+        assert sess_txt.context_doc_slides == []
+        assert sess_txt.context_doc_kind == "txt"
 
         # 2. Ghi đè bằng .pptx hợp lệ
         with pptx_path.open("rb") as fh:
@@ -1397,6 +1401,10 @@ def test_context_doc_upload_pptx_txt_413_and_delete_clears_before_run(tmp_path: 
         assert res_pptx.status_code == 200
         assert res_pptx.json()["filename"] == "deck.pptx"
         assert res_pptx.json()["char_count"] > 10
+        sess_pptx = mgr.get_session(session_id, touch=False)
+        assert sess_pptx.context_doc_kind == "pptx"
+        assert len(sess_pptx.context_doc_slides) == 1
+        assert "SlideSecretTermX99" in sess_pptx.context_doc_slides[0].ranked_terms
 
         # 3. Quá dung lượng -> 413
         oversized = ("X" * (20 * 1024)).encode("utf-8")
@@ -1434,6 +1442,8 @@ def test_context_doc_upload_pptx_txt_413_and_delete_clears_before_run(tmp_path: 
         assert sess_obj.context_doc_path is None
         assert sess_obj.context_doc_filename is None
         assert sess_obj.context_doc_text is None
+        assert sess_obj.context_doc_slides == []
+        assert sess_obj.context_doc_kind is None
 
         # 6. Chặn 409 khi phiên đang chạy
         with mgr.lock:

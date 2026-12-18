@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from api_schemas import APIError
-from schemas import DetectedTopic, Paragraph, Replacement, Segment, SuspiciousItem, Term
+from schemas import DetectedTopic, Paragraph, Replacement, Segment, SlideEntry, SuspiciousItem, Term
 from summarize import Summary
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,6 +59,8 @@ class SessionData:
     context_doc_path: Path | None = None
     context_doc_filename: str | None = None
     context_doc_text: str | None = None
+    context_doc_slides: list[SlideEntry] = field(default_factory=list)
+    context_doc_kind: str | None = None
 
     stage: str = "chờ xử lý"
     progress: float = 0.0

@@ -214,6 +214,8 @@ class JobWorker:
                 session_dir = session.session_dir
                 context_doc_text = session.context_doc_text
                 context_doc_filename = session.context_doc_filename
+                context_doc_slides = list(session.context_doc_slides)
+                context_doc_kind = session.context_doc_kind
 
             if audio_path is None or not audio_path.exists():
                 raise UserError(
@@ -239,6 +241,8 @@ class JobWorker:
                 company=_nfc_opt(req.company),
                 slide_text=context_doc_text,
                 slide_filename=context_doc_filename,
+                slides=context_doc_slides,
+                slide_source_kind=context_doc_kind,
             )
 
             out_dir = session_dir / "outputs"

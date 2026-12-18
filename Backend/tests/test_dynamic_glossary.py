@@ -29,6 +29,7 @@ from dynamic_glossary import (
     detect_suspicious_items,
     detect_topic_from_raw,
     extract_context_doc_text,
+    extract_context_doc_with_slides,
     extract_correction_suggestions,
     extract_metadata_terms,
     extract_raw_signals,
@@ -207,7 +208,18 @@ def test_extract_context_doc_txt_md_pdf_docx_and_errors(tmp_path: Path) -> None:
     # .pdf
     pdf_file = tmp_path / "slides.pdf"
     pdf_file.write_bytes(_build_minimal_text_pdf("Cross-docking FCL"))
-    assert "Cross-docking FCL" in extract_context_doc_text(pdf_file, max_chars=500)
+    pdf_text, pdf_slides = extract_context_doc_with_slides(pdf_file, max_chars=500)
+    assert "[Page 1]" in pdf_text
+    assert "Cross-docking FCL" in pdf_text
+    assert len(pdf_slides) == 1
+    assert pdf_slides[0].index == 1
+    assert "FCL" in pdf_slides[0].ranked_terms
+    assert extract_context_doc_text(pdf_file, max_chars=500) == pdf_text
+
+    # .txt / .md / .docx return empty slides
+    assert extract_context_doc_with_slides(txt_file, max_chars=15)[1] == []
+    assert extract_context_doc_with_slides(md_file, max_chars=500)[1] == []
+    assert extract_context_doc_with_slides(docx_file, max_chars=500)[1] == []
 
     # Errors: missing, unsupported, empty, corrupt
     with pytest.raises(UserError):

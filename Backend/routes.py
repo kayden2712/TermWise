@@ -49,7 +49,7 @@ from api_schemas import (
 )
 from config import Config
 from dynamic_glossary import (
-    extract_context_doc_text,
+    extract_context_doc_with_slides,
     extract_correction_suggestions,
     list_clean_domains,
     save_user_corrections,
@@ -433,9 +433,10 @@ async def upload_context_doc(
             label_vi="tài liệu ngữ cảnh",
         )
 
-        extracted_text = extract_context_doc_text(
+        extracted_text, extracted_slides = extract_context_doc_with_slides(
             tmp_path, max_chars=cfg.transcript.max_doc_chars
         )
+        doc_kind = ext.lstrip(".") or None
 
         with manager.lock:
             if session.deleted:
@@ -461,6 +462,8 @@ async def upload_context_doc(
             session.context_doc_path = final_path
             session.context_doc_filename = display_name
             session.context_doc_text = extracted_text
+            session.context_doc_slides = extracted_slides
+            session.context_doc_kind = doc_kind
 
         _LOGGER.info(
             "Uploaded context document for session %s (chars=%d)",
@@ -499,6 +502,8 @@ def delete_context_doc(session_id: str, request: Request) -> DeleteContextDocRes
         session.context_doc_path = None
         session.context_doc_filename = None
         session.context_doc_text = None
+        session.context_doc_slides = []
+        session.context_doc_kind = None
 
     _LOGGER.info("Deleted context document for session %s", session.session_id)
     return DeleteContextDocResponse(deleted=True)

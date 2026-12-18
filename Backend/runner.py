@@ -35,7 +35,7 @@ from dynamic_glossary import (
     apply_certain_rules,
     build_dynamic_glossary,
     detect_suspicious_items,
-    extract_context_doc_text,
+    extract_context_doc_with_slides,
     extract_metadata_terms,
     fetch_llm_domain_terms,
     load_accumulated_memory,
@@ -61,6 +61,7 @@ from schemas import (
     Paragraph,
     Replacement,
     Segment,
+    SlideEntry,
     SuspiciousItem,
     Term,
 )
@@ -962,6 +963,8 @@ def main(argv: list[str] | None = None) -> int:
 
         slide_text: str | None = None
         slide_filename: str | None = None
+        slides: list[SlideEntry] = []
+        slide_source_kind: str | None = None
         if args.slide:
             slide_path = Path(args.slide)
             if not slide_path.exists() or not slide_path.is_file():
@@ -978,8 +981,11 @@ def main(argv: list[str] | None = None) -> int:
                     ),
                     hint_vi="Hãy nén hoặc cắt bớt dung lượng tài liệu trước khi chạy.",
                 )
-            slide_text = extract_context_doc_text(slide_path, max_chars=cfg.transcript.max_doc_chars)
+            slide_text, slides = extract_context_doc_with_slides(
+                slide_path, max_chars=cfg.transcript.max_doc_chars
+            )
             slide_filename = slide_path.name
+            slide_source_kind = slide_path.suffix.lower().lstrip(".") or None
 
         metadata = LectureMetadata(
             topic=unicodedata.normalize("NFC", args.domain).strip() if args.domain else None,
@@ -991,6 +997,8 @@ def main(argv: list[str] | None = None) -> int:
             company=unicodedata.normalize("NFC", args.company).strip() if args.company else None,
             slide_text=slide_text,
             slide_filename=slide_filename,
+            slides=slides,
+            slide_source_kind=slide_source_kind,
         )
 
         llm_flow1, llm_flow2, llm_summary, llm_glossary = _build_cli_llms(cfg)

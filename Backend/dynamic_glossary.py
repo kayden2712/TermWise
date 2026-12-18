@@ -29,6 +29,7 @@ from schemas import (
     LectureMetadata,
     Replacement,
     Segment,
+    SlideEntry,
     SuspiciousItem,
     Term,
     TermCorrectionSuggestion,
@@ -143,7 +144,16 @@ def _extract_pptx_slide_text(xml_bytes: bytes) -> str:
     return "\n".join(loose)
 
 
-def _extract_pptx(target: Path) -> str:
+def _build_slide_entry(index: int, cleaned_text: str) -> SlideEntry:
+    first_line = next((ln.strip() for ln in cleaned_text.splitlines() if ln.strip()), "")
+    return SlideEntry(
+        index=index,
+        title_words=first_line.split(),
+        ranked_terms=extract_local_ranked_terms_from_text(cleaned_text),
+    )
+
+
+def _extract_pptx(target: Path) -> tuple[str, list[SlideEntry]]:
     try:
         with zipfile.ZipFile(target, "r") as zf:
             _validate_zip_entries_safe(zf, target.name)
@@ -155,8 +165,9 @@ def _extract_pptx(target: Path) -> str:
 
             slide_entries.sort(key=lambda item: item[0])
             remaining_bytes = _MAX_PPTX_UNCOMPRESSED_BYTES
-            slides_text: list[str] = []
-            for _, info in slide_entries:
+            blocks: list[str] = []
+            slides: list[SlideEntry] = []
+            for slide_num, info in slide_entries:
                 with zf.open(info, "r") as handle:
                     raw_xml = handle.read(remaining_bytes + 1)
                 if len(raw_xml) > remaining_bytes:
@@ -165,9 +176,10 @@ def _extract_pptx(target: Path) -> str:
                         hint_vi="Hãy giảm dung lượng slide hoặc chuyển sang .pdf/.txt.",
                     )
                 remaining_bytes -= len(raw_xml)
-                slide_text = _extract_pptx_slide_text(raw_xml)
+                slide_text = _nfc(_extract_pptx_slide_text(raw_xml)).strip()
                 if slide_text:
-                    slides_text.append(slide_text)
+                    blocks.append(f"[Slide {slide_num}]\n{slide_text}")
+                    slides.append(_build_slide_entry(slide_num, slide_text))
     except UserError:
         raise
     except Exception:
@@ -176,13 +188,13 @@ def _extract_pptx(target: Path) -> str:
             hint_vi="Kiểm tra lại tệp .pptx hoặc chuyển sang .pdf/.txt.",
         ) from None
 
-    text = _nfc("\n".join(slides_text)).strip()
+    text = "\n".join(blocks).strip()
     if not text:
         raise UserError(
             message_vi=f"Không trích xuất được chữ từ tệp '{target.name}' (slide có thể chỉ chứa ảnh).",
             hint_vi="Hãy dùng slide có văn bản hoặc xuất sang .pdf/.txt.",
         )
-    return text
+    return text, slides
 
 
 def _extract_docx(target: Path) -> str:
@@ -213,31 +225,33 @@ def _extract_docx(target: Path) -> str:
     return text
 
 
-def _extract_pdf(target: Path) -> str:
+def _extract_pdf(target: Path) -> tuple[str, list[SlideEntry]]:
     try:
         reader = PdfReader(str(target))
-        pages_text: list[str] = []
-        for page in reader.pages:
-            extracted = page.extract_text() or ""
-            if extracted.strip():
-                pages_text.append(extracted)
+        blocks: list[str] = []
+        slides: list[SlideEntry] = []
+        for page_num, page in enumerate(reader.pages, start=1):
+            extracted = _nfc(page.extract_text() or "").strip()
+            if extracted:
+                blocks.append(f"[Page {page_num}]\n{extracted}")
+                slides.append(_build_slide_entry(page_num, extracted))
     except Exception:
         raise UserError(
             message_vi=f"Không thể đọc tệp PDF '{target.name}' (tệp có thể bị hỏng hoặc được bảo vệ).",
             hint_vi="Kiểm tra lại tệp PDF hoặc chuyển tài liệu sang .txt/.md.",
         ) from None
 
-    text = _nfc("\n".join(pages_text)).strip()
+    text = "\n".join(blocks).strip()
     if not text:
         raise UserError(
             message_vi=f"Không trích xuất được chữ từ tệp PDF '{target.name}' (có thể là PDF quét ảnh).",
             hint_vi="Hãy dùng tệp PDF có lớp văn bản hoặc chuyển sang định dạng .txt/.md.",
         )
-    return text
+    return text, slides
 
 
-def extract_context_doc_text(path: Path, max_chars: int) -> str:
-    """Trích xuất văn bản từ .txt/.md/.pdf/.docx/.pptx, chuẩn hóa NFC và cắt tối đa max_chars."""
+def extract_context_doc_with_slides(path: Path, max_chars: int) -> tuple[str, list[SlideEntry]]:
+    """Trích xuất văn bản và toàn bộ danh sách SlideEntry trước khi cắt văn bản theo max_chars."""
     target = Path(path)
     if not target.exists() or not target.is_file():
         raise UserError(
@@ -252,6 +266,7 @@ def extract_context_doc_text(path: Path, max_chars: int) -> str:
             hint_vi="Chỉ hỗ trợ tệp .txt, .md, .pdf, .docx hoặc .pptx.",
         )
 
+    slides: list[SlideEntry] = []
     if suffix in {".txt", ".md"}:
         try:
             raw_text = target.read_text(encoding="utf-8-sig")
@@ -267,21 +282,82 @@ def extract_context_doc_text(path: Path, max_chars: int) -> str:
                 hint_vi="Hãy chọn tệp có nội dung văn bản.",
             )
     elif suffix == ".pdf":
-        text = _extract_pdf(target)
+        text, slides = _extract_pdf(target)
     elif suffix == ".docx":
         text = _extract_docx(target)
     else:
-        text = _extract_pptx(target)
+        text, slides = _extract_pptx(target)
 
     if max_chars <= 0:
-        return ""
+        return "", slides
     if len(text) > max_chars:
-        return text[:max_chars].rstrip()
+        return text[:max_chars].rstrip(), slides
+    return text, slides
+
+
+def extract_context_doc_text(path: Path, max_chars: int) -> str:
+    """Trích xuất văn bản từ .txt/.md/.pdf/.docx/.pptx, chuẩn hóa NFC và cắt tối đa max_chars."""
+    text, _ = extract_context_doc_with_slides(path, max_chars)
     return text
 
 
 def _is_keep_english(term: str) -> bool:
     return not bool(_VIETNAMESE_DIACRITICS_RE.search(term))
+
+
+def _clean_local_term(raw_term: str) -> str | None:
+    cleaned = _nfc(raw_term).strip(" \t\r\n.,;:!?()[]{}\"'")
+    if len(cleaned) < 2 or cleaned.isdigit() or cleaned.lower() in _COMMON_ENGLISH_SKIP:
+        return None
+    return cleaned
+
+
+def _iter_local_term_candidates(text: str) -> list[tuple[str, bool | None]]:
+    """Trích ứng viên thuật ngữ theo bucket ưu tiên: viết tắt/mã số trước, rồi cụm/tên riêng."""
+    normalized = _nfc(text)
+    candidates: list[tuple[str, bool | None]] = []
+
+    for regex in (_ACRONYM_OR_ALNUM_RE, _HYPHENATED_FOREIGN_RE, _CAMELCASE_RE):
+        for match in regex.finditer(normalized):
+            cleaned = _clean_local_term(match.group(0))
+            if cleaned is not None:
+                candidates.append((cleaned, True))
+
+    for match in _MULTI_CAP_PHRASE_RE.finditer(normalized):
+        phrase = match.group(0).strip()
+        if all(_is_ascii_or_viet_stopword(w) for w in phrase.split()):
+            continue
+        cleaned = _clean_local_term(phrase)
+        if cleaned is not None:
+            candidates.append((cleaned, None))
+
+    for match in _FOREIGN_LATIN_WORD_RE.finditer(normalized):
+        word = match.group(0)
+        if _VIETNAMESE_DIACRITICS_RE.search(word):
+            continue
+        lower_word = word.lower()
+        if lower_word in _VIETNAMESE_STOPWORDS or lower_word in _COMMON_ENGLISH_SKIP:
+            continue
+        if (word[0].isupper() and _is_weird_latin_token(word)) or _FOREIGN_LETTER_HINT_RE.search(word):
+            cleaned = _clean_local_term(word)
+            if cleaned is not None:
+                candidates.append((cleaned, True))
+
+    return candidates
+
+
+def extract_local_ranked_terms_from_text(text: str) -> list[str]:
+    """Trích thuật ngữ cục bộ ưu tiên viết tắt/mã số rồi cụm/tên riêng, khử trùng lặp không phân biệt hoa thường."""
+    if not isinstance(text, str) or not text.strip():
+        return []
+    seen: set[str] = set()
+    ranked: list[str] = []
+    for term, _ in _iter_local_term_candidates(text):
+        key = term.casefold()
+        if key not in seen:
+            seen.add(key)
+            ranked.append(term)
+    return ranked
 
 
 def _add_term_entry(
@@ -291,14 +367,10 @@ def _add_term_entry(
     keep_english: bool | None = None,
     vi_equivalent: str | None = None,
 ) -> None:
-    cleaned = _nfc(raw_term).strip(" \t\r\n.,;:!?()[]{}\"'")
-    if len(cleaned) < 2:
-        return
-    if cleaned.isdigit():
+    cleaned = _clean_local_term(raw_term)
+    if cleaned is None:
         return
     key = cleaned.lower()
-    if key in _COMMON_ENGLISH_SKIP:
-        return
 
     resolved_keep = _is_keep_english(cleaned) if keep_english is None else keep_english
     cleaned_vi = _nfc(vi_equivalent).strip() if isinstance(vi_equivalent, str) and vi_equivalent.strip() else None
@@ -335,33 +407,8 @@ def _extract_local_metadata_candidates(metadata: LectureMetadata) -> dict[str, T
     for raw_field in text_fields:
         if not isinstance(raw_field, str) or not raw_field.strip():
             continue
-        text = _nfc(raw_field)
-
-        for match in _ACRONYM_OR_ALNUM_RE.finditer(text):
-            _add_term_entry(store, match.group(0), keep_english=True)
-
-        for match in _HYPHENATED_FOREIGN_RE.finditer(text):
-            _add_term_entry(store, match.group(0), keep_english=True)
-
-        for match in _CAMELCASE_RE.finditer(text):
-            _add_term_entry(store, match.group(0), keep_english=True)
-
-        for match in _MULTI_CAP_PHRASE_RE.finditer(text):
-            phrase = match.group(0).strip()
-            words = phrase.split()
-            if all(_is_ascii_or_viet_stopword(w) for w in words):
-                continue
-            _add_term_entry(store, phrase)
-
-        for match in _FOREIGN_LATIN_WORD_RE.finditer(text):
-            word = match.group(0)
-            if _VIETNAMESE_DIACRITICS_RE.search(word):
-                continue
-            lower_word = word.lower()
-            if lower_word in _VIETNAMESE_STOPWORDS or lower_word in _COMMON_ENGLISH_SKIP:
-                continue
-            if (word[0].isupper() and _is_weird_latin_token(word)) or _FOREIGN_LETTER_HINT_RE.search(word):
-                _add_term_entry(store, word, keep_english=True)
+        for term, keep_eng in _iter_local_term_candidates(raw_field):
+            _add_term_entry(store, term, keep_english=keep_eng)
 
     return store
 
