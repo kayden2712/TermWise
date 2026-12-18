@@ -1,15 +1,26 @@
-"""Stage 2: gom chương theo chủ đề và cắt ranh giới khoảng lặng mềm thuần Python."""
+"""Stage 2: gom chương theo chủ đề, cắt khoảng lặng mềm và định tuyến thuật ngữ thuần Python."""
 
 from __future__ import annotations
 
+import re
 import unicodedata
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 
 from rapidfuzz import fuzz
 
 from chunk_glossary import ChunkAnalysis, TranscriptChunk, normalize_signal_key
 from config import Config
-from schemas import Segment
+from dynamic_glossary import _ACRONYM_OR_ALNUM_RE, _is_keep_english
+from glossary import (
+    _VIETNAMESE_DIACRITICS_RE,
+    _normalize_match_text,
+    _prioritize_terms,
+    _source_priority,
+    build_asr_bias_inputs,
+    build_asr_prompt,
+)
+from schemas import LectureMetadata, Segment, Term
 
 _TOPIC_FUZZY_THRESHOLD = 75.0
 _TOPIC_EARLY_CLOSE_RATIO = 0.6
@@ -17,6 +28,18 @@ _TOPIC_MAX_CHAPTER_RATIO = 1.15
 _MICRO_CHAPTER_RATIO = 0.35
 _MICRO_MERGE_MAX_RATIO = 1.5
 _FLOAT_EPS = 1e-9
+
+_GLOBAL_CORE_MAX_TERMS = 5
+_CHAPTER_EVIDENCED_MAX_TERMS = 15
+_LEXICAL_FUZZY_THRESHOLD = 72.0
+_LEXICAL_MIN_FUZZY_CHARS = 4
+_LEXICAL_MAX_NGRAM_WORDS = 4
+_GLOBAL_CORE_SOURCES = frozenset({"user", "metadata", "user_correction"})
+_NON_EVIDENCED_SOURCES = frozenset({"llm_domain", "related_terms"})
+_CONFIRMED_SOURCES = frozenset(
+    {"user", "metadata", "doc", "asr_raw", "user_correction", "builtin", "asr_raw_high"}
+)
+_WORD_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 
 
 @dataclass
@@ -42,6 +65,16 @@ class ChapterCut:
     audio_end_sec: float
     ideal_cut_sec: float | None
     used_fallback_overlap: bool
+
+
+@dataclass
+class ChapterBiasPlan:
+    chapter_id: int
+    evidenced_terms: list[Term]
+    prompt_only_terms: list[Term]
+    initial_prompt: str | None
+    hotwords: str | None
+    tail_applied: bool
 
 
 def _dedupe_texts(items: list[str]) -> list[str]:
@@ -298,3 +331,427 @@ def plan_chapter_audio_cuts(
         )
         for i, ch in enumerate(chapters)
     ]
+
+
+def should_use_chapter_bias(
+    cfg: Config,
+    *,
+    duration_s: float,
+    certain_terms: list[Term],
+    chunk_count: int,
+) -> tuple[bool, str]:
+    """Kiểm tra điều kiện kích hoạt Stage 2 theo thứ tự cấu hình và ngưỡng bài giảng."""
+    if not cfg.asr.enable_chapter_bias:
+        return False, "chapter_bias_disabled"
+    if not cfg.glossary.use_two_pass:
+        return False, "two_pass_disabled"
+    if not cfg.glossary.use_asr:
+        return False, "use_asr_disabled"
+    if not cfg.glossary.enable_chunk_analysis:
+        return False, "chunk_analysis_disabled"
+    if chunk_count < 2:
+        return False, "insufficient_chunks"
+
+    evidenced_count = sum(
+        1
+        for item in certain_terms
+        if (item.source or "").strip().lower() not in _NON_EVIDENCED_SOURCES
+    )
+    if (
+        duration_s > float(cfg.asr.chapter_trigger_min_duration_sec)
+        or evidenced_count > cfg.asr.chapter_trigger_min_terms
+    ):
+        return True, "triggered"
+    return False, "below_threshold"
+
+
+def _is_acronym_or_alnum_code(text: str) -> bool:
+    return any(
+        len(m.group(0)) >= 2 and any(ch.isalpha() for ch in m.group(0))
+        for m in _ACRONYM_OR_ALNUM_RE.finditer(text)
+    )
+
+
+def _build_chapter_haystack(
+    chapter: ChapterPlan,
+) -> tuple[str, str, dict[int, dict[str, bool]]]:
+    raw_parts = [chapter.raw_text, *chapter.chunk_topics, *chapter.subtopics]
+    raw_joined = " ".join(
+        unicodedata.normalize("NFC", part).strip()
+        for part in raw_parts
+        if isinstance(part, str) and part.strip()
+    )
+    norm_joined = _normalize_match_text(raw_joined)
+    tokens = [
+        (_normalize_match_text(tok), bool(_VIETNAMESE_DIACRITICS_RE.search(tok)))
+        for tok in _WORD_TOKEN_RE.findall(raw_joined)
+    ]
+    tokens = [(norm, has_viet) for norm, has_viet in tokens if norm]
+
+    ngrams_by_wc: dict[int, dict[str, bool]] = {}
+    for wc in range(1, _LEXICAL_MAX_NGRAM_WORDS + 1):
+        if len(tokens) < wc:
+            break
+        bucket = ngrams_by_wc.setdefault(wc, {})
+        for idx in range(len(tokens) - wc + 1):
+            window = tokens[idx : idx + wc]
+            gram = " ".join(tok_norm for tok_norm, _ in window)
+            no_viet = not any(has_viet for _, has_viet in window)
+            bucket[gram] = bucket.get(gram, False) or no_viet
+
+    return raw_joined.lower(), norm_joined, ngrams_by_wc
+
+
+def _match_term_to_chapter(
+    term: Term,
+    raw_lower: str,
+    norm_joined: str,
+    ngrams_by_wc: dict[int, dict[str, bool]],
+) -> float:
+    if not raw_lower:
+        return 0.0
+
+    best_score = 0.0
+    for pattern in (term.term, *term.variants):
+        if not isinstance(pattern, str):
+            continue
+        cleaned = unicodedata.normalize("NFC", pattern).strip()
+        pat_norm = _normalize_match_text(cleaned)
+        if not pat_norm:
+            continue
+
+        is_ascii_pat = not bool(_VIETNAMESE_DIACRITICS_RE.search(cleaned))
+        guard_viet = is_ascii_pat and term.keep_english
+        target_text = raw_lower if guard_viet else norm_joined
+        if pat_norm in target_text and re.search(rf"(?<!\w){re.escape(pat_norm)}(?!\w)", target_text):
+            return 100.0
+
+        pat_words = _WORD_TOKEN_RE.findall(pat_norm)
+        pat_gram = " ".join(pat_words)
+        if not pat_gram:
+            continue
+
+        wc = len(pat_words)
+        exact_bucket = ngrams_by_wc.get(wc, {})
+        if pat_gram in exact_bucket and (not guard_viet or exact_bucket[pat_gram]):
+            return 100.0
+
+        if len(pat_gram) < _LEXICAL_MIN_FUZZY_CHARS:
+            continue
+
+        for target_wc in {max(1, wc - 1), wc, wc + 1}:
+            for ngram, no_viet in ngrams_by_wc.get(target_wc, {}).items():
+                if guard_viet and not no_viet:
+                    continue
+                if len(ngram) < _LEXICAL_MIN_FUZZY_CHARS:
+                    continue
+                if 200 * min(len(ngram), len(pat_gram)) < int(_LEXICAL_FUZZY_THRESHOLD) * (
+                    len(ngram) + len(pat_gram)
+                ):
+                    continue
+                score = float(fuzz.ratio(pat_gram, ngram))
+                if score >= _LEXICAL_FUZZY_THRESHOLD and score > best_score:
+                    best_score = score
+
+    return best_score
+
+
+def _trim_tail_word_boundary(text: str | None, max_chars: int) -> str:
+    if not isinstance(text, str) or max_chars <= 0:
+        return ""
+    cleaned = " ".join(unicodedata.normalize("NFC", text).split())
+    if not cleaned:
+        return ""
+    if len(cleaned) <= max_chars:
+        return cleaned
+    candidate = cleaned[-max_chars:]
+    # Tránh cắt ngang chữ đầu tiên của đoạn nối nếu vị trí cắt rơi vào giữa một từ.
+    if not cleaned[-max_chars - 1].isspace() and not candidate[0].isspace():
+        space_idx = candidate.find(" ")
+        if space_idx == -1:
+            return ""
+        candidate = candidate[space_idx:]
+    return candidate.strip()
+
+
+def route_chapter_terms(
+    chapter: ChapterPlan,
+    *,
+    all_terms: list[Term],
+    certain_terms: list[Term],
+    slide_terms_map: dict[int, list[str]],
+    metadata: LectureMetadata,
+    topic_label: str | None,
+    cfg: Config,
+    prev_pass2_text: str | None = None,
+) -> ChapterBiasPlan:
+    """Định tuyến thuật ngữ trọng tâm theo chương và ghép nối đuôi cùng chủ đề có điều kiện."""
+    evidenced_pool_input = [
+        item
+        for item in certain_terms
+        if (item.source or "").strip().lower() not in _NON_EVIDENCED_SOURCES
+    ]
+    certain_by_key: dict[str, Term] = {}
+    confirmed_keys: set[str] = set()
+    for item in evidenced_pool_input:
+        key = normalize_signal_key(item.term)
+        if not key:
+            continue
+        existing = certain_by_key.get(key)
+        if existing is None or _source_priority(item.source) < _source_priority(existing.source):
+            certain_by_key[key] = item
+        if (item.source or "").strip().lower() in _CONFIRMED_SOURCES:
+            confirmed_keys.add(key)
+            for var in item.variants:
+                vkey = normalize_signal_key(var)
+                if vkey:
+                    confirmed_keys.add(vkey)
+
+    seen_keys: set[str] = set()
+    global_core: list[Term] = []
+
+    for raw_meta in (metadata.speaker, metadata.company):
+        if not isinstance(raw_meta, str):
+            continue
+        cleaned = unicodedata.normalize("NFC", raw_meta).strip()
+        key = normalize_signal_key(cleaned)
+        if not key or key in seen_keys:
+            continue
+        term_obj = certain_by_key.get(key) or Term(
+            term=cleaned,
+            variants=[],
+            keep_english=_is_keep_english(cleaned),
+            source="metadata",
+        )
+        seen_keys.add(key)
+        global_core.append(term_obj)
+        if len(global_core) >= _GLOBAL_CORE_MAX_TERMS:
+            break
+
+    if len(global_core) < _GLOBAL_CORE_MAX_TERMS:
+        core_candidates = sorted(
+            [
+                item
+                for item in evidenced_pool_input
+                if (item.source or "").strip().lower() in _GLOBAL_CORE_SOURCES
+            ],
+            key=lambda item: (
+                _source_priority(item.source),
+                not _is_acronym_or_alnum_code(item.term),
+            ),
+        )
+        for item in core_candidates:
+            key = normalize_signal_key(item.term)
+            if not key or key in seen_keys:
+                continue
+            seen_keys.add(key)
+            global_core.append(item)
+            if len(global_core) >= _GLOBAL_CORE_MAX_TERMS:
+                break
+
+    # Kênh chính: tra trực tiếp slide_refs -> slide_terms_map
+    chapter_evidenced: list[Term] = []
+    slide_freq: Counter[str] = Counter()
+    slide_display: dict[str, str] = {}
+    slide_first_pos: dict[str, int] = {}
+    pos = 0
+    for ref in dict.fromkeys(chapter.slide_refs):
+        per_slide_seen: set[str] = set()
+        for raw_term in slide_terms_map.get(ref, ()):
+            if not isinstance(raw_term, str):
+                continue
+            cleaned = unicodedata.normalize("NFC", raw_term).strip()
+            key = normalize_signal_key(cleaned)
+            if (
+                not key
+                or len(cleaned) < 2
+                or cleaned.isdigit()
+                or not any(ch.isalnum() for ch in cleaned)
+                or key in seen_keys
+                or key in per_slide_seen
+            ):
+                continue
+            per_slide_seen.add(key)
+            slide_freq[key] += 1
+            if key not in slide_display:
+                slide_display[key] = cleaned
+                slide_first_pos[key] = pos
+                pos += 1
+
+    ranked_slide_keys = sorted(
+        slide_freq.keys(),
+        key=lambda k: (
+            -(1 if k in confirmed_keys else 0),
+            -(1 if _is_acronym_or_alnum_code(slide_display[k]) else 0),
+            -slide_freq[k],
+            slide_first_pos[k],
+        ),
+    )
+    for key in ranked_slide_keys:
+        if len(chapter_evidenced) >= _CHAPTER_EVIDENCED_MAX_TERMS:
+            break
+        term_obj = certain_by_key.get(key) or Term(
+            term=slide_display[key],
+            variants=[],
+            keep_english=_is_keep_english(slide_display[key]),
+            source="metadata",
+        )
+        seen_keys.add(key)
+        chapter_evidenced.append(term_obj)
+
+    haystack: tuple[str, str, dict[int, dict[str, bool]]] | None = None
+
+    def _get_haystack() -> tuple[str, str, dict[int, dict[str, bool]]]:
+        nonlocal haystack
+        if haystack is None:
+            haystack = _build_chapter_haystack(chapter)
+        return haystack
+
+    # Kênh thứ cấp: khớp từ vựng + chủ đề chunk trên phần certain_terms còn lại (ưu tiên giữ asr_raw_high khớp chunk)
+    if len(chapter_evidenced) < _CHAPTER_EVIDENCED_MAX_TERMS:
+        raw_lower, norm_joined, ngrams_by_wc = _get_haystack()
+        lex_matches: list[tuple[float, int, int, int, Term]] = []
+        for idx, item in enumerate(evidenced_pool_input):
+            key = normalize_signal_key(item.term)
+            if not key or key in seen_keys:
+                continue
+            score = _match_term_to_chapter(item, raw_lower, norm_joined, ngrams_by_wc)
+            if score >= _LEXICAL_FUZZY_THRESHOLD:
+                prio = _source_priority(item.source)
+                tier = 0 if prio <= 2 else (1 if (item.source or "").strip().lower() == "asr_raw_high" else 2)
+                lex_matches.append((-score, tier, prio, idx, item))
+
+        lex_matches.sort(key=lambda entry: entry[:4])
+        for _, _, _, _, item in lex_matches:
+            if len(chapter_evidenced) >= _CHAPTER_EVIDENCED_MAX_TERMS:
+                break
+            key = normalize_signal_key(item.term)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            chapter_evidenced.append(item)
+
+    evidenced_terms = global_core + chapter_evidenced
+
+    # Ngữ cảnh mềm chỉ vào initial_prompt: llm_domain khớp chương (hạng 5) + related_terms (hạng 6)
+    raw_lower, norm_joined, ngrams_by_wc = _get_haystack()
+    llm_matches: list[tuple[float, int, Term]] = []
+    for idx, item in enumerate(all_terms):
+        if (item.source or "").strip().lower() != "llm_domain":
+            continue
+        key = normalize_signal_key(item.term)
+        if not key or key in seen_keys:
+            continue
+        score = _match_term_to_chapter(item, raw_lower, norm_joined, ngrams_by_wc)
+        if score >= _LEXICAL_FUZZY_THRESHOLD:
+            llm_matches.append((-score, idx, item))
+
+    llm_matches.sort(key=lambda entry: entry[:2])
+    matched_llm_domain: list[Term] = []
+    for _, _, item in llm_matches:
+        key = normalize_signal_key(item.term)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        matched_llm_domain.append(item)
+
+    related_prompt_terms: list[Term] = []
+    for raw_rel in chapter.related_terms:
+        if not isinstance(raw_rel, str):
+            continue
+        cleaned = unicodedata.normalize("NFC", raw_rel).strip()
+        key = normalize_signal_key(cleaned)
+        if not key or key in seen_keys:
+            continue
+        seen_keys.add(key)
+        related_prompt_terms.append(
+            Term(
+                term=cleaned,
+                variants=[],
+                keep_english=_is_keep_english(cleaned),
+                source="related_terms",
+            )
+        )
+
+    prompt_only_terms = matched_llm_domain + related_prompt_terms
+    combined_terms = evidenced_terms + prompt_only_terms
+
+    if not cfg.glossary.use_asr:
+        return ChapterBiasPlan(
+            chapter_id=chapter.chapter_id,
+            evidenced_terms=evidenced_terms,
+            prompt_only_terms=prompt_only_terms,
+            initial_prompt=None,
+            hotwords=None,
+            tail_applied=False,
+        )
+
+    want_tail = (
+        cfg.asr.bias in {"initial_prompt", "both"}
+        and chapter.same_topic_as_previous
+        and float(chapter.topic_total_duration_sec) > float(cfg.asr.chapter_tail_min_topic_sec)
+        and cfg.asr.chapter_same_topic_tail_chars > 0
+        and isinstance(prev_pass2_text, str)
+        and bool(prev_pass2_text.strip())
+    )
+
+    tail = ""
+    core_prefix = ""
+    if want_tail:
+        if global_core or (isinstance(topic_label, str) and topic_label.strip()):
+            core_prefix = build_asr_prompt(
+                _prioritize_terms(global_core),
+                max_chars=cfg.asr.prompt_max_chars,
+                topic_label=topic_label,
+            )
+        sep_reserve = 2 if (core_prefix or combined_terms) else 0
+        remaining_after_core = cfg.asr.prompt_max_chars - len(core_prefix) - sep_reserve
+        if remaining_after_core > 0:
+            tail = _trim_tail_word_boundary(
+                prev_pass2_text,
+                min(cfg.asr.chapter_same_topic_tail_chars, remaining_after_core),
+            )
+
+    if tail:
+        terms_budget = cfg.asr.prompt_max_chars - len(tail) - (2 if (core_prefix or combined_terms) else 0)
+        if combined_terms and terms_budget > 0:
+            prompt_cfg = replace(cfg, asr=replace(cfg.asr, prompt_max_chars=terms_budget))
+            prompt_body, hotwords = build_asr_bias_inputs(
+                combined_terms,
+                prompt_cfg,
+                topic_label=topic_label,
+                evidenced_hotwords_only=True,
+            )
+        else:
+            prompt_body = core_prefix or None
+            _, hotwords = build_asr_bias_inputs(
+                combined_terms,
+                cfg,
+                topic_label=topic_label,
+                evidenced_hotwords_only=True,
+            )
+
+        if prompt_body:
+            clean_body = prompt_body.rstrip()
+            sep = " " if clean_body.endswith((".", "!", "?")) else ". "
+            initial_prompt = f"{clean_body}{sep}{tail}"
+        else:
+            initial_prompt = tail
+        tail_applied = True
+    else:
+        initial_prompt, hotwords = build_asr_bias_inputs(
+            combined_terms,
+            cfg,
+            topic_label=topic_label,
+            evidenced_hotwords_only=True,
+        )
+        tail_applied = False
+
+    return ChapterBiasPlan(
+        chapter_id=chapter.chapter_id,
+        evidenced_terms=evidenced_terms,
+        prompt_only_terms=prompt_only_terms,
+        initial_prompt=initial_prompt,
+        hotwords=hotwords,
+        tail_applied=tail_applied,
+    )
