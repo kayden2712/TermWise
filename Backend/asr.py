@@ -42,7 +42,7 @@ _LOGGER = logging.getLogger(__name__)
 class ASRBackend(Protocol):
     def transcribe(
         self,
-        wav: Path,
+        wav: Path | Any,
         initial_prompt: str | None = None,
         hotwords: str | None = None,
         *,
@@ -53,7 +53,7 @@ class ASRBackend(Protocol):
 
 def _invoke_backend_transcribe(
     backend: ASRBackend,
-    wav: Path,
+    wav: Path | Any,
     initial_prompt: str | None,
     hotwords: str | None,
     pipeline: str | None,
@@ -120,14 +120,17 @@ def _decode_audio_compat(wav: Path, sampling_rate: int = 16000) -> Any:
     return np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def _call_with_audio_compat(runner: Any, wav: Path, **kwargs: Any) -> Any:
-    """Gọi runner.transcribe(str(wav)), tự fallback sang mảng PyAV nếu av.open từ chối metadata_errors."""
+def _call_with_audio_compat(runner: Any, wav: Path | Any, **kwargs: Any) -> Any:
+    """Gọi runner.transcribe trực tiếp nếu wav là mảng âm thanh, ngược lại truyền str(wav) + fallback PyAV."""
+    if not isinstance(wav, (str, Path)):
+        return runner.transcribe(wav, **kwargs)
+    wav_path = Path(wav)
     try:
-        return runner.transcribe(str(Path(wav)), **kwargs)
+        return runner.transcribe(str(wav_path), **kwargs)
     except TypeError as exc:
         if "metadata_errors" not in str(exc):
             raise
-        audio_arr = _decode_audio_compat(wav)
+        audio_arr = _decode_audio_compat(wav_path)
         return runner.transcribe(audio_arr, **kwargs)
 
 
@@ -328,7 +331,7 @@ class FasterWhisperBackend:
 
     def transcribe(
         self,
-        wav: Path,
+        wav: Path | Any,
         initial_prompt: str | None = None,
         hotwords: str | None = None,
         *,

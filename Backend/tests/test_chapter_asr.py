@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import sys
+import wave
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -16,13 +18,18 @@ from chapter_asr import (
     ChapterCut,
     ChapterPlan,
     group_chunks_into_chapters,
+    load_wav_mono_16k_float32,
     plan_chapter_audio_cuts,
     route_chapter_terms,
+    run_chapter_pass2,
     should_use_chapter_bias,
+    stitch_chapter_segments,
 )
 from chunk_glossary import ChunkAnalysis, TranscriptChunk
 from config import Config
-from schemas import LectureMetadata, Segment, Term
+from dynamic_glossary import DynamicGlossaryBundle
+from errors import PipelineCancelled
+from schemas import DetectedTopic, LectureMetadata, Segment, Term, Word, validate_segments
 
 
 def _make_chunk(chunk_id: int, start_sec: float, end_sec: float, text: str | None = None) -> TranscriptChunk:
@@ -723,3 +730,445 @@ def test_route_chapter_terms_tail_rule_and_bias_modes() -> None:
     assert no_asr_plan.initial_prompt is None
     assert no_asr_plan.hotwords is None
     assert no_asr_plan.tail_applied is False
+
+
+def _write_pcm16_wav(
+    path: Path,
+    duration_s: float = 20.0,
+    sample_rate: int = 16000,
+    channels: int = 1,
+    amplitude: int = 1200,
+) -> Path:
+    n_frames = int(round(duration_s * sample_rate))
+    samples = np.full(n_frames * channels, amplitude, dtype=np.int16)
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(samples.tobytes())
+    return path
+
+
+def test_load_wav_mono_16k_float32_and_numpy_slicing_offsets_segments_and_words(tmp_path: Path) -> None:
+    wav_path = _write_pcm16_wav(tmp_path / "lecture_20s.wav", duration_s=20.0, sample_rate=16000, channels=1)
+    loaded = load_wav_mono_16k_float32(wav_path)
+    assert isinstance(loaded, np.ndarray)
+    assert loaded.dtype == np.float32
+    assert loaded.ndim == 1
+    assert len(loaded) == 20 * 16000
+    assert float(loaded[0]) == pytest.approx(1200 / 32768.0)
+
+    # Kiểm tra fallback PyAV khi WAV không phải 16 kHz mono
+    stereo_wav = _write_pcm16_wav(tmp_path / "stereo_44k.wav", duration_s=1.0, sample_rate=44100, channels=2)
+    stereo_loaded = load_wav_mono_16k_float32(stereo_wav)
+    assert isinstance(stereo_loaded, np.ndarray)
+    assert stereo_loaded.dtype == np.float32
+    assert stereo_loaded.ndim == 1
+    assert abs(len(stereo_loaded) - 16000) <= 64
+
+    cfg = Config()
+    cfg.mode = "web"
+    cfg.asr.bias = "both"
+    cfg.asr.chapter_target_sec = 8.0
+
+    chunks = [
+        _make_chunk(0, 0.0, 10.0, text="Chương một nói về quản lý kho WMS và FCL."),
+        _make_chunk(1, 10.0, 20.0, text="Chương hai nói về đối tác 3PL và EDI."),
+    ]
+    analyses = [
+        _make_analysis(0, chunk_topic="Quản lý kho", continues_previous=False, slide_refs=[1]),
+        _make_analysis(1, chunk_topic="Vận tải đối tác", continues_previous=False, slide_refs=[2]),
+    ]
+    pass1_segments = [
+        Segment(id=0, start=0.0, end=9.5, text="Chương một nói về quản lý kho."),
+        Segment(id=1, start=10.5, end=20.0, text="Chương hai nói về đối tác vận tải."),
+    ]
+    terms = [
+        Term(term="ERP", variants=[], source="user"),
+        Term(term="WMS", variants=[], source="builtin"),
+        Term(term="FCL", variants=[], source="builtin"),
+        Term(term="3PL", variants=[], source="builtin"),
+        Term(term="EDI", variants=[], source="builtin"),
+    ]
+    bundle = DynamicGlossaryBundle(
+        topic=DetectedTopic(
+            domain_slug="logistics",
+            domain_label="Logistics",
+            topic_summary="Kho vận",
+            subtopics=[],
+        ),
+        all_terms=list(terms),
+        certain_terms=list(terms),
+        unresolved_signals=[],
+        stats={},
+        warnings=[],
+        chunk_analyses=analyses,
+        chunks=chunks,
+        slide_terms_map={1: ["WMS", "FCL"], 2: ["3PL", "EDI"]},
+    )
+
+    recorded: list[dict[str, object]] = []
+
+    class NumpyRecordingBackend:
+        def transcribe(
+            self,
+            wav,
+            initial_prompt: str | None = None,
+            hotwords: str | None = None,
+            *,
+            pipeline: str | None = None,
+            word_timestamps: bool | None = None,
+        ) -> list[Segment]:
+            idx = len(recorded)
+            recorded.append(
+                {
+                    "wav": wav,
+                    "len": len(wav),
+                    "initial_prompt": initial_prompt,
+                    "hotwords": hotwords,
+                    "pipeline": pipeline,
+                    "word_timestamps": word_timestamps,
+                }
+            )
+            return [
+                Segment(
+                    id=0,
+                    start=1.0,
+                    end=2.5,
+                    text=f"Nội dung chương {idx}",
+                    words=[
+                        Word(start=1.0, end=1.5, text="WMS", probability=0.9),
+                        Word(start=1.6, end=2.5, text=f"chương{idx}", probability=0.95),
+                    ],
+                )
+            ]
+
+    merged, chapter_stats, cut_dedup_elapsed_s = run_chapter_pass2(
+        wav_path,
+        duration_s=20.0,
+        pass1_segments=pass1_segments,
+        bundle=bundle,
+        all_terms=terms,
+        certain_terms=terms,
+        metadata=LectureMetadata(),
+        cfg=cfg,
+        backend=NumpyRecordingBackend(),
+    )
+
+    assert len(recorded) == 2
+    for rec in recorded:
+        arr = rec["wav"]
+        assert isinstance(arr, np.ndarray)
+        assert arr.dtype == np.float32
+        assert arr.ndim == 1
+        assert rec["word_timestamps"] is True
+
+    # Silence cut tại mid=10.0s, pad=0.2s -> cut[0]=[0.0, 10.2], cut[1]=[9.8, 20.0]
+    assert recorded[0]["len"] == int(round(10.2 * 16000))
+    assert recorded[1]["len"] == int(round((20.0 - 9.8) * 16000))
+
+    # Hai chương nhận hotwords và initial_prompt riêng theo slide của chương
+    assert recorded[0]["hotwords"] != recorded[1]["hotwords"]
+    assert recorded[0]["initial_prompt"] != recorded[1]["initial_prompt"]
+    assert "WMS" in str(recorded[0]["hotwords"])
+    assert "3PL" in str(recorded[1]["hotwords"])
+
+    # Segment.start/end và Word.start/end của chương 1 đều được cộng +9.8s
+    validate_segments(merged)
+    assert [s.id for s in merged] == [0, 1]
+    assert merged[1].start == pytest.approx(1.0 + 9.8)
+    assert merged[1].end == pytest.approx(2.5 + 9.8)
+    assert merged[1].words is not None
+    assert merged[1].words[0].start == pytest.approx(1.0 + 9.8)
+    assert merged[1].words[0].end == pytest.approx(1.5 + 9.8)
+    assert merged[1].words[0].probability == pytest.approx(0.9)
+    assert merged[1].words[1].start == pytest.approx(1.6 + 9.8)
+    assert merged[1].words[1].end == pytest.approx(2.5 + 9.8)
+
+    assert cut_dedup_elapsed_s >= 0.0
+    assert chapter_stats["triggered"] is True
+    assert chapter_stats["skip_reason"] is None
+    assert chapter_stats["chapters_count"] == 2
+    assert chapter_stats["silence_cuts"] == 1
+    assert chapter_stats["fallback_overlap_cuts"] == 0
+    assert chapter_stats["rtf_cut_dedup"] >= 0.0
+
+
+def test_stitch_chapter_segments_dedups_fallback_overlap_boundary() -> None:
+    cuts = [
+        ChapterCut(chapter_id=0, audio_start_sec=0.0, audio_end_sec=10.75, ideal_cut_sec=None, used_fallback_overlap=False),
+        ChapterCut(chapter_id=1, audio_start_sec=9.25, audio_end_sec=20.0, ideal_cut_sec=10.0, used_fallback_overlap=True),
+    ]
+    ch0_segs = [
+        Segment(
+            id=0,
+            start=0.5,
+            end=4.0,
+            text="Phần mở đầu bài giảng.",
+            words=[Word(start=0.5, end=4.0, text="Mở đầu", probability=0.95)],
+        ),
+        Segment(
+            id=1,
+            start=9.5,
+            end=10.6,
+            text="Hôm nay ta học hệ thống WMS",
+            words=[
+                Word(start=9.5, end=10.0, text="Hôm", probability=0.9),
+                Word(start=10.1, end=10.6, text="WMS", probability=0.88),
+            ],
+        ),
+    ]
+    # Chương 1 bắt đầu tại 9.25s: lặp câu biên (bản đầy đủ hơn kéo dài tới 10.85s) rồi tới câu mới
+    ch1_segs = [
+        Segment(
+            id=0,
+            start=0.25,
+            end=1.6,
+            text="Hôm nay ta học hệ thống WMS hiện đại.",
+            words=[
+                Word(start=0.25, end=0.8, text="Hôm", probability=0.91),
+                Word(start=0.9, end=1.6, text="đại.", probability=0.93),
+            ],
+        ),
+        Segment(
+            id=1,
+            start=2.0,
+            end=5.0,
+            text="Tiếp theo là phần chuẩn FCL.",
+            words=[Word(start=2.0, end=5.0, text="FCL", probability=0.9)],
+        ),
+    ]
+
+    merged = stitch_chapter_segments([(cuts[0], ch0_segs), (cuts[1], ch1_segs)])
+
+    validate_segments(merged)
+    assert [s.id for s in merged] == [0, 1, 2]
+    assert [s.text for s in merged] == [
+        "Phần mở đầu bài giảng.",
+        "Hôm nay ta học hệ thống WMS hiện đại.",
+        "Tiếp theo là phần chuẩn FCL.",
+    ]
+    assert merged[1].start == pytest.approx(9.5)
+    assert merged[1].end == pytest.approx(10.85)
+    assert merged[1].words is not None
+    assert merged[1].words[0].start == pytest.approx(9.5)
+    assert merged[1].words[-1].end == pytest.approx(10.85)
+    assert merged[2].start == pytest.approx(11.25)
+    assert merged[2].end == pytest.approx(14.25)
+
+
+def test_run_chapter_pass2_cache_experiment_vs_web_mode(tmp_path: Path) -> None:
+    wav_path = _write_pcm16_wav(tmp_path / "cache_test.wav", duration_s=20.0)
+    chunks = [
+        _make_chunk(0, 0.0, 10.0, text="Đoạn một về WMS."),
+        _make_chunk(1, 10.0, 20.0, text="Đoạn hai về FCL."),
+    ]
+    analyses = [
+        _make_analysis(0, chunk_topic="WMS", continues_previous=False, slide_refs=[1]),
+        _make_analysis(1, chunk_topic="FCL", continues_previous=False, slide_refs=[2]),
+    ]
+    pass1_segments = [
+        Segment(id=0, start=0.0, end=9.5, text="Đoạn một."),
+        Segment(id=1, start=10.5, end=20.0, text="Đoạn hai."),
+    ]
+    terms = [
+        Term(term="WMS", variants=[], source="metadata"),
+        Term(term="FCL", variants=[], source="metadata"),
+    ]
+    bundle = DynamicGlossaryBundle(
+        topic=DetectedTopic(domain_slug="logistics", domain_label="Logistics", topic_summary="", subtopics=[]),
+        all_terms=terms,
+        certain_terms=terms,
+        unresolved_signals=[],
+        stats={},
+        warnings=[],
+        chunk_analyses=analyses,
+        chunks=chunks,
+        slide_terms_map={1: ["WMS"], 2: ["FCL"]},
+    )
+
+    class CountingBackend:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def transcribe(
+            self,
+            wav,
+            initial_prompt: str | None = None,
+            hotwords: str | None = None,
+            *,
+            pipeline: str | None = None,
+            word_timestamps: bool | None = None,
+        ) -> list[Segment]:
+            idx = self.calls
+            self.calls += 1
+            return [
+                Segment(
+                    id=0,
+                    start=0.5,
+                    end=2.0,
+                    text=f"Chương {idx}",
+                    words=[Word(start=0.5, end=2.0, text=f"C{idx}", probability=0.9)],
+                )
+            ]
+
+    cfg_exp = Config()
+    cfg_exp.mode = "experiment"
+    cfg_exp.asr.chapter_target_sec = 8.0
+    exp_cache = tmp_path / "asr_cache"
+    backend_exp = CountingBackend()
+
+    first, _, _ = run_chapter_pass2(
+        wav_path,
+        duration_s=20.0,
+        pass1_segments=pass1_segments,
+        bundle=bundle,
+        all_terms=terms,
+        certain_terms=terms,
+        metadata=LectureMetadata(),
+        cfg=cfg_exp,
+        backend=backend_exp,
+        cache_dir=exp_cache,
+    )
+    assert backend_exp.calls == 2
+    assert len(list(exp_cache.glob("*.json"))) == 2
+
+    backend_exp_second = CountingBackend()
+    second, _, _ = run_chapter_pass2(
+        wav_path,
+        duration_s=20.0,
+        pass1_segments=pass1_segments,
+        bundle=bundle,
+        all_terms=terms,
+        certain_terms=terms,
+        metadata=LectureMetadata(),
+        cfg=cfg_exp,
+        backend=backend_exp_second,
+        cache_dir=exp_cache,
+    )
+    assert backend_exp_second.calls == 0
+    assert second == first
+
+    # Chế độ web không được ghi bất kỳ tệp nào vào cache_dir
+    cfg_web = Config()
+    cfg_web.mode = "web"
+    cfg_web.asr.chapter_target_sec = 8.0
+    web_cache = tmp_path / "web_asr_cache"
+    backend_web = CountingBackend()
+
+    run_chapter_pass2(
+        wav_path,
+        duration_s=20.0,
+        pass1_segments=pass1_segments,
+        bundle=bundle,
+        all_terms=terms,
+        certain_terms=terms,
+        metadata=LectureMetadata(),
+        cfg=cfg_web,
+        backend=backend_web,
+        cache_dir=web_cache,
+    )
+    assert backend_web.calls == 2
+    assert not web_cache.exists() or list(web_cache.iterdir()) == []
+
+    # Hủy ngang qua cancel_check phải dừng ngay không gọi hết các chương
+    backend_cancel = CountingBackend()
+    with pytest.raises(PipelineCancelled):
+        run_chapter_pass2(
+            wav_path,
+            duration_s=20.0,
+            pass1_segments=pass1_segments,
+            bundle=bundle,
+            all_terms=terms,
+            certain_terms=terms,
+            metadata=LectureMetadata(),
+            cfg=cfg_web,
+            backend=backend_cancel,
+            cancel_check=lambda: True,
+        )
+    assert backend_cancel.calls == 0
+
+
+def test_run_chapter_pass2_wires_prev_pass2_text_tail_and_default_cache_dir(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asr as asr_mod
+
+    default_cache = tmp_path / "default_asr_cache"
+    monkeypatch.setattr(asr_mod, "DEFAULT_RESULTS_CACHE_DIR", default_cache)
+
+    wav_path = _write_pcm16_wav(tmp_path / "tail_20s.wav", duration_s=20.0)
+    chunks = [
+        _make_chunk(0, 0.0, 10.0, text="Đoạn mở đầu kiểm kê định kỳ."),
+        _make_chunk(1, 10.0, 20.0, text="Đoạn tiếp theo kiểm kê định kỳ."),
+    ]
+    analyses = [
+        _make_analysis(0, chunk_topic="Kiểm kê kho", continues_previous=True),
+        _make_analysis(1, chunk_topic="Kiểm kê kho", continues_previous=True),
+    ]
+    pass1_segments = [
+        Segment(id=0, start=0.0, end=9.5, text="Pass 1 đoạn đầu"),
+        Segment(id=1, start=10.5, end=20.0, text="Pass 1 đoạn sau"),
+    ]
+    terms = [Term(term="WMS", variants=[], source="metadata")]
+    bundle = DynamicGlossaryBundle(
+        topic=DetectedTopic(domain_slug="logistics", domain_label="Logistics", topic_summary="", subtopics=[]),
+        all_terms=terms,
+        certain_terms=terms,
+        unresolved_signals=[],
+        stats={},
+        warnings=[],
+        chunk_analyses=analyses,
+        chunks=chunks,
+        slide_terms_map={},
+    )
+
+    cfg = Config()
+    cfg.mode = "experiment"
+    cfg.asr.bias = "both"
+    cfg.asr.chapter_target_sec = 8.0
+    cfg.asr.chapter_tail_min_topic_sec = 15.0
+    cfg.asr.chapter_same_topic_tail_chars = 80
+
+    prompts_seen: list[str | None] = []
+
+    class TailPass2Backend:
+        def transcribe(
+            self,
+            wav,
+            initial_prompt: str | None = None,
+            hotwords: str | None = None,
+            *,
+            pipeline: str | None = None,
+            word_timestamps: bool | None = None,
+        ) -> list[Segment]:
+            idx = len(prompts_seen)
+            prompts_seen.append(initial_prompt)
+            text = (
+                "Phần đầu đã giới thiệu quy trình kiểm kê định kỳ."
+                if idx == 0
+                else "Phần tiếp theo mở rộng tối ưu kho."
+            )
+            return [Segment(id=0, start=0.5, end=2.0, text=text)]
+
+    merged, stats, _ = run_chapter_pass2(
+        wav_path,
+        duration_s=20.0,
+        pass1_segments=pass1_segments,
+        bundle=bundle,
+        all_terms=terms,
+        certain_terms=terms,
+        metadata=LectureMetadata(),
+        cfg=cfg,
+        backend=TailPass2Backend(),
+        cache_dir=None,
+    )
+
+    assert len(prompts_seen) == 2
+    assert prompts_seen[1] is not None
+    assert "quy trình kiểm kê định kỳ." in prompts_seen[1]
+    assert "Pass 1" not in prompts_seen[1]
+    assert stats["tail_context_used_count"] == 1
+    assert len(list(default_cache.glob("*.json"))) == 2
+    assert len(merged) == 2

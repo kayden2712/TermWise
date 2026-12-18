@@ -14,3 +14,7 @@ class UserError(Exception):
         self.hint_vi = hint_vi
         text = f"{message_vi} {hint_vi}".strip()
         super().__init__(text)
+
+
+class PipelineCancelled(Exception):
+    """Ngoại lệ nội bộ báo hiệu pipeline đã bị hủy giữa chừng theo yêu cầu."""

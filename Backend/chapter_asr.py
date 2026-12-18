@@ -2,16 +2,30 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
+import os
 import re
+import tempfile
+import time
 import unicodedata
+import wave
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
 
+import numpy as np
 from rapidfuzz import fuzz
 
+import asr as _asr
+from asr import ASRBackend
 from chunk_glossary import ChunkAnalysis, TranscriptChunk, normalize_signal_key
 from config import Config
-from dynamic_glossary import _ACRONYM_OR_ALNUM_RE, _is_keep_english
+from dynamic_glossary import DynamicGlossaryBundle, _ACRONYM_OR_ALNUM_RE, _is_keep_english
+from errors import PipelineCancelled
 from glossary import (
     _VIETNAMESE_DIACRITICS_RE,
     _normalize_match_text,
@@ -22,6 +36,7 @@ from glossary import (
 )
 from schemas import LectureMetadata, Segment, Term
 
+_LOGGER = logging.getLogger(__name__)
 _TOPIC_FUZZY_THRESHOLD = 75.0
 _TOPIC_EARLY_CLOSE_RATIO = 0.6
 _TOPIC_MAX_CHAPTER_RATIO = 1.15
@@ -755,3 +770,240 @@ def route_chapter_terms(
         hotwords=hotwords,
         tail_applied=tail_applied,
     )
+
+
+def load_wav_mono_16k_float32(wav_path: Path) -> np.ndarray:
+    """Nạp âm thanh 16 kHz mono float32 vào RAM (ưu tiên stdlib wave cho PCM16, fallback PyAV)."""
+    path = Path(wav_path)
+    try:
+        with wave.open(str(path), "rb") as wf:
+            if (
+                wf.getnchannels() == 1
+                and wf.getsampwidth() == 2
+                and wf.getframerate() == 16000
+                and wf.getcomptype() == "NONE"
+            ):
+                frames = wf.readframes(wf.getnframes())
+                if not frames:
+                    return np.zeros(0, dtype=np.float32)
+                if len(frames) % 2 == 0:
+                    return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+    except (wave.Error, EOFError, OSError):
+        pass
+    return _asr._decode_audio_compat(path, sampling_rate=16000)
+
+
+def stitch_chapter_segments(
+    chapter_outputs: list[tuple[ChapterCut, list[Segment]]],
+) -> list[Segment]:
+    """Cộng mốc thời gian theo chương, khử lặp vùng biên/chồng lấn và chuẩn hóa thứ tự đoạn."""
+    if not chapter_outputs:
+        return []
+    ordered = sorted(chapter_outputs, key=lambda item: (item[0].audio_start_sec, item[0].chapter_id))
+    return _asr.merge_chunks([(cut.audio_start_sec, segs) for cut, segs in ordered])
+
+
+def _build_chapter_cache_key(
+    wav_sha256: str,
+    cut: ChapterCut,
+    cfg: Config,
+    pipeline: str,
+    initial_prompt: str | None,
+    hotwords: str | None,
+    *,
+    fw_version: str,
+) -> str:
+    payload = {
+        "audio_sha256": wav_sha256,
+        "start_ms": int(round(cut.audio_start_sec * 1000)),
+        "end_ms": int(round(cut.audio_end_sec * 1000)),
+        "backend": cfg.asr.backend,
+        "model": cfg.asr.model,
+        "pipeline": pipeline,
+        "batch_size": cfg.asr.batch_size if pipeline == "batched" else None,
+        "compute_type": cfg.asr.compute_type,
+        "beam_size": cfg.asr.beam_size,
+        "word_timestamps": True,
+        "initial_prompt": unicodedata.normalize("NFC", initial_prompt) if initial_prompt else "",
+        "hotwords": unicodedata.normalize("NFC", hotwords) if hotwords else "",
+        "faster_whisper_version": fw_version,
+        "seed": cfg.seed,
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _write_chapter_cache(
+    cache_file: Path,
+    *,
+    cfg: Config,
+    pipeline: str,
+    fw_version: str,
+    segments: list[Segment],
+) -> None:
+    payload = {
+        "backend": cfg.asr.backend,
+        "model": cfg.asr.model,
+        "pipeline": pipeline,
+        "batch_size": cfg.asr.batch_size if pipeline == "batched" else None,
+        "compute_type": cfg.asr.compute_type,
+        "beam_size": cfg.asr.beam_size,
+        "word_timestamps": True,
+        "faster_whisper_version": fw_version,
+        "segments": _asr._serialize_segments(segments),
+    }
+    tmp_path: Path | None = None
+    try:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        fd, raw_tmp = tempfile.mkstemp(
+            dir=cache_file.parent,
+            prefix=f".{cache_file.stem}.",
+            suffix=".tmp",
+        )
+        tmp_path = Path(raw_tmp)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(payload, ensure_ascii=False, indent=2))
+        os.replace(tmp_path, cache_file)
+        tmp_path = None
+    except OSError as exc:
+        _LOGGER.warning("Unable to write chapter ASR cache (%s)", type(exc).__name__)
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def run_chapter_pass2(
+    wav_path: Path,
+    *,
+    duration_s: float,
+    pass1_segments: list[Segment],
+    bundle: DynamicGlossaryBundle,
+    all_terms: list[Term],
+    certain_terms: list[Term],
+    metadata: LectureMetadata,
+    cfg: Config,
+    backend: ASRBackend,
+    cache_dir: Path | None = None,
+    cancel_check: Callable[[], bool] | None = None,
+) -> tuple[list[Segment], dict[str, Any], float]:
+    """Chạy ASR Pass 2 trên lát cắt numpy trong RAM theo từng chương và ghép kết quả."""
+    if cancel_check is not None and cancel_check():
+        raise PipelineCancelled("Tác vụ đã bị hủy theo yêu cầu.")
+
+    cut_dedup_elapsed_s = 0.0
+    t_cut0 = time.perf_counter()
+    audio = load_wav_mono_16k_float32(wav_path)
+    actual_audio_sec = len(audio) / 16000.0 if len(audio) > 0 else max(0.0, float(duration_s))
+    chapters = group_chunks_into_chapters(bundle.chunks, bundle.chunk_analyses, cfg)
+    cuts = plan_chapter_audio_cuts(chapters, pass1_segments, actual_audio_sec, cfg)
+    cut_dedup_elapsed_s += time.perf_counter() - t_cut0
+
+    active_pipeline = cfg.asr.main_pipeline
+    use_cache = cfg.mode == "experiment"
+    wav_sha256 = _asr._hash_file_sha256(Path(wav_path)) if use_cache else ""
+    cache_root = Path(cache_dir) if cache_dir is not None else _asr.DEFAULT_RESULTS_CACHE_DIR
+    fw_version = _asr._get_faster_whisper_version() if use_cache else ""
+
+    slide_terms_map = (
+        bundle.slide_terms_map
+        if bundle.slide_terms_map
+        else {s.index: list(s.ranked_terms) for s in metadata.slides}
+    )
+    topic_label = bundle.topic.domain_label if bundle.topic and bundle.topic.domain_label else None
+
+    chapter_outputs: list[tuple[ChapterCut, list[Segment]]] = []
+    prev_pass2_text: str | None = None
+    tail_context_used_count = 0
+
+    for chapter, cut in zip(chapters, cuts):
+        if cancel_check is not None and cancel_check():
+            raise PipelineCancelled("Tác vụ đã bị hủy theo yêu cầu.")
+
+        bias_plan = route_chapter_terms(
+            chapter,
+            all_terms=all_terms,
+            certain_terms=certain_terms,
+            slide_terms_map=slide_terms_map,
+            metadata=metadata,
+            topic_label=topic_label,
+            cfg=cfg,
+            prev_pass2_text=prev_pass2_text,
+        )
+        if bias_plan.tail_applied:
+            tail_context_used_count += 1
+
+        chapter_segs: list[Segment] | None = None
+        cache_file: Path | None = None
+        if use_cache:
+            cache_key = _build_chapter_cache_key(
+                wav_sha256,
+                cut,
+                cfg,
+                active_pipeline,
+                bias_plan.initial_prompt,
+                bias_plan.hotwords,
+                fw_version=fw_version,
+            )
+            cache_file = cache_root / f"chapter_asr_{cache_key[:24]}.json"
+            if cache_file.exists():
+                try:
+                    cached_json = json.loads(cache_file.read_text(encoding="utf-8"))
+                    chapter_segs = _asr._deserialize_segments(cached_json.get("segments"))
+                except (OSError, json.JSONDecodeError, AttributeError):
+                    chapter_segs = None
+
+        if chapter_segs is None:
+            t_slice0 = time.perf_counter()
+            start_idx = max(0, min(len(audio), int(round(cut.audio_start_sec * 16000))))
+            end_idx = max(start_idx, min(len(audio), int(round(cut.audio_end_sec * 16000))))
+            audio_slice = audio[start_idx:end_idx]
+            cut_dedup_elapsed_s += time.perf_counter() - t_slice0
+
+            if len(audio_slice) == 0:
+                chapter_segs = []
+            else:
+                chapter_segs = _asr._invoke_backend_transcribe(
+                    backend,
+                    audio_slice,
+                    bias_plan.initial_prompt,
+                    bias_plan.hotwords,
+                    active_pipeline,
+                    word_timestamps=True,
+                )
+
+            if use_cache and cache_file is not None:
+                _write_chapter_cache(
+                    cache_file,
+                    cfg=cfg,
+                    pipeline=active_pipeline,
+                    fw_version=fw_version,
+                    segments=chapter_segs,
+                )
+
+        chapter_outputs.append((cut, chapter_segs))
+        joined = " ".join(s.text.strip() for s in chapter_segs if s.text and s.text.strip())
+        prev_pass2_text = joined or None
+
+    t_stitch0 = time.perf_counter()
+    merged_segments = stitch_chapter_segments(chapter_outputs)
+    cut_dedup_elapsed_s += time.perf_counter() - t_stitch0
+
+    internal_cuts = [c for c in cuts if c.ideal_cut_sec is not None]
+    fallback_overlap_cuts = sum(1 for c in internal_cuts if c.used_fallback_overlap)
+    silence_cuts = len(internal_cuts) - fallback_overlap_cuts
+    rtf_cut_dedup = round(cut_dedup_elapsed_s / duration_s, 6) if duration_s > 0.0 else 0.0
+
+    chapter_stats: dict[str, Any] = {
+        "enabled": True,
+        "triggered": True,
+        "skip_reason": None,
+        "chapters_count": len(chapters),
+        "silence_cuts": silence_cuts,
+        "fallback_overlap_cuts": fallback_overlap_cuts,
+        "tail_context_used_count": tail_context_used_count,
+        "rtf_cut_dedup": rtf_cut_dedup,
+    }
+    return merged_segments, chapter_stats, cut_dedup_elapsed_s

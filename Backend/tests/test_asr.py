@@ -683,3 +683,48 @@ def test_transcribe_retries_with_pyav_compat_on_metadata_errors_typeerror(
     assert len(out) == 1
     assert out[0].words is not None
     assert out[0].words[0].probability == pytest.approx(0.88)
+
+
+def test_faster_whisper_accepts_numpy_ndarray_directly(monkeypatch: pytest.MonkeyPatch) -> None:
+    """FasterWhisperBackend.transcribe truyền thẳng mảng float32 1D cho standard & batched mà không qua Path."""
+    import types
+    import numpy as np
+    import asr as asr_mod
+
+    seen_audios: list[tuple[str, object]] = []
+
+    def _fake_segments() -> list[object]:
+        w = types.SimpleNamespace(start=0.1, end=0.5, word="WMS", probability=0.91)
+        return [types.SimpleNamespace(start=0.1, end=0.5, text="WMS", words=[w])]
+
+    class FakeWhisperModel:
+        def __init__(self, model_name: str, *, device: str, compute_type: str) -> None:
+            pass
+
+        def transcribe(self, audio: object, **kwargs: object) -> tuple[list[object], object]:
+            seen_audios.append(("standard", audio))
+            return _fake_segments(), types.SimpleNamespace()
+
+    class FakeBatchedInferencePipeline:
+        def __init__(self, *, model: object) -> None:
+            self.model = model
+
+        def transcribe(self, audio: object, **kwargs: object) -> tuple[list[object], object]:
+            seen_audios.append(("batched", audio))
+            return _fake_segments(), types.SimpleNamespace()
+
+    fake_fw = types.ModuleType("faster_whisper")
+    fake_fw.WhisperModel = FakeWhisperModel  # type: ignore[attr-defined]
+    fake_fw.BatchedInferencePipeline = FakeBatchedInferencePipeline  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    monkeypatch.setattr(asr_mod, "_is_cuda_runtime_available", lambda: False)
+
+    arr = np.zeros(16000, dtype=np.float32)
+    backend = FasterWhisperBackend(model_name="small", word_timestamps=True)
+    out_std = backend.transcribe(arr, hotwords="WMS", pipeline="standard")
+    out_bat = backend.transcribe(arr, hotwords="WMS", pipeline="batched")
+
+    assert len(seen_audios) == 2
+    assert seen_audios[0][0] == "standard" and seen_audios[0][1] is arr
+    assert seen_audios[1][0] == "batched" and seen_audios[1][1] is arr
+    assert out_std[0].text == "WMS" and out_bat[0].text == "WMS"

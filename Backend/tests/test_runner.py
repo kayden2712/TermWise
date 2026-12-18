@@ -776,3 +776,246 @@ def test_run_two_pass_pipeline_smooth_and_summary(tmp_path: Path) -> None:
     assert result.summary is not None
     assert "API" in result.summary.overall
     assert result.summary.keywords == ["API", "caching"]
+
+
+def test_run_two_pass_pipeline_ablation_modes_a_b_c_and_nfr08_metadata(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Kiểm chứng Mode A/B/C, fallback khi tắt chunk analysis, RTF cut_dedup và metadata chuẩn NFR-08."""
+    import chunk_glossary
+    import numpy as np
+    from schemas import SlideEntry
+
+    monkeypatch.setattr(chunk_glossary, "DEFAULT_CHUNK_CACHE_DIR", tmp_path / "chunk_cache")
+
+    src = _create_sample_wav(tmp_path / "ablation_6s.wav", duration_s=6.0)
+    pad = " ".join(["nội dung kho bãi"] * 25)
+    pass1_segments = [
+        Segment(
+            id=0,
+            start=0.0,
+            end=2.5,
+            text=f"Chương một nói về wờ mờ ét và {pad}.",
+            words=[Word(start=0.2, end=0.8, text="wờ", probability=0.32)],
+        ),
+        Segment(
+            id=1,
+            start=3.5,
+            end=6.0,
+            text=f"Chương hai nói về đối tác XYZ9 và {pad}.",
+            words=[Word(start=3.8, end=4.4, text="XYZ9", probability=0.35)],
+        ),
+    ]
+
+    class ModeAwareASR:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, object]] = []
+
+        def transcribe(
+            self,
+            wav,
+            initial_prompt: str | None = None,
+            hotwords: str | None = None,
+            *,
+            pipeline: str | None = None,
+            word_timestamps: bool | None = None,
+        ) -> list[Segment]:
+            idx = len(self.calls)
+            self.calls.append(
+                {
+                    "wav": wav,
+                    "is_ndarray": isinstance(wav, np.ndarray),
+                    "initial_prompt": initial_prompt,
+                    "hotwords": hotwords,
+                    "pipeline": pipeline,
+                }
+            )
+            if idx == 0:
+                return list(pass1_segments)
+            return [
+                Segment(
+                    id=0,
+                    start=0.3,
+                    end=1.8,
+                    text=f"Bản Pass 2 đoạn {idx} dùng WMS và EDI.",
+                    words=[
+                        Word(start=0.3, end=0.9, text="WMS", probability=0.92),
+                        Word(start=1.0, end=1.8, text="EDI", probability=0.91),
+                    ],
+                )
+            ]
+
+    def _ablation_llm_handler(system: str, prompt: str, idx: int) -> str:
+        if "domain_slug" in system:
+            return json.dumps(
+                {
+                    "domain_slug": "logistics",
+                    "domain_label": "Logistics",
+                    "topic_summary": "Kho bãi và giao nhận",
+                    "subtopics": ["Quản lý kho", "Vận tải 3PL"],
+                },
+                ensure_ascii=False,
+            )
+        if "chunk_id" in system:
+            return json.dumps(
+                {
+                    "chunks": [
+                        {
+                            "chunk_id": 0,
+                            "chunk_topic": "Quản lý kho",
+                            "continues_previous": False,
+                            "subtopics": ["WMS kho"],
+                            "slide_refs": [1],
+                            "resolved_terms": [],
+                            "related_terms": ["putaway"],
+                        },
+                        {
+                            "chunk_id": 1,
+                            "chunk_topic": "Đối tác vận tải",
+                            "continues_previous": False,
+                            "subtopics": ["EDI giao nhận"],
+                            "slide_refs": [2],
+                            "resolved_terms": [],
+                            "related_terms": ["cross-docking"],
+                        },
+                    ]
+                },
+                ensure_ascii=False,
+            )
+        if "raw_form" in system:
+            return json.dumps(
+                [
+                    {
+                        "raw_form": "XYZ9",
+                        "canonical_term": "EDI",
+                        "keep_english": True,
+                        "confidence": "high",
+                    }
+                ],
+                ensure_ascii=False,
+            )
+        if "liệt kê thuật ngữ chuyên ngành" in system.lower():
+            return json.dumps(
+                [{"term": "DomainOnlyTerm", "keep_english": True, "vi_equivalent": "thuật ngữ miền"}],
+                ensure_ascii=False,
+            )
+        return "[]"
+
+    metadata = LectureMetadata(
+        title="BiMatTieuDe",
+        description="BiMatMoTa",
+        speaker="BiMatDienGia",
+        company="BiMatCongTy",
+        slides=[
+            SlideEntry(index=1, title_words=["Kho", "bãi"], ranked_terms=["WMS", "FCL"]),
+            SlideEntry(index=2, title_words=["Vận", "tải"], ranked_terms=["EDI", "3PL"]),
+        ],
+        slide_source_kind="pptx",
+    )
+    user_terms = [Term(term="WMS", variants=["wờ mờ ét"], keep_english=True, source="user")]
+
+    def _run_mode(
+        tag: str,
+        *,
+        enable_chunk: bool,
+        enable_chapter: bool,
+    ) -> tuple[RunResult, ModeAwareASR]:
+        cfg = load_config(BACKEND_DIR / "config.yaml")
+        cfg.mode = "experiment"
+        cfg.asr.bias = "both"
+        cfg.glossary.enable_chunk_analysis = enable_chunk
+        cfg.glossary.chunk_chars_target = 400
+        cfg.asr.enable_chapter_bias = enable_chapter
+        cfg.asr.chapter_trigger_min_duration_sec = 1.0
+        cfg.asr.chapter_target_sec = 2.0
+
+        backend = ModeAwareASR()
+        res = run_two_pass_pipeline(
+            input_path=src,
+            out_dir=tmp_path / f"out_{tag}",
+            cfg=cfg,
+            metadata=metadata,
+            user_terms=user_terms,
+            asr_backend=backend,
+            llm_flow1=None,
+            llm_glossary=_SequenceLLM(_ablation_llm_handler),
+            glossaries_dir=tmp_path / f"glossaries_{tag}",
+            domain_cache_dir=tmp_path / f"domain_cache_{tag}",
+            cache_dir=tmp_path / f"asr_cache_{tag}",
+        )
+        return res, backend
+
+    # Mode A: (False, False) -> legacy global Pass 2, hotwords cho phép llm_domain
+    res_a, asr_a = _run_mode("a", enable_chunk=False, enable_chapter=False)
+    assert res_a.chunk_stats == {"enabled": False}
+    assert res_a.chapter_stats["enabled"] is False
+    assert res_a.chapter_stats["triggered"] is False
+    assert res_a.chapter_stats["skip_reason"] == "chapter_bias_disabled"
+    assert "asr_pass2_cut_dedup" not in res_a.rtf
+    assert len(asr_a.calls) == 2
+    assert asr_a.calls[1]["is_ndarray"] is False
+    assert "DomainOnlyTerm" in str(asr_a.calls[1]["hotwords"])
+
+    # Mode B: (True, False) -> Stage 1 bật, global Pass 2, hotwords chỉ nhận evidenced
+    res_b, asr_b = _run_mode("b", enable_chunk=True, enable_chapter=False)
+    assert res_b.chunk_stats["enabled"] is True
+    assert res_b.chunk_stats["chunks_total"] >= 2
+    assert res_b.chapter_stats["enabled"] is False
+    assert res_b.chapter_stats["triggered"] is False
+    assert res_b.chapter_stats["skip_reason"] == "chapter_bias_disabled"
+    assert "asr_pass2_cut_dedup" not in res_b.rtf
+    assert len(asr_b.calls) == 2
+    assert asr_b.calls[1]["is_ndarray"] is False
+    assert "DomainOnlyTerm" not in str(asr_b.calls[1]["hotwords"] or "")
+    assert "putaway" not in str(asr_b.calls[1]["hotwords"] or "")
+
+    # Mode C: (True, True) -> Stage 2 chapter Pass 2 nhận lát numpy + chẩn đoán RTF & NFR-08
+    res_c, asr_c = _run_mode("c", enable_chunk=True, enable_chapter=True)
+    assert res_c.chunk_stats["enabled"] is True
+    assert res_c.chunk_stats["chunks_total"] >= 2
+    assert res_c.chapter_stats["enabled"] is True
+    assert res_c.chapter_stats["triggered"] is True
+    assert res_c.chapter_stats["skip_reason"] is None
+    assert res_c.chapter_stats["chapters_count"] == 2
+    assert res_c.chapter_stats["silence_cuts"] == 1
+    assert res_c.chapter_stats["rtf_cut_dedup"] >= 0.0
+    assert "asr_pass2_cut_dedup" in res_c.rtf
+    assert res_c.rtf["asr_pass2_cut_dedup"] >= 0.0
+    assert res_c.rtf["asr_pass2"] >= 0.0
+    assert len(asr_c.calls) == 3  # 1 Pass 1 + 2 chapter Pass 2
+    assert asr_c.calls[0]["is_ndarray"] is False
+    assert asr_c.calls[1]["is_ndarray"] is True
+    assert asr_c.calls[2]["is_ndarray"] is True
+
+    meta_text = res_c.files["metadata"].read_text(encoding="utf-8")
+    meta = json.loads(meta_text)
+    assert meta["chunk_stats"] == res_c.chunk_stats
+    assert meta["chapter_stats"] == res_c.chapter_stats
+    assert "asr_pass2_cut_dedup" in meta["rtf"]
+    assert "warnings" not in meta
+    for secret in (
+        "BiMatTieuDe",
+        "BiMatMoTa",
+        "BiMatDienGia",
+        "BiMatCongTy",
+        "Chương một nói về",
+        "Bản Pass 2 đoạn",
+        "DomainOnlyTerm",
+        "putaway",
+        "cross-docking",
+        "WMS",
+        "EDI",
+    ):
+        assert secret not in meta_text
+
+    # Trường hợp (False, True): ghi cảnh báo tiếng Việt và fallback về Pass 2 toàn cục
+    res_fb, asr_fb = _run_mode("fb", enable_chunk=False, enable_chapter=True)
+    assert res_fb.chapter_stats["enabled"] is True
+    assert res_fb.chapter_stats["triggered"] is False
+    assert res_fb.chapter_stats["skip_reason"] == "chunk_analysis_disabled"
+    assert "asr_pass2_cut_dedup" not in res_fb.rtf
+    assert len(asr_fb.calls) == 2
+    assert asr_fb.calls[1]["is_ndarray"] is False
+    assert "DomainOnlyTerm" not in str(asr_fb.calls[1]["hotwords"] or "")
+    assert any("chunk" in w.lower() or "chương" in w.lower() for w in res_fb.warnings)

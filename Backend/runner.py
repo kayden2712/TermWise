@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from asr import (
     ASRBackend,
@@ -29,8 +29,10 @@ from asr import (
     get_backend,
     run_asr,
 )
+from chapter_asr import run_chapter_pass2, should_use_chapter_bias
 from config import Config, load_config
 from dynamic_glossary import (
+    DynamicGlossaryBundle,
     RawSignal,
     apply_certain_rules,
     build_dynamic_glossary,
@@ -41,7 +43,7 @@ from dynamic_glossary import (
     load_accumulated_memory,
     sanitize_domain_slug,
 )
-from errors import UserError
+from errors import PipelineCancelled, UserError
 from export import export_docx, export_txt
 from glossary import (
     apply_rules,
@@ -72,10 +74,6 @@ _LOGGER = logging.getLogger(__name__)
 DEFAULT_GLOSSARIES_DIR = Path(__file__).resolve().parent / "glossaries"
 
 
-class PipelineCancelled(Exception):
-    """Ngoại lệ nội bộ báo hiệu pipeline đã bị hủy giữa chừng theo yêu cầu."""
-
-
 @dataclass
 class RunResult:
     raw: list[Segment]
@@ -89,6 +87,8 @@ class RunResult:
     detected_topic: DetectedTopic | None = None
     suspicious: list[SuspiciousItem] = field(default_factory=list)
     glossary_stats: dict[str, int] = field(default_factory=dict)
+    chunk_stats: dict[str, Any] = field(default_factory=dict)
+    chapter_stats: dict[str, Any] = field(default_factory=dict)
 
 
 def _pkg_version(name: str) -> str:
@@ -385,6 +385,9 @@ def run_two_pass_pipeline(
     certain_terms: list[Term] = []
     unresolved_signals: list[RawSignal] = []
     glossary_stats: dict[str, int] = {}
+    bundle: DynamicGlossaryBundle | None = None
+    pass1_segments: list[Segment] = []
+    chunk_stats: dict[str, Any] = {"enabled": False}
 
     with tempfile.TemporaryDirectory(prefix="termwise_prep_") as prep_tmp:
         wav_path = prepare_audio(src, Path(prep_tmp), cfg)
@@ -424,6 +427,11 @@ def run_two_pass_pipeline(
             certain_terms = [_clone_term_keep_flag(t, keep_original) for t in bundle.certain_terms]
             unresolved_signals = list(bundle.unresolved_signals)
             glossary_stats = dict(bundle.stats)
+            chunk_stats = (
+                dict(bundle.chunk_stats)
+                if bundle.chunk_stats
+                else {"enabled": bool(cfg.glossary.enable_chunk_analysis)}
+            )
             warnings.extend(bundle.warnings)
             rtf["glossary"] = _calc_rtf(time.perf_counter() - t_glossary, duration_s)
         else:
@@ -450,24 +458,71 @@ def run_two_pass_pipeline(
             warnings.extend(single_warnings)
             rtf["glossary"] = _calc_rtf(time.perf_counter() - t_glossary, duration_s)
 
-        # 4. Lượt 2 (hoặc lượt chính duy nhất): ASR có bias từ glossary động
+        # 4. Lượt 2 (hoặc lượt chính duy nhất): ASR có bias từ glossary động (toàn cục hoặc theo chương)
         _check_cancelled(cancel_check)
         _notify(on_progress, "ASR lượt 2", 0.58)
         t_asr2 = time.perf_counter()
-        topic_label = detected_topic.domain_label if detected_topic else None
-        initial_prompt, hotwords = build_asr_bias_inputs(
-            all_terms, pass_cfg, topic_label=topic_label
+        evidenced_hotwords_only = bool(
+            cfg.glossary.enable_chunk_analysis or cfg.asr.enable_chapter_bias
         )
-        raw = run_asr(
-            wav_path,
+        if cfg.asr.enable_chapter_bias and not cfg.glossary.enable_chunk_analysis:
+            warnings.append(
+                "Đã tắt phân tích chunk (glossary.enable_chunk_analysis=False) nên bỏ qua "
+                "bias ASR theo chương và chuyển về chế độ Pass 2 toàn cục."
+            )
+            _LOGGER.warning("Chapter bias skipped because glossary.enable_chunk_analysis is disabled.")
+
+        chunk_count = len(bundle.chunks) if bundle is not None else 0
+        use_chapter_bias, chapter_skip_reason = should_use_chapter_bias(
             pass_cfg,
-            initial_prompt=initial_prompt,
-            hotwords=hotwords,
-            pipeline=pass_cfg.asr.main_pipeline,
-            backend=active_backend,
-            cache_dir=cache_dir,
+            duration_s=duration_s,
+            certain_terms=certain_terms,
+            chunk_count=chunk_count,
         )
-        rtf["asr_pass2"] = _calc_rtf(time.perf_counter() - t_asr2, duration_s)
+        if use_chapter_bias and bundle is not None:
+            raw, chapter_stats, cut_dedup_elapsed_s = run_chapter_pass2(
+                wav_path,
+                duration_s=duration_s,
+                pass1_segments=pass1_segments,
+                bundle=bundle,
+                all_terms=all_terms,
+                certain_terms=certain_terms,
+                metadata=effective_metadata,
+                cfg=pass_cfg,
+                backend=active_backend,
+                cache_dir=cache_dir,
+                cancel_check=cancel_check,
+            )
+            rtf["asr_pass2_cut_dedup"] = _calc_rtf(cut_dedup_elapsed_s, duration_s)
+            rtf["asr_pass2"] = _calc_rtf(time.perf_counter() - t_asr2, duration_s)
+        else:
+            topic_label = detected_topic.domain_label if detected_topic else None
+            initial_prompt, hotwords = build_asr_bias_inputs(
+                all_terms,
+                pass_cfg,
+                topic_label=topic_label,
+                evidenced_hotwords_only=evidenced_hotwords_only,
+            )
+            raw = run_asr(
+                wav_path,
+                pass_cfg,
+                initial_prompt=initial_prompt,
+                hotwords=hotwords,
+                pipeline=pass_cfg.asr.main_pipeline,
+                backend=active_backend,
+                cache_dir=cache_dir,
+            )
+            rtf["asr_pass2"] = _calc_rtf(time.perf_counter() - t_asr2, duration_s)
+            chapter_stats = {
+                "enabled": bool(cfg.asr.enable_chapter_bias),
+                "triggered": False,
+                "skip_reason": chapter_skip_reason,
+                "chapters_count": 0,
+                "silence_cuts": 0,
+                "fallback_overlap_cuts": 0,
+                "tail_context_used_count": 0,
+                "rtf_cut_dedup": 0.0,
+            }
         rtf["asr"] = round(rtf.get("asr_pass1", 0.0) + rtf["asr_pass2"], 6)
 
     # 5. Sửa tự động chắc chắn + LLM Luồng 1/2/Tóm tắt + Đánh dấu nghi ngờ
@@ -620,6 +675,8 @@ def run_two_pass_pipeline(
             if detected_topic is not None
             else None
         ),
+        "chunk_stats": chunk_stats,
+        "chapter_stats": chapter_stats,
         "suspicious_count": len(suspicious),
         "rtf": rtf,
         "warnings_count": len(warnings),
@@ -643,6 +700,8 @@ def run_two_pass_pipeline(
         detected_topic=detected_topic,
         suspicious=suspicious,
         glossary_stats=glossary_stats,
+        chunk_stats=chunk_stats,
+        chapter_stats=chapter_stats,
     )
 
 
