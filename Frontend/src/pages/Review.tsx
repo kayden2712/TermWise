@@ -462,6 +462,82 @@ export function Review({
                 Chủ đề: {initialResult.detected_topic.domain_label}
               </span>
             )}
+            {initialResult.duration > 0 &&
+              typeof initialResult.rtf.total === "number" &&
+              Number.isFinite(initialResult.rtf.total) &&
+              initialResult.rtf.total > 0 && (() => {
+                const fmtSec = (sec: number) =>
+                  sec >= 60
+                    ? `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s`
+                    : `${sec.toFixed(1)}s`;
+                const labels: Record<string, string> = {
+                  preprocess: "Tiền xử lý",
+                  asr: "ASR",
+                  asr_pass1: "ASR lượt 1",
+                  glossary: "Glossary",
+                  asr_pass2: "ASR lượt 2",
+                  rule_matching: "Sửa luật",
+                  llm: "LLM",
+                  export: "Xuất tệp",
+                  total: "Tổng cộng",
+                };
+                const order = [
+                  "preprocess",
+                  "asr",
+                  "asr_pass1",
+                  "glossary",
+                  "asr_pass2",
+                  "rule_matching",
+                  "llm",
+                  "export",
+                  "total",
+                ];
+                const entries = order
+                  .filter(
+                    (k) =>
+                      typeof initialResult.rtf[k] === "number" &&
+                      Number.isFinite(initialResult.rtf[k]),
+                  )
+                  .map((k) => ({
+                    key: k,
+                    label: labels[k] ?? k,
+                    sec: initialResult.rtf[k] * initialResult.duration,
+                    rtf: initialResult.rtf[k],
+                  }));
+                const totalSec = initialResult.rtf.total * initialResult.duration;
+                return (
+                  <details className="relative">
+                    <summary
+                      className="cursor-pointer list-none rounded-md border border-card-border bg-surface-elevated px-2 py-0.5 font-mono text-xs text-on-surface-variant hover:border-amber-border hover:text-on-surface"
+                      title={`Bấm để xem chi tiết từng thành phần (thời lượng gốc: ${fmtSec(initialResult.duration)})`}
+                    >
+                      Hoàn thành: {fmtSec(totalSec)} (RTF {initialResult.rtf.total.toFixed(3)})
+                    </summary>
+                    <div className="absolute left-0 top-full z-30 mt-1.5 min-w-[240px] rounded-lg border border-card-border bg-card-surface p-2.5 shadow-xl">
+                      <div className="mb-1.5 text-[11px] font-medium text-on-surface-variant">
+                        Thời gian từng thành phần
+                      </div>
+                      <dl className="space-y-1 font-mono text-xs">
+                        {entries.map((item) => (
+                          <div
+                            key={item.key}
+                            className={`flex items-center justify-between gap-4 ${
+                              item.key === "total"
+                                ? "mt-1 border-t border-card-border pt-1 font-semibold text-on-surface"
+                                : "text-on-surface-variant"
+                            }`}
+                          >
+                            <dt>{item.label}</dt>
+                            <dd>
+                              {fmtSec(item.sec)} ({item.rtf.toFixed(3)})
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  </details>
+                );
+              })()}
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2.5">
