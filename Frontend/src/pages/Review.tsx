@@ -595,8 +595,54 @@ export function Review({
               )}
               <span>{isSaving ? "Đang lưu..." : "Lưu chỉnh sửa"}</span>
             </button>
+
+            <button
+              type="button"
+              disabled={isEndingSession}
+              onClick={() => {
+                setConfirmingEnd(true);
+                setEndError(null);
+              }}
+              className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-card-border bg-surface-elevated px-3.5 py-2 text-sm font-medium text-on-surface-variant transition-colors hover:border-error hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Thoát phiên</span>
+            </button>
           </div>
         </div>
+
+        {confirmingEnd && (
+          <div className="flex flex-col gap-3 rounded-xl border border-error bg-error-container p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm font-medium text-on-error-container">
+              {isDirty
+                ? "Bạn đang có thay đổi chưa lưu. Xác nhận xóa tệp tạm của phiên này và thoát?"
+                : "Xóa tệp tạm của phiên này và thoát?"}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isEndingSession}
+                onClick={() => {
+                  void handleConfirmEndSession();
+                }}
+                className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-error px-4 py-2 text-sm font-semibold text-on-primary transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isEndingSession ? "Đang kết thúc..." : "Xác nhận kết thúc"}
+              </button>
+              <button
+                type="button"
+                disabled={isEndingSession}
+                onClick={() => {
+                  setConfirmingEnd(false);
+                  setEndError(null);
+                }}
+                className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-card-border bg-card-surface px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Hủy
+              </button>
+            </div>
+          </div>
+        )}
 
         {saveError && (
           <ErrorAlert
@@ -1394,50 +1440,18 @@ export function Review({
           </div>
         )}
 
-        {confirmingEnd ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-error bg-error-container p-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm font-medium text-on-error-container">
-              {isDirty
-                ? "Bạn đang có thay đổi chưa lưu. Xác nhận xóa tệp tạm của phiên này và kết thúc?"
-                : "Xóa tệp tạm của phiên này và bắt đầu mới?"}
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={isEndingSession}
-                onClick={() => {
-                  void handleConfirmEndSession();
-                }}
-                className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-error px-4 py-2 text-sm font-semibold text-on-primary transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isEndingSession ? "Đang kết thúc..." : "Xác nhận kết thúc"}
-              </button>
-              <button
-                type="button"
-                disabled={isEndingSession}
-                onClick={() => {
-                  setConfirmingEnd(false);
-                  setEndError(null);
-                }}
-                className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-card-border bg-card-surface px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Hủy
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmingEnd(true);
-              setEndError(null);
-            }}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-card-border bg-card-surface px-4 py-2 text-sm font-medium text-on-surface-variant transition-colors hover:border-error hover:bg-error-container hover:text-on-error-container"
-          >
-            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Kết thúc phiên</span>
-          </button>
-        )}
+        <button
+          type="button"
+          disabled={isEndingSession}
+          onClick={() => {
+            setConfirmingEnd(true);
+            setEndError(null);
+          }}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-card-border bg-card-surface px-4 py-2 text-sm font-medium text-on-surface-variant transition-colors hover:border-error hover:bg-error-container hover:text-on-error-container disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Kết thúc phiên</span>
+        </button>
       </footer>
     </div>
   );

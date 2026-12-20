@@ -1944,6 +1944,119 @@ def save_user_corrections(
     return slug, saved_count, len(merged)
 
 
+def save_session_glossary(
+    domain: str,
+    terms: list[Term],
+    glossaries_dir: Path,
+) -> tuple[str, int, int]:
+    """Tự động tổng hợp và gộp gói glossary của phiên vào glossaries_dir/<slug>.json."""
+    slug = sanitize_domain_slug(domain)
+    if not slug:
+        return "", 0, 0
+    target = _resolve_glossary_path(glossaries_dir, slug)
+
+    existing_clean: list[Term] = []
+    if target.is_file():
+        existing_clean = [item for item in load_glossary(target) if item.source != "wiki"]
+
+    merged: list[Term] = []
+    by_key: dict[str, Term] = {}
+    for item in existing_clean:
+        canonical = _nfc(item.term).strip()
+        if not canonical:
+            continue
+        key = canonical.casefold()
+        if key not in by_key:
+            copied = Term(
+                term=canonical,
+                variants=[_nfc(v).strip() for v in item.variants if isinstance(v, str) and v.strip()],
+                keep_english=bool(item.keep_english),
+                vi_equivalent=(
+                    _nfc(item.vi_equivalent).strip()
+                    if isinstance(item.vi_equivalent, str) and item.vi_equivalent.strip()
+                    else None
+                ),
+                source=_nfc(item.source).strip() or "builtin",
+            )
+            by_key[key] = copied
+            merged.append(copied)
+
+    added_count = 0
+    for item in terms:
+        src = _nfc(item.source).strip() or "session"
+        if src == "wiki":
+            continue
+        canonical = _nfc(item.term).strip()
+        if not canonical:
+            continue
+        variants = [_nfc(v).strip() for v in item.variants if isinstance(v, str) and v.strip()]
+        vi_eq = (
+            _nfc(item.vi_equivalent).strip()
+            if isinstance(item.vi_equivalent, str) and item.vi_equivalent.strip()
+            else None
+        )
+        key = canonical.casefold()
+        existing = by_key.get(key)
+        if existing is None:
+            new_term = Term(
+                term=canonical,
+                variants=list(dict.fromkeys(variants)),
+                keep_english=bool(item.keep_english),
+                vi_equivalent=vi_eq,
+                source=src,
+            )
+            by_key[key] = new_term
+            merged.append(new_term)
+            added_count += 1
+            continue
+
+        existing_vkeys = {v.casefold() for v in existing.variants}
+        for v in variants:
+            if v.casefold() != key and v.casefold() not in existing_vkeys:
+                existing.variants.append(v)
+                existing_vkeys.add(v.casefold())
+        if existing.vi_equivalent is None and vi_eq is not None:
+            existing.vi_equivalent = vi_eq
+        if _source_rank(src) < _source_rank(existing.source):
+            existing.source = src
+
+    if not merged:
+        return slug, 0, 0
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "domain": slug,
+        "terms": [
+            {
+                "term": _nfc(item.term).strip(),
+                "variants": [_nfc(v).strip() for v in item.variants if isinstance(v, str) and v.strip()],
+                "keep_english": bool(item.keep_english),
+                "vi_equivalent": (
+                    _nfc(item.vi_equivalent).strip()
+                    if isinstance(item.vi_equivalent, str) and item.vi_equivalent.strip()
+                    else None
+                ),
+                "source": _nfc(item.source).strip() or "session",
+            }
+            for item in merged
+        ],
+    }
+
+    tmp_path = target.with_name(f".{slug}.{uuid.uuid4().hex[:8]}.json.tmp")
+    try:
+        tmp_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        tmp_path.replace(target)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+    return slug, added_count, len(merged)
+
+
 def _extract_pass1_ngrams(raw_segments: list[Segment], max_n: int = 3) -> dict[int, list[str]]:
     ngrams_by_wc: dict[int, list[str]] = {}
     seen: set[tuple[int, str]] = set()

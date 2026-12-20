@@ -42,6 +42,7 @@ from dynamic_glossary import (
     fetch_llm_domain_terms,
     load_accumulated_memory,
     sanitize_domain_slug,
+    save_session_glossary,
 )
 from errors import PipelineCancelled, UserError
 from export import export_docx, export_txt
@@ -691,6 +692,16 @@ def run_two_pass_pipeline(
         json.dumps(metadata_payload, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+
+    if detected_topic is not None and detected_topic.domain_slug and all_terms:
+        try:
+            save_session_glossary(
+                detected_topic.domain_slug,
+                all_terms,
+                glossaries_dir,
+            )
+        except Exception as exc:
+            warnings.append(f"Không thể tự lưu gói glossary phiên: {exc}")
 
     _notify(on_progress, "hoàn tất", 1.0)
     return RunResult(
