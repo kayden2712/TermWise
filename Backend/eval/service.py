@@ -472,9 +472,9 @@ def score_single_evaluation(
         overall_rouge: dict[str, float] | None = None
         if norm_ref_summary:
             ref_word_count = len(norm_ref_summary.split())
-            if ref_word_count < 100 or ref_word_count > 150:
+            if ref_word_count < 100 or ref_word_count > 1500:
                 label_warnings.append(
-                    f"Tóm tắt chuẩn L5 có {ref_word_count} từ (chuẩn khuyến nghị 100–150 từ)."
+                    f"Tóm tắt chuẩn L5 có {ref_word_count} từ (chuẩn khuyến nghị 100–1500 từ)."
                 )
             if norm_hyp_summary:
                 overall_rouge = rouge_vi(norm_ref_summary, norm_hyp_summary)

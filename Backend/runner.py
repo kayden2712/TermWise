@@ -272,8 +272,9 @@ def run_pipeline(
         "replacements": replacements_path,
         "metadata": metadata_path,
     }
+    total_elapsed_s = round(time.perf_counter() - t_total_start, 3)
     rtf["export"] = _calc_rtf(time.perf_counter() - t4, duration_s)
-    rtf["total"] = _calc_rtf(time.perf_counter() - t_total_start, duration_s)
+    rtf["total"] = _calc_rtf(total_elapsed_s, duration_s)
 
     inferred_sources = sorted({t.source for t in active_terms})
     sources = list(glossary_sources) if glossary_sources is not None else inferred_sources
@@ -282,6 +283,7 @@ def run_pipeline(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "input_file": src.name,
         "duration_s": round(duration_s, 3),
+        "elapsed_s": total_elapsed_s,
         "seed": cfg.seed,
         "mode": cfg.mode,
         "config": asdict(cfg),
@@ -376,7 +378,16 @@ def main(argv: list[str] | None = None) -> int:
         for warning in result.warnings:
             print(f"Cảnh báo: {warning}", file=sys.stderr)
 
-        print(f"Hoàn tất. Kết quả được lưu tại: {Path(args.out).resolve()}")
+        total_elapsed_s = round(result.rtf.get("total", 0.0) * 1.0, 3)
+        metadata_file = result.files.get("metadata")
+        if metadata_file and metadata_file.exists():
+            meta = json.loads(metadata_file.read_text(encoding="utf-8"))
+            elapsed = meta.get("elapsed_s", 0.0)
+            print(
+                f"Hoàn tất trong {elapsed:.2f}s (RTF={total_elapsed_s:.3f}). Kết quả được lưu tại: {Path(args.out).resolve()}"
+            )
+        else:
+            print(f"Hoàn tất (RTF={total_elapsed_s:.3f}). Kết quả được lưu tại: {Path(args.out).resolve()}")
         return 0
     except UserError as exc:
         print(f"Lỗi: {exc.message_vi}", file=sys.stderr)
