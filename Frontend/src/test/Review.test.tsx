@@ -137,8 +137,10 @@ describe("Review Studio (Task 16)", () => {
     expect(screen.getByText("Đoạn văn")).toBeInTheDocument();
     expect(screen.getByText("Thuật ngữ chuẩn hóa")).toBeInTheDocument();
 
-    // Warning callout
-    expect(screen.getByText("Đoạn 00:12 có tạp âm nhẹ.")).toBeInTheDocument();
+    // Warning callout is hidden
+    expect(
+      screen.queryByText("Đoạn 00:12 có tạp âm nhẹ.")
+    ).not.toBeInTheDocument();
 
     // 4 exact download links
     const formats: Array<{ fmt: DownloadFormat; label: string }> = [
@@ -476,6 +478,37 @@ describe("Review Studio (Task 16)", () => {
     );
     await waitFor(() => {
       expect(api.deleteSession).toHaveBeenCalledWith("sess-review-1");
+      expect(onEndSession).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("still ends session when deleteSession fails (e.g. expired or 404)", async () => {
+    const user = userEvent.setup();
+    const api = createMockReviewApi({
+      deleteSession: vi
+        .fn()
+        .mockRejectedValue(
+          new ApiClientError("Không tìm thấy phiên", "", 404)
+        ),
+    });
+    const onEndSession = vi.fn();
+
+    render(
+      <Review
+        api={api}
+        sessionId="sess-expired"
+        initialResult={makeResult()}
+        onEndSession={onEndSession}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /Thoát phiên/i }));
+    await user.click(
+      screen.getByRole("button", { name: /Xác nhận kết thúc/i })
+    );
+
+    await waitFor(() => {
+      expect(api.deleteSession).toHaveBeenCalledWith("sess-expired");
       expect(onEndSession).toHaveBeenCalledTimes(1);
     });
   });

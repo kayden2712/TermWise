@@ -224,11 +224,11 @@ describe("StepConvert", () => {
     expect(screen.getByText("1")).toBeInTheDocument();
 
     expect(
-      screen.getByText("Đoạn 01:20 có tiếng ồn nền nhẹ.")
-    ).toBeInTheDocument();
+      screen.queryByText("Đoạn 01:20 có tiếng ồn nền nhẹ.")
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByText("Không tìm thấy trang Wikipedia cho 1 thuật ngữ.")
-    ).toBeInTheDocument();
+      screen.queryByText("Không tìm thấy trang Wikipedia cho 1 thuật ngữ.")
+    ).not.toBeInTheDocument();
 
     const expectedFormats: Array<{
       fmt: DownloadFormat;

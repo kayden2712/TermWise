@@ -256,8 +256,8 @@ export function AudioWaveformPlayer({
             aria-label="Biểu đồ sóng âm thanh hai kênh"
           >
             {/* Channel 1: Warm Amber */}
-            <line x1="0" y1="26" x2="1000" y2="26" stroke="#292622" strokeWidth="1" />
-            <g fill="#E8A23B">
+            <line x1="0" y1="26" x2="1000" y2="26" stroke="var(--color-card-border)" strokeWidth="1" />
+            <g fill="var(--color-primary)">
               {CHANNEL_1_BARS.map((bar) => (
                 <rect
                   key={`c1-${bar.x}`}
@@ -271,8 +271,8 @@ export function AudioWaveformPlayer({
             </g>
 
             {/* Channel 2: Cool Slate Blue */}
-            <line x1="0" y1="72" x2="1000" y2="72" stroke="#292622" strokeWidth="1" />
-            <g fill="#5B88C7">
+            <line x1="0" y1="72" x2="1000" y2="72" stroke="var(--color-card-border)" strokeWidth="1" />
+            <g fill="var(--color-secondary-blue)">
               {CHANNEL_2_BARS.map((bar) => (
                 <rect
                   key={`c2-${bar.x}`}
@@ -291,7 +291,7 @@ export function AudioWaveformPlayer({
               y1="0"
               x2={playheadX}
               y2="96"
-              stroke="#E8A23B"
+              stroke="var(--color-primary)"
               strokeWidth="1.75"
             />
           </svg>

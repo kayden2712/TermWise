@@ -295,7 +295,7 @@ export function Review({
     setIsEndingSession(true);
     setEndError(null);
     try {
-      await api.deleteSession(sessionId);
+      await api.deleteSession(sessionId).catch(() => {});
       if (!mountedRef.current) return;
       setIsDirty(false);
       await onEndSession();
@@ -644,6 +644,13 @@ export function Review({
           </div>
         )}
 
+        {endError && (
+          <ErrorAlert
+            message_vi={endError.message_vi}
+            hint_vi={endError.hint_vi}
+          />
+        )}
+
         {saveError && (
           <ErrorAlert
             message_vi={saveError.message_vi}
@@ -875,33 +882,6 @@ export function Review({
           </div>
         </dl>
       </section>
-
-      {/* Warnings callout */}
-      {initialResult.warnings.length > 0 && (
-        <section
-          aria-label="Lưu ý khi xử lý"
-          className="rounded-xl border border-amber-border bg-amber-tint p-4 text-on-surface"
-        >
-          <div className="flex items-start gap-3">
-            <AlertTriangle
-              className="mt-0.5 h-5 w-5 shrink-0 text-on-amber-tint"
-              aria-hidden="true"
-            />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <h2 className="text-sm font-semibold text-on-amber-tint">
-                Lưu ý trong quá trình xử lý
-              </h2>
-              <ul className="list-disc space-y-1 pl-4 text-sm text-on-surface">
-                {initialResult.warnings.map((warning, idx) => (
-                  <li key={`${idx}-${warning}`} className="wrap-anywhere">
-                    {warning}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* Underline Workspace Tabs */}
       <div
@@ -1417,15 +1397,6 @@ export function Review({
             </div>
           </div>
 
-          {initialResult.summary.warnings.length > 0 && (
-            <div className="rounded-xl border border-amber-border bg-amber-tint p-4 text-xs text-on-amber-tint">
-              <ul className="list-disc space-y-1 pl-4">
-                {initialResult.summary.warnings.map((w, idx) => (
-                  <li key={idx}>{w}</li>
-                ))}
-              </ul>
-            </div>
-          )}
         </section>
       )}
 

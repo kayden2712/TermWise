@@ -1,7 +1,6 @@
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -428,32 +427,6 @@ export function StepConvert({
           </div>
         </dl>
       </section>
-
-      {result.warnings.length > 0 && (
-        <section
-          aria-label="Lưu ý khi xử lý"
-          className="rounded-xl border border-amber-border bg-amber-tint p-4 text-on-surface"
-        >
-          <div className="flex items-start gap-3">
-            <AlertTriangle
-              className="mt-0.5 h-5 w-5 shrink-0 text-on-amber-tint"
-              aria-hidden="true"
-            />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <h2 className="text-sm font-semibold text-on-amber-tint">
-                Lưu ý trong quá trình xử lý
-              </h2>
-              <ul className="list-disc space-y-1 pl-4 text-sm leading-relaxed text-on-surface">
-                {result.warnings.map((warning, idx) => (
-                  <li key={`${idx}-${warning}`} className="wrap-anywhere">
-                    {warning}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* 4 Stitch Mono Export Links */}
       <section aria-label="Tải xuống tệp kết quả" className="space-y-3">

@@ -52,7 +52,7 @@ llm:
   flow1_model: openai/gpt-oss-120b
   flow2_model: openai/gpt-oss-20b
   summary_model: openai/gpt-oss-120b
-  fallback_models: [openai/gpt-oss-20b, qwen/qwen3.8-27b, openai/gpt-oss-120b]
+  fallback_models: [openai/gpt-oss-20b, qwen/qwen3.8-27b, gemini-3.5-flash-lite]
   reasoning_effort: "low"
   use_summary: true
   max_concurrency: 2

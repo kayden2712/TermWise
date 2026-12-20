@@ -1,57 +1,57 @@
 @import "tailwindcss";
 
 @theme {
-  /* Typography — Stitch Termwise Dark Studio (bundled offline via @fontsource) */
+  /* Typography — Stitch Termwise Light Studio (bundled offline via @fontsource) */
   --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-serif: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-headline: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Stitch Termwise Dark Studio Palette */
-  --color-canvas-bg: #0E0D0C;
-  --color-surface: #141311;
-  --color-card-surface: #191715;
-  --color-surface-elevated: #211E1B;
-  --color-card-border: #292622;
-  --color-outline: #3D3832;
-  --color-on-surface: #F5F4F2;
-  --color-on-surface-variant: #9E9A93;
+  /* Stitch Termwise Light Studio Palette */
+  --color-canvas-bg: #F8F7F4;
+  --color-surface: #FFFFFF;
+  --color-card-surface: #FFFFFF;
+  --color-surface-elevated: #F2EFEA;
+  --color-card-border: #E5E0D8;
+  --color-outline: #CFC8BC;
+  --color-on-surface: #1C1917;
+  --color-on-surface-variant: #57534E;
 
-  --color-primary: #E8A23B;
-  --color-primary-hover: #D6912C;
-  --color-on-primary: #121110;
+  --color-primary: #B45309;
+  --color-primary-hover: #92400E;
+  --color-on-primary: #FFFFFF;
 
-  --color-amber-tint: #282014;
-  --color-on-amber-tint: #F6C16E;
-  --color-amber-border: #59411D;
+  --color-amber-tint: #FEF7E6;
+  --color-on-amber-tint: #92400E;
+  --color-amber-border: #F2D08B;
 
-  --color-secondary-blue: #5B88C7;
-  --color-secondary-blue-soft: #141E2B;
-  --color-secondary-blue-border: #2A4365;
+  --color-secondary-blue: #1D4ED8;
+  --color-secondary-blue-soft: #EFF6FF;
+  --color-secondary-blue-border: #BFDBFE;
 
-  --color-error: #F87171;
-  --color-error-container: #2B1616;
-  --color-on-error-container: #FCA5A5;
+  --color-error: #DC2626;
+  --color-error-container: #FEF2F2;
+  --color-on-error-container: #991B1B;
 
   /* Semantic aliases (keep full compatibility across components) */
-  --color-bg: #0E0D0C;
-  --color-surface-muted: #211E1B;
-  --color-border: #292622;
-  --color-ink: #F5F4F2;
-  --color-ink-muted: #9E9A93;
-  --color-primary-soft: #282014;
-  --color-verified: #5B88C7;
-  --color-verified-soft: #141E2B;
-  --color-warning: #F6C16E;
-  --color-warning-soft: #282014;
-  --color-danger: #F87171;
-  --color-danger-soft: #2B1616;
+  --color-bg: #F8F7F4;
+  --color-surface-muted: #F2EFEA;
+  --color-border: #E5E0D8;
+  --color-ink: #1C1917;
+  --color-ink-muted: #57534E;
+  --color-primary-soft: #FEF7E6;
+  --color-verified: #1D4ED8;
+  --color-verified-soft: #EFF6FF;
+  --color-warning: #92400E;
+  --color-warning-soft: #FEF7E6;
+  --color-danger: #DC2626;
+  --color-danger-soft: #FEF2F2;
 }
 
 @layer base {
   html {
     font-size: 16px;
-    color-scheme: dark;
+    color-scheme: light;
     background-color: var(--color-canvas-bg);
     color: var(--color-on-surface);
   }

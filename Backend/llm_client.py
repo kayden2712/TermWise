@@ -300,6 +300,21 @@ class OpenAICompatibleLLM:
         *,
         retry_429: bool,
     ) -> requests.Response:
+        if candidate.lower().startswith("gemini"):
+            gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+            if not gemini_key:
+                env_path = Path(__file__).resolve().parent.parent / ".env"
+                if env_path.is_file():
+                    for line in env_path.read_text(encoding="utf-8").splitlines():
+                        if line.startswith("GEMINI_API_KEY="):
+                            gemini_key = line.split("=", 1)[1].strip().strip('"').strip("'")
+                            break
+            if gemini_key:
+                gemini_base = os.environ.get(
+                    "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"
+                ).strip()
+                endpoint = f"{gemini_base.rstrip('/')}/chat/completions"
+                headers = {"Authorization": f"Bearer {gemini_key}", "Content-Type": "application/json"}
         payload = self._build_payload(candidate, system_nfc, prompt_nfc)
         resp = self._post_with_retries(
             endpoint,
