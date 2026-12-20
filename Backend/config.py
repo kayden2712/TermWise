@@ -57,7 +57,7 @@ class LLMConfig:
     fallback_models: list[str] = field(default_factory=list)
     reasoning_effort: str | None = None
     max_concurrency: int = 1
-    use_summary: bool = False
+    use_summary: bool = True
     max_terms: int = 60
     max_retries: int = 2
 
