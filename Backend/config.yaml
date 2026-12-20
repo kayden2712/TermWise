@@ -38,7 +38,7 @@ llm:
   summary_model: openai/gpt-oss-120b
   fallback_models: [openai/gpt-oss-20b, qwen/qwen3.8-27b, openai/gpt-oss-120b]
   reasoning_effort: "low"
-  use_summary: false
+  use_summary: true
   max_concurrency: 2
   max_terms: 60
   max_retries: 2
