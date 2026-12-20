@@ -434,10 +434,6 @@ def score_single_evaluation(
     # L4: Thuật ngữ
     terms: dict[str, Any] | None = None
     if ref_terms:
-        if len(ref_terms) < 20 or len(ref_terms) > 40:
-            label_warnings.append(
-                f"Danh sách thuật ngữ L4 có {len(ref_terms)} mục (chuẩn khuyến nghị 20–40 thuật ngữ)."
-            )
         system_count = sum(1 for item in ref_terms if item.get("split") == "system")
         hidden_count = sum(1 for item in ref_terms if item.get("split") == "hidden")
         split_total = system_count + hidden_count
