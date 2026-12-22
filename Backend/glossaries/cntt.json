@@ -3,1263 +3,4203 @@
   "terms": [
     {
       "term": "Python",
-      "variants": ["pai thon", "py thon"],
+      "variants": [
+        "pai thon",
+        "py thon"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "JavaScript",
-      "variants": ["gia va sờ cờ ríp", "da va sờ cờ ríp"],
+      "variants": [
+        "gia va sờ cờ ríp",
+        "da va sờ cờ ríp"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "TypeScript",
-      "variants": ["tai sờ cờ ríp", "thai sờ cờ ríp"],
+      "variants": [
+        "tai sờ cờ ríp",
+        "thai sờ cờ ríp"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Java",
-      "variants": ["gia va", "ngôn ngữ gia va"],
+      "variants": [
+        "gia va",
+        "ngôn ngữ gia va"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "C++",
-      "variants": ["xi cộng cộng", "cê cộng cộng"],
+      "variants": [
+        "xi cộng cộng",
+        "cê cộng cộng"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Rust",
-      "variants": ["rớt sờ", "ngôn ngữ rớt"],
+      "variants": [
+        "rớt sờ",
+        "ngôn ngữ rớt"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Golang",
-      "variants": ["gô lang", "go lang"],
+      "variants": [
+        "gô lang",
+        "go lang"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "SQL",
-      "variants": ["ét quy eo", "ét kiu eo"],
+      "variants": [
+        "ét quy eo",
+        "ét kiu eo"
+      ],
       "keep_english": true,
       "vi_equivalent": "ngôn ngữ truy vấn có cấu trúc",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "HTML",
-      "variants": ["hát ti em eo", "hát tê mờ lờ"],
+      "variants": [
+        "hát ti em eo",
+        "hát tê mờ lờ"
+      ],
       "keep_english": true,
       "vi_equivalent": "ngôn ngữ đánh dấu siêu văn bản",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "CSS",
-      "variants": ["xi ét ét", "cê ét ét"],
+      "variants": [
+        "xi ét ét",
+        "cê ét ét"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "JSON",
-      "variants": ["giây sơn", "dây sơn"],
+      "variants": [
+        "giây sơn",
+        "dây sơn"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "YAML",
-      "variants": ["yam mờ", "i a mờ lờ"],
+      "variants": [
+        "yam mờ",
+        "i a mờ lờ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "XML",
-      "variants": ["ích em eo", "ích mờ lờ"],
+      "variants": [
+        "ích em eo",
+        "ích mờ lờ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Regex",
-      "variants": ["ri gếch", "re gếch"],
+      "variants": [
+        "ri gếch",
+        "re gếch"
+      ],
       "keep_english": true,
       "vi_equivalent": "biểu thức chính quy",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Git",
-      "variants": ["lệnh gít", "công cụ gít"],
+      "variants": [
+        "lệnh gít",
+        "công cụ gít"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "GitHub",
-      "variants": ["gít hắp", "ghít hắp"],
+      "variants": [
+        "gít hắp",
+        "ghít hắp"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "GitLab",
-      "variants": ["gít láp", "ghít láp"],
+      "variants": [
+        "gít láp",
+        "ghít láp"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Pull Request",
-      "variants": ["pun rì quét", "pu rì quét"],
+      "variants": [
+        "pun rì quét",
+        "pu rì quét"
+      ],
       "keep_english": true,
       "vi_equivalent": "yêu cầu hợp nhất mã",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Commit",
-      "variants": ["cờ mít", "com mít"],
+      "variants": [
+        "cờ mít",
+        "com mít"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Branch",
-      "variants": ["bờ rách", "bờ ren chơ"],
+      "variants": [
+        "bờ rách",
+        "bờ ren chơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "nhánh mã nguồn",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Merge",
-      "variants": ["mớt nhánh", "lệnh mớt"],
+      "variants": [
+        "mớt nhánh",
+        "lệnh mớt"
+      ],
       "keep_english": true,
       "vi_equivalent": "hợp nhất",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Rebase",
-      "variants": ["rì bây", "ri bây dơ"],
+      "variants": [
+        "rì bây",
+        "ri bây dơ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Cherry-pick",
-      "variants": ["che ri pích"],
+      "variants": [
+        "che ri pích"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Refactoring",
-      "variants": ["rì phách tơ rinh", "ri phách tơ"],
+      "variants": [
+        "rì phách tơ rinh",
+        "ri phách tơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "tái cấu trúc mã nguồn",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Code Review",
-      "variants": ["cốt rì viu", "cô rì viu"],
+      "variants": [
+        "cốt rì viu",
+        "cô rì viu"
+      ],
       "keep_english": true,
       "vi_equivalent": "duyệt mã nguồn",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Unit Test",
-      "variants": ["iu nít tét", "du nít tét"],
+      "variants": [
+        "iu nít tét",
+        "du nít tét"
+      ],
       "keep_english": true,
       "vi_equivalent": "kiểm thử đơn vị",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Integration Test",
-      "variants": ["in tơ gờ rây sần tét"],
+      "variants": [
+        "in tơ gờ rây sần tét"
+      ],
       "keep_english": true,
       "vi_equivalent": "kiểm thử tích hợp",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Mocking",
-      "variants": ["móc kinh"],
+      "variants": [
+        "móc kinh"
+      ],
       "keep_english": true,
       "vi_equivalent": "giả lập thành phần",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Compiler",
-      "variants": ["cơm pai lơ", "com pai lơ"],
+      "variants": [
+        "cơm pai lơ",
+        "com pai lơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "trình biên dịch",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Interpreter",
-      "variants": ["in tơ pờ rít tơ"],
+      "variants": [
+        "in tơ pờ rít tơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "trình thông dịch",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "API",
-      "variants": ["ây pi ai", "a pi ai"],
+      "variants": [
+        "ây pi ai",
+        "a pi ai"
+      ],
       "keep_english": true,
       "vi_equivalent": "giao diện lập trình ứng dụng",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "REST API",
-      "variants": ["rét ây pi ai", "rét phờ ây pi ai"],
+      "variants": [
+        "rét ây pi ai",
+        "rét phờ ây pi ai"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "GraphQL",
-      "variants": ["gờ ráp kiu eo", "gờ ráp quy eo"],
+      "variants": [
+        "gờ ráp kiu eo",
+        "gờ ráp quy eo"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "gRPC",
-      "variants": ["gờ rờ pi xi", "gi a pi xi"],
+      "variants": [
+        "gờ rờ pi xi",
+        "gi a pi xi"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "HTTP",
-      "variants": ["hát ti ti pi", "hát tê tê pê"],
+      "variants": [
+        "hát ti ti pi",
+        "hát tê tê pê"
+      ],
       "keep_english": true,
       "vi_equivalent": "giao thức truyền tải siêu văn bản",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "HTTPS",
-      "variants": ["hát ti ti pi ét", "hát tê tê pê ét"],
+      "variants": [
+        "hát ti ti pi ét",
+        "hát tê tê pê ét"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "WebSocket",
-      "variants": ["uép sóc kít", "oép sóc két"],
+      "variants": [
+        "uép sóc kít",
+        "oép sóc két"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Webhook",
-      "variants": ["uép húc", "oép húc"],
+      "variants": [
+        "uép húc",
+        "oép húc"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Middleware",
-      "variants": ["mít đồ que", "mít đờ que"],
+      "variants": [
+        "mít đồ que",
+        "mít đờ que"
+      ],
       "keep_english": true,
       "vi_equivalent": "phần mềm trung gian",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "ORM",
-      "variants": ["ô rờ em", "o rờ mờ"],
+      "variants": [
+        "ô rờ em",
+        "o rờ mờ"
+      ],
       "keep_english": true,
       "vi_equivalent": "ánh xạ quan hệ đối tượng",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "CRUD",
-      "variants": ["cờ rút đơ", "cơ rút"],
+      "variants": [
+        "cờ rút đơ",
+        "cơ rút"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Backend",
-      "variants": ["bách en", "bắc en"],
+      "variants": [
+        "bách en",
+        "bắc en"
+      ],
       "keep_english": true,
       "vi_equivalent": "hệ thống phía máy chủ",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Frontend",
-      "variants": ["phờ răn en", "phờ ron en"],
+      "variants": [
+        "phờ răn en",
+        "phờ ron en"
+      ],
       "keep_english": true,
       "vi_equivalent": "giao diện người dùng",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Fullstack",
-      "variants": ["phun sờ tách", "phun tách"],
+      "variants": [
+        "phun sờ tách",
+        "phun tách"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Node.js",
-      "variants": ["nốt gi ét", "nốt dây ét"],
+      "variants": [
+        "nốt gi ét",
+        "nốt dây ét"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "React",
-      "variants": ["ri ách", "rì ách"],
+      "variants": [
+        "ri ách",
+        "rì ách"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Next.js",
-      "variants": ["nếch gi ét", "nếch dây ét"],
+      "variants": [
+        "nếch gi ét",
+        "nếch dây ét"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Vue.js",
-      "variants": ["viu gi ét", "viu dây ét"],
+      "variants": [
+        "viu gi ét",
+        "viu dây ét"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "FastAPI",
-      "variants": ["phát ây pi ai", "phát a pi ai"],
+      "variants": [
+        "phát ây pi ai",
+        "phát a pi ai"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Django",
-      "variants": ["đờ giang gô", "giang gô"],
+      "variants": [
+        "đờ giang gô",
+        "giang gô"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Flask",
-      "variants": ["phờ lát sờ", "phờ lắc"],
+      "variants": [
+        "phờ lát sờ",
+        "phờ lắc"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Spring Boot",
-      "variants": ["sờ pờ rinh bút"],
+      "variants": [
+        "sờ pờ rinh bút"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Nginx",
-      "variants": ["en gờ ginx", "en gin ích"],
+      "variants": [
+        "en gờ ginx",
+        "en gin ích"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Express",
-      "variants": ["ích sờ pờ rét"],
+      "variants": [
+        "ích sờ pờ rét"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Cookie",
-      "variants": ["cúc ki"],
+      "variants": [
+        "cúc ki"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Session",
-      "variants": ["sét sần", "xét sần"],
+      "variants": [
+        "sét sần",
+        "xét sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "phiên làm việc",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "DOM",
-      "variants": ["cây đom", "đom trình duyệt"],
+      "variants": [
+        "cây đom",
+        "đom trình duyệt"
+      ],
       "keep_english": true,
       "vi_equivalent": "mô hình đối tượng tài liệu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Async",
-      "variants": ["ơ sin cờ", "a sin cờ", "hàm ơ sinh"],
+      "variants": [
+        "ơ sin cờ",
+        "a sin cờ",
+        "hàm ơ sinh"
+      ],
       "keep_english": true,
       "vi_equivalent": "bất đồng bộ",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Promise",
-      "variants": ["pờ ro mít"],
+      "variants": [
+        "pờ ro mít"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Callback",
-      "variants": ["côn bách", "co bách"],
+      "variants": [
+        "côn bách",
+        "co bách"
+      ],
       "keep_english": true,
       "vi_equivalent": "hàm gọi lại",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Closure",
-      "variants": ["cờ lâu giơ"],
+      "variants": [
+        "cờ lâu giơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "bao đóng",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Endpoint",
-      "variants": ["en poi", "en poin"],
+      "variants": [
+        "en poi",
+        "en poin"
+      ],
       "keep_english": true,
       "vi_equivalent": "điểm cuối",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Database",
-      "variants": ["đây tơ bây", "đa ta bết"],
+      "variants": [
+        "đây tơ bây",
+        "đa ta bết"
+      ],
       "keep_english": true,
       "vi_equivalent": "cơ sở dữ liệu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "PostgreSQL",
-      "variants": ["pốt gờ rét", "pốt gờ rét ét quy eo"],
+      "variants": [
+        "pốt gờ rét",
+        "pốt gờ rét ét quy eo"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "MySQL",
-      "variants": ["mai ét quy eo", "mai ét kiu eo"],
+      "variants": [
+        "mai ét quy eo",
+        "mai ét kiu eo"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "SQLite",
-      "variants": ["ét quy eo lai", "ét kiu lai"],
+      "variants": [
+        "ét quy eo lai",
+        "ét kiu lai"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "MongoDB",
-      "variants": ["mông gô đi bi", "mông gô"],
+      "variants": [
+        "mông gô đi bi",
+        "mông gô"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Redis",
-      "variants": ["re đít", "rè đít"],
+      "variants": [
+        "re đít",
+        "rè đít"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Elasticsearch",
-      "variants": ["i lát tích sớt", "ê lát tích sớt"],
+      "variants": [
+        "i lát tích sớt",
+        "ê lát tích sớt"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "NoSQL",
-      "variants": ["nô ét quy eo", "nâu ét quy eo"],
+      "variants": [
+        "nô ét quy eo",
+        "nâu ét quy eo"
+      ],
       "keep_english": true,
       "vi_equivalent": "cơ sở dữ liệu phi quan hệ",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "ACID",
-      "variants": ["tính chất a xít", "chuẩn a xít"],
+      "variants": [
+        "tính chất a xít",
+        "chuẩn a xít"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Schema",
-      "variants": ["sờ ki ma", "xì ki ma"],
+      "variants": [
+        "sờ ki ma",
+        "xì ki ma"
+      ],
       "keep_english": true,
       "vi_equivalent": "lược đồ",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Query",
-      "variants": ["que ri", "khe ri"],
+      "variants": [
+        "que ri",
+        "khe ri"
+      ],
       "keep_english": true,
       "vi_equivalent": "truy vấn",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Index",
-      "variants": ["in đếc", "in đếch"],
+      "variants": [
+        "in đếc",
+        "in đếch"
+      ],
       "keep_english": true,
       "vi_equivalent": "chỉ mục",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Trigger",
-      "variants": ["tờ rích gơ"],
+      "variants": [
+        "tờ rích gơ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Cursor",
-      "variants": ["kơ sơ", "con trỏ kơ sơ"],
+      "variants": [
+        "kơ sơ",
+        "con trỏ kơ sơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "con trỏ dữ liệu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Sharding",
-      "variants": ["sa đinh", "sát đinh dữ liệu"],
+      "variants": [
+        "sa đinh",
+        "sát đinh dữ liệu"
+      ],
       "keep_english": true,
       "vi_equivalent": "phân mảnh dữ liệu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Replica",
-      "variants": ["rép li ca", "rép bờ li ca"],
+      "variants": [
+        "rép li ca",
+        "rép bờ li ca"
+      ],
       "keep_english": true,
       "vi_equivalent": "bản sao",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Transaction",
-      "variants": ["tờ ran xác sần", "chan dác sần"],
+      "variants": [
+        "tờ ran xác sần",
+        "chan dác sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "giao tác",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Migration",
-      "variants": ["mai gờ rây sần"],
+      "variants": [
+        "mai gờ rây sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "di trú dữ liệu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Cache",
-      "variants": ["bộ nhớ két", "cát chơ"],
+      "variants": [
+        "bộ nhớ két",
+        "cát chơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "bộ nhớ đệm",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "data",
-      "variants": ["đa ta", "đây ta"],
+      "variants": [
+        "đa ta",
+        "đây ta"
+      ],
       "keep_english": true,
       "vi_equivalent": "dữ liệu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "LLM",
-      "variants": ["eo eo em", "lờ lờ mờ"],
+      "variants": [
+        "eo eo em",
+        "lờ lờ mờ"
+      ],
       "keep_english": true,
       "vi_equivalent": "mô hình ngôn ngữ lớn",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "RAG",
-      "variants": ["mô hình rắc", "kỹ thuật rắc"],
+      "variants": [
+        "mô hình rắc",
+        "kỹ thuật rắc"
+      ],
       "keep_english": true,
       "vi_equivalent": "tạo sinh tăng cường truy xuất",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Transformer",
-      "variants": ["tờ ran pho mơ", "chan pho mơ"],
+      "variants": [
+        "tờ ran pho mơ",
+        "chan pho mơ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Attention",
-      "variants": ["ơ ten sần", "cơ chế ơ ten sần"],
+      "variants": [
+        "ơ ten sần",
+        "cơ chế ơ ten sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "cơ chế chú ý",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Embedding",
-      "variants": ["em bét đinh", "im bét đinh"],
+      "variants": [
+        "em bét đinh",
+        "im bét đinh"
+      ],
       "keep_english": true,
       "vi_equivalent": "véc-tơ nhúng",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Token",
-      "variants": ["tô kèn", "tốc kèn"],
+      "variants": [
+        "tô kèn",
+        "tốc kèn"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Tokenization",
-      "variants": ["tốc cần nai giây sần"],
+      "variants": [
+        "tốc cần nai giây sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "tách từ",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Fine-tuning",
-      "variants": ["phai tiu ninh", "phai tun ninh"],
+      "variants": [
+        "phai tiu ninh",
+        "phai tun ninh"
+      ],
       "keep_english": true,
       "vi_equivalent": "tinh chỉnh mô hình",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Quantization",
-      "variants": ["quan tai giây sần"],
+      "variants": [
+        "quan tai giây sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "lượng tử hóa",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Inference",
-      "variants": ["in phơ rần", "in phơ rân"],
+      "variants": [
+        "in phơ rần",
+        "in phơ rân"
+      ],
       "keep_english": true,
       "vi_equivalent": "suy luận",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Prompt",
-      "variants": ["pờ rôm", "pờ rom"],
+      "variants": [
+        "pờ rôm",
+        "pờ rom"
+      ],
       "keep_english": true,
       "vi_equivalent": "câu lệnh gợi ý",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Agent",
-      "variants": ["ây giần", "ê giần"],
+      "variants": [
+        "ây giần",
+        "ê giần"
+      ],
       "keep_english": true,
       "vi_equivalent": "tác tử",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Vector",
-      "variants": ["véc tơ", "vét tơ"],
+      "variants": [
+        "véc tơ",
+        "vét tơ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Tensor",
-      "variants": ["ten xơ", "ten sơ"],
+      "variants": [
+        "ten xơ",
+        "ten sơ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "PyTorch",
-      "variants": ["pai tót", "pai tọt"],
+      "variants": [
+        "pai tót",
+        "pai tọt"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "TensorFlow",
-      "variants": ["tăng xơ phơ lâu", "ten xơ phơ lâu"],
+      "variants": [
+        "tăng xơ phơ lâu",
+        "ten xơ phơ lâu"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Pandas",
-      "variants": ["pan đát", "phan đát"],
+      "variants": [
+        "pan đát",
+        "phan đát"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "NumPy",
-      "variants": ["năm pai", "nam pai"],
+      "variants": [
+        "năm pai",
+        "nam pai"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Scikit-learn",
-      "variants": ["sai kít lơn", "xi kít lơn"],
+      "variants": [
+        "sai kít lơn",
+        "xi kít lơn"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "overfitting",
-      "variants": ["ô vơ phít tinh", "ô vơ phít tin", "over fitting"],
+      "variants": [
+        "ô vơ phít tinh",
+        "ô vơ phít tin",
+        "over fitting"
+      ],
       "keep_english": true,
       "vi_equivalent": "quá khớp",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "underfitting",
-      "variants": ["ăn đơ phít tinh", "ăn đơ phít tin", "under fitting"],
+      "variants": [
+        "ăn đơ phít tinh",
+        "ăn đơ phít tin",
+        "under fitting"
+      ],
       "keep_english": true,
       "vi_equivalent": "chưa khớp",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Regularization",
-      "variants": ["re giu lơ rai giây sần"],
+      "variants": [
+        "re giu lơ rai giây sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "chính quy hóa",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Dropout",
-      "variants": ["đờ róp ao", "dờ róp ao"],
+      "variants": [
+        "đờ róp ao",
+        "dờ róp ao"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Backpropagation",
-      "variants": ["bách pờ rô pa gây sần"],
+      "variants": [
+        "bách pờ rô pa gây sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "lan truyền ngược",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Gradient Descent",
-      "variants": ["gờ ra đi ần đi xen", "gờ ra đi en đi xen"],
+      "variants": [
+        "gờ ra đi ần đi xen",
+        "gờ ra đi en đi xen"
+      ],
       "keep_english": true,
       "vi_equivalent": "hạ độ dốc",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Loss function",
-      "variants": ["lót phăng sần"],
+      "variants": [
+        "lót phăng sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "hàm mất mát",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Epoch",
-      "variants": ["i pốc", "ê pốc"],
+      "variants": [
+        "i pốc",
+        "ê pốc"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Batch",
-      "variants": ["bát chơ", "bát sờ"],
+      "variants": [
+        "bát chơ",
+        "bát sờ"
+      ],
       "keep_english": true,
       "vi_equivalent": "lô dữ liệu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Layer",
-      "variants": ["lây ơ", "lê ơ"],
+      "variants": [
+        "lây ơ",
+        "lê ơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "lớp mạng",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Hyperparameter",
-      "variants": ["hai pơ pa ra mét tơ"],
+      "variants": [
+        "hai pơ pa ra mét tơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "siêu tham số",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Cross-validation",
-      "variants": ["cờ rót va li đây sần"],
+      "variants": [
+        "cờ rót va li đây sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "kiểm định chéo",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Dataset",
-      "variants": ["đây tơ sét", "đa tơ sét"],
+      "variants": [
+        "đây tơ sét",
+        "đa tơ sét"
+      ],
       "keep_english": true,
       "vi_equivalent": "tập dữ liệu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Benchmark",
-      "variants": ["bén mác", "ben mác"],
+      "variants": [
+        "bén mác",
+        "ben mác"
+      ],
       "keep_english": true,
       "vi_equivalent": "bài đo chuẩn",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Hallucination",
-      "variants": ["ha lu xi nây sần"],
+      "variants": [
+        "ha lu xi nây sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "ảo giác mô hình",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Context window",
-      "variants": ["cân tếch uyn đâu"],
+      "variants": [
+        "cân tếch uyn đâu"
+      ],
       "keep_english": true,
       "vi_equivalent": "cửa sổ ngữ cảnh",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "System prompt",
-      "variants": ["xít tầm pờ rôm"],
+      "variants": [
+        "xít tầm pờ rôm"
+      ],
       "keep_english": true,
       "vi_equivalent": "chỉ dẫn hệ thống",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Function calling",
-      "variants": ["phăng sần côn linh"],
+      "variants": [
+        "phăng sần côn linh"
+      ],
       "keep_english": true,
       "vi_equivalent": "gọi hàm",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Grounding",
-      "variants": ["gờ rao đinh"],
+      "variants": [
+        "gờ rao đinh"
+      ],
       "keep_english": true,
       "vi_equivalent": "neo căn cứ",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Activation function",
-      "variants": ["ách ti vây sần phăng sần"],
+      "variants": [
+        "ách ti vây sần phăng sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "hàm kích hoạt",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Learning rate",
-      "variants": ["lơn ninh rết"],
+      "variants": [
+        "lơn ninh rết"
+      ],
       "keep_english": true,
       "vi_equivalent": "tốc độ học",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Neural network",
-      "variants": ["niu rồ nét guốc", "niu rần nét guốc"],
+      "variants": [
+        "niu rồ nét guốc",
+        "niu rần nét guốc"
+      ],
       "keep_english": true,
       "vi_equivalent": "mạng nơ-ron",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Reinforcement learning",
-      "variants": ["ri in phót mờn lơn ninh"],
+      "variants": [
+        "ri in phót mờn lơn ninh"
+      ],
       "keep_english": true,
       "vi_equivalent": "học tăng cường",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Docker",
-      "variants": ["đốc cơ", "đóc cơ"],
+      "variants": [
+        "đốc cơ",
+        "đóc cơ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Kubernetes",
-      "variants": ["cu bơ nét tít", "ca tám ét"],
+      "variants": [
+        "cu bơ nét tít",
+        "ca tám ét"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Helm",
-      "variants": ["hem chạt", "heo chạt"],
+      "variants": [
+        "hem chạt",
+        "heo chạt"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Terraform",
-      "variants": ["te ra phom", "tê ra phom"],
+      "variants": [
+        "te ra phom",
+        "tê ra phom"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Ansible",
-      "variants": ["an xi bồ", "en xi bồ"],
+      "variants": [
+        "an xi bồ",
+        "en xi bồ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "CI/CD",
-      "variants": ["xi ai xi đi", "xê i xê đê"],
+      "variants": [
+        "xi ai xi đi",
+        "xê i xê đê"
+      ],
       "keep_english": true,
       "vi_equivalent": "tích hợp và triển khai liên tục",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "DevOps",
-      "variants": ["đép óp", "đép óp sờ"],
+      "variants": [
+        "đép óp",
+        "đép óp sờ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Container",
-      "variants": ["cân tên nơ", "con ten nơ"],
+      "variants": [
+        "cân tên nơ",
+        "con ten nơ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Virtual Machine",
-      "variants": ["vơ chuồ mờ sin"],
+      "variants": [
+        "vơ chuồ mờ sin"
+      ],
       "keep_english": true,
       "vi_equivalent": "máy ảo",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Hypervisor",
-      "variants": ["hai pơ vai dơ"],
+      "variants": [
+        "hai pơ vai dơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "trình giám sát máy ảo",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Microservices",
-      "variants": ["míc rô sơ vít", "mai cờ rô sơ vít"],
+      "variants": [
+        "míc rô sơ vít",
+        "mai cờ rô sơ vít"
+      ],
       "keep_english": true,
       "vi_equivalent": "kiến trúc vi dịch vụ",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Monolith",
-      "variants": ["mô nô lít"],
+      "variants": [
+        "mô nô lít"
+      ],
       "keep_english": true,
       "vi_equivalent": "kiến trúc nguyên khối",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Load Balancer",
-      "variants": ["lốt ba lan xơ", "lốt ba lăn xơ"],
+      "variants": [
+        "lốt ba lan xơ",
+        "lốt ba lăn xơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "bộ cân bằng tải",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Message Queue",
-      "variants": ["mét xịt kiu"],
+      "variants": [
+        "mét xịt kiu"
+      ],
       "keep_english": true,
       "vi_equivalent": "hàng đợi thông điệp",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Kafka",
-      "variants": ["cà phờ ca", "cáp ca"],
+      "variants": [
+        "cà phờ ca",
+        "cáp ca"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "RabbitMQ",
-      "variants": ["ra bít em kiu"],
+      "variants": [
+        "ra bít em kiu"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "AWS",
-      "variants": ["ây đúp liu ét", "a đúp liu ét"],
+      "variants": [
+        "ây đúp liu ét",
+        "a đúp liu ét"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "GCP",
-      "variants": ["gờ xi pi", "giê xê pê"],
+      "variants": [
+        "gờ xi pi",
+        "giê xê pê"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Azure",
-      "variants": ["a giua", "ơ giua"],
+      "variants": [
+        "a giua",
+        "ơ giua"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "AWS S3",
-      "variants": ["ét ba", "a ma dôn ét ba"],
+      "variants": [
+        "ét ba",
+        "a ma dôn ét ba"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "EC2",
-      "variants": ["i xi tu", "e xê hai"],
+      "variants": [
+        "i xi tu",
+        "e xê hai"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "AWS Lambda",
-      "variants": ["hàm lam đa", "lam đa ây đúp liu ét"],
+      "variants": [
+        "hàm lam đa",
+        "lam đa ây đúp liu ét"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Linux",
-      "variants": ["li núc", "lai nắc"],
+      "variants": [
+        "li núc",
+        "lai nắc"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Ubuntu",
-      "variants": ["u bun tu", "u bơn tu"],
+      "variants": [
+        "u bun tu",
+        "u bơn tu"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Kernel",
-      "variants": ["kơ nồ", "nhân kơ nồ"],
+      "variants": [
+        "kơ nồ",
+        "nhân kơ nồ"
+      ],
       "keep_english": true,
       "vi_equivalent": "nhân hệ điều hành",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Thread",
-      "variants": ["thờ rét", "sờ rét"],
+      "variants": [
+        "thờ rét",
+        "sờ rét"
+      ],
       "keep_english": true,
       "vi_equivalent": "luồng thực thi",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Latency",
-      "variants": ["lây tần xi", "la tần xi"],
+      "variants": [
+        "lây tần xi",
+        "la tần xi"
+      ],
       "keep_english": true,
       "vi_equivalent": "độ trễ",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Throughput",
-      "variants": ["thờ ru pút", "sờ ru pút"],
+      "variants": [
+        "thờ ru pút",
+        "sờ ru pút"
+      ],
       "keep_english": true,
       "vi_equivalent": "thông lượng",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "TCP",
-      "variants": ["ti xi pi", "tê xê pê"],
+      "variants": [
+        "ti xi pi",
+        "tê xê pê"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "UDP",
-      "variants": ["u đi pi", "iu đi pi"],
+      "variants": [
+        "u đi pi",
+        "iu đi pi"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "DNS",
-      "variants": ["đi en ét", "đê en ét"],
+      "variants": [
+        "đi en ét",
+        "đê en ét"
+      ],
       "keep_english": true,
       "vi_equivalent": "hệ thống phân giải tên miền",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "VPN",
-      "variants": ["vi pi en", "vê pê en"],
+      "variants": [
+        "vi pi en",
+        "vê pê en"
+      ],
       "keep_english": true,
       "vi_equivalent": "mạng riêng ảo",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "SSH",
-      "variants": ["ét ét hát", "ét hát hát"],
+      "variants": [
+        "ét ét hát",
+        "ét hát hát"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "TLS",
-      "variants": ["ti eo ét", "tê lờ ét"],
+      "variants": [
+        "ti eo ét",
+        "tê lờ ét"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "SSL",
-      "variants": ["ét ét eo", "ét ét lờ"],
+      "variants": [
+        "ét ét eo",
+        "ét ét lờ"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "OAuth",
-      "variants": ["ô ót", "o ót"],
+      "variants": [
+        "ô ót",
+        "o ót"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "JWT",
-      "variants": ["giây đúp liu ti", "giót đúp liu ti"],
+      "variants": [
+        "giây đúp liu ti",
+        "giót đúp liu ti"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "XSS",
-      "variants": ["ích ét ét", "cờ rót sai sờ cờ ríp tinh"],
+      "variants": [
+        "ích ét ét",
+        "cờ rót sai sờ cờ ríp tinh"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "CSRF",
-      "variants": ["xi ét a ép", "cê ét rờ ép"],
+      "variants": [
+        "xi ét a ép",
+        "cê ét rờ ép"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "SQL injection",
-      "variants": ["ét quy eo in giếch sần"],
+      "variants": [
+        "ét quy eo in giếch sần"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "DDoS",
-      "variants": ["đi đớt", "đê đớt"],
+      "variants": [
+        "đi đớt",
+        "đê đớt"
+      ],
       "keep_english": true,
       "vi_equivalent": "tấn công từ chối dịch vụ phân tán",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Firewall",
-      "variants": ["phai guôn", "phai uôn"],
+      "variants": [
+        "phai guôn",
+        "phai uôn"
+      ],
       "keep_english": true,
       "vi_equivalent": "tường lửa",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Proxy",
-      "variants": ["pờ rốc xi", "pờ ro xi"],
+      "variants": [
+        "pờ rốc xi",
+        "pờ ro xi"
+      ],
       "keep_english": true,
       "vi_equivalent": "máy chủ ủy nhiệm",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Socket",
-      "variants": ["sóc kít", "sóc két"],
+      "variants": [
+        "sóc kít",
+        "sóc két"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Router",
-      "variants": ["rao tơ", "rút tơ"],
+      "variants": [
+        "rao tơ",
+        "rút tơ"
+      ],
       "keep_english": true,
       "vi_equivalent": "bộ định tuyến",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "Encryption",
-      "variants": ["en cờ ríp sần"],
+      "variants": [
+        "en cờ ríp sần"
+      ],
       "keep_english": true,
       "vi_equivalent": "mã hóa",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "học máy",
-      "variants": ["hoc may"],
+      "variants": [
+        "hoc may"
+      ],
       "keep_english": false,
       "vi_equivalent": "học máy",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "học sâu",
       "variants": [],
       "keep_english": false,
       "vi_equivalent": "học sâu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "mạng nơ-ron",
-      "variants": ["mang no ron", "mạng nơ ron"],
+      "variants": [
+        "mang no ron",
+        "mạng nơ ron"
+      ],
       "keep_english": false,
       "vi_equivalent": "mạng nơ-ron",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "trí tuệ nhân tạo",
-      "variants": ["tri tue nhan tao"],
+      "variants": [
+        "tri tue nhan tao"
+      ],
       "keep_english": false,
       "vi_equivalent": "trí tuệ nhân tạo",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "cơ sở dữ liệu",
-      "variants": ["co so du lieu"],
+      "variants": [
+        "co so du lieu"
+      ],
       "keep_english": false,
       "vi_equivalent": "cơ sở dữ liệu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "thuật toán",
-      "variants": ["thuat toan"],
+      "variants": [
+        "thuat toan"
+      ],
       "keep_english": false,
       "vi_equivalent": "thuật toán",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "cấu trúc dữ liệu",
-      "variants": ["cau truc du lieu"],
+      "variants": [
+        "cau truc du lieu"
+      ],
       "keep_english": false,
       "vi_equivalent": "cấu trúc dữ liệu",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "hệ điều hành",
-      "variants": ["he dieu hanh"],
+      "variants": [
+        "he dieu hanh"
+      ],
       "keep_english": false,
       "vi_equivalent": "hệ điều hành",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "lập trình hướng đối tượng",
-      "variants": ["lap trinh huong doi tuong"],
+      "variants": [
+        "lap trinh huong doi tuong"
+      ],
       "keep_english": false,
       "vi_equivalent": "lập trình hướng đối tượng",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
     },
     {
       "term": "điện toán đám mây",
-      "variants": ["dien toan dam may"],
+      "variants": [
+        "dien toan dam may"
+      ],
       "keep_english": false,
       "vi_equivalent": "điện toán đám mây",
-      "source": "builtin"
+      "source": "builtin",
+      "source_title": null,
+      "source_page": null,
+      "retrieved_at": null,
+      "score": null
+    },
+    {
+      "term": "Thông tin",
+      "variants": [
+        "thong tin"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 29.0
+    },
+    {
+      "term": "Information",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Thông tin",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 29.0
+    },
+    {
+      "term": "Công nghệ",
+      "variants": [
+        "cong nghe"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 23.0
+    },
+    {
+      "term": "Technology",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Công nghệ",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 23.0
+    },
+    {
+      "term": "Máy tính",
+      "variants": [
+        "may tinh"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 15.0
+    },
+    {
+      "term": "Computer",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Máy tính",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 15.0
+    },
+    {
+      "term": "FPT",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 12.0
+    },
+    {
+      "term": "Việt Nam",
+      "variants": [
+        "viet nam"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 10.0
+    },
+    {
+      "term": "Vietnam",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Việt Nam",
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 10.0
+    },
+    {
+      "term": "Hội đồng quản trị",
+      "variants": [
+        "hoi dong quan tri"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 4.0
+    },
+    {
+      "term": "Kinh",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 4.0
+    },
+    {
+      "term": "Phần mềm",
+      "variants": [
+        "phan mem"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 4.0
+    },
+    {
+      "term": "Software",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Phần mềm",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 4.0
+    },
+    {
+      "term": "Hệ thống thông tin",
+      "variants": [
+        "he thong thong tin"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Khoa học máy tính",
+      "variants": [
+        "khoa hoc may tinh"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Quản lý",
+      "variants": [
+        "quan ly"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Tiếng Anh",
+      "variants": [
+        "tieng anh"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Truyền thông",
+      "variants": [
+        "truyen thong"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Wayback Machine",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Communication",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Truyền thông",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Computer science",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Khoa học máy tính",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "English language",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Tiếng Anh",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Information system",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Hệ thống thông tin",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Machine learning",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Học máy",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Management",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Quản lý",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 3.0
+    },
+    {
+      "term": "Giáo sư",
+      "variants": [
+        "giao su"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Kinh doanh",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Kỹ thuật máy tính",
+      "variants": [
+        "ky thuat may tinh"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Phần cứng",
+      "variants": [
+        "phan cung"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Tin học",
+      "variants": [
+        "tin hoc"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Tiến sĩ",
+      "variants": [
+        "tien si"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Tri thức",
+      "variants": [
+        "tri thuc"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Tập đoàn FPT",
+      "variants": [
+        "tap doan fpt"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Viễn thông",
+      "variants": [
+        "vien thong"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Đà Nẵng",
+      "variants": [
+        "da nang"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Business",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Kinh doanh",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Computer engineering",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Kỹ thuật máy tính",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Da Nang",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Đà Nẵng",
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Doctorate",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Tiến sĩ",
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "FPT Corporation",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Tập đoàn FPT",
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Informatics",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Tin học",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Knowledge",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Tri thức",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Professor",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Giáo sư",
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Telecommunications",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Viễn thông",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 2.0
+    },
+    {
+      "term": "Danh từ",
+      "variants": [
+        "danh tu"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Doanh nghiệp",
+      "variants": [
+        "doanh nghiep"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Doanh nhân",
+      "variants": [
+        "doanh nhan"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Gò Nổi",
+      "variants": [
+        "go noi"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "ITIL",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Khách hàng",
+      "variants": [
+        "khach hang"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Máy móc",
+      "variants": [
+        "may moc"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Máy tính cá nhân",
+      "variants": [
+        "may tinh ca nhan"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Mạng máy tính",
+      "variants": [
+        "mang may tinh"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Nghề",
+      "variants": [
+        "nghe"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Nghệ An",
+      "variants": [
+        "nghe an"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Nghệ Tĩnh",
+      "variants": [
+        "nghe tinh"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Nguyễn Thành Nam",
+      "variants": [
+        "nguyen thanh nam"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Ngôn ngữ lập trình",
+      "variants": [
+        "ngon ngu lap trinh"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Phần mềm ứng dụng",
+      "variants": [
+        "phan mem ung dung"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Quản lý công nghệ",
+      "variants": [
+        "quan ly cong nghe"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Thiết kế mạng",
+      "variants": [
+        "thiet ke mang"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Thiết kế phần mềm",
+      "variants": [
+        "thiet ke phan mem"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Tiếng Việt",
+      "variants": [
+        "tieng viet"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Trường Đại học FPT",
+      "variants": [
+        "truong dai hoc fpt"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Tổ chức",
+      "variants": [
+        "to chuc"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "USD",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Võ Nguyên Giáp",
+      "variants": [
+        "vo nguyen giap"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Văn bản",
+      "variants": [
+        "van ban"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Vũ Đình Cự",
+      "variants": [
+        "vu dinh cu"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Wikimedia Commons",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Xây dựng",
+      "variants": [
+        "xay dung"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Xã hội",
+      "variants": [
+        "xa hoi"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Âm thanh",
+      "variants": [
+        "am thanh"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Đa phương tiện",
+      "variants": [
+        "da phuong tien"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Điện Bàn",
+      "variants": [
+        "dien ban"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Điện Phong",
+      "variants": [
+        "dien phong"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Điện thoại di động",
+      "variants": [
+        "dien thoai di dong"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Định luật Moore",
+      "variants": [
+        "dinh luat moore"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Động từ",
+      "variants": [
+        "dong tu"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Application software",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Phần mềm ứng dụng",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Business enterprise",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Doanh nghiệp",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Businessperson",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Doanh nhân",
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Cloud computing",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Điện toán đám mây",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Computer network",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Mạng máy tính",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Construction",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Xây dựng",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Customer",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Khách hàng",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Data structure",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Cấu trúc dữ liệu",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "FPT University",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Trường Đại học FPT",
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Machine",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Máy móc",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Mobile phone",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Điện thoại di động",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Moore's law",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Định luật Moore",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Nghệ An province",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Nghệ An",
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Nghệ Tĩnh province",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Nghệ Tĩnh",
+      "source": "wiki",
+      "source_title": "Trương Gia Bình",
+      "source_page": "https://vi.wikipedia.org/wiki/Tr%C6%B0%C6%A1ng_Gia_B%C3%ACnh (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Noun",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Danh từ",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Organization",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Tổ chức",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Personal computer",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Máy tính cá nhân",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Programming language",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Ngôn ngữ lập trình",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Society",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Xã hội",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Software design",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Thiết kế phần mềm",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Sound",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Âm thanh",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Technology management",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Quản lý công nghệ",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Text",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Văn bản",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Verb",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Động từ",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Vietnamese language",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Tiếng Việt",
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 1.0
+    },
+    {
+      "term": "Accenture",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Acer Inc.",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Advanced Micro Devices",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Alcatel Mobile Phones",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Alcatel-Lucent",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Alibaba Group",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Amazon.com",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "América Móvil",
+      "variants": [
+        "america movil"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "An ninh hệ thống",
+      "variants": [
+        "an ninh he thong"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "An ninh mạng",
+      "variants": [
+        "an ninh mang"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "An ninh nhân sự",
+      "variants": [
+        "an ninh nhan su"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "An toàn thông tin",
+      "variants": [
+        "an toan thong tin"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Ancient technology",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "AOL",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Apple",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Appropriate technology",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Asus",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "AT&T",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Atos",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Autodesk",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Avaya",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Baidu",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Bell Canada",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Bharti Airtel",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Biomechatronics",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "BlackBerry Limited",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Booz Allen Hamilton",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Broadcast engineering",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Broadcom",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "BT Global Services",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "BT Group",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Bàn dịch vụ",
+      "variants": [
+        "ban dich vu"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Bản thể học",
+      "variants": [
+        "ban the hoc"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Bảo trì phần mềm",
+      "variants": [
+        "bao tri phan mem"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Bảo trì thiết bị",
+      "variants": [
+        "bao tri thiet bi"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Bảo tàng công nghệ",
+      "variants": [
+        "bao tang cong nghe"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Bảo vệ hệ thống",
+      "variants": [
+        "bao ve he thong"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "CA Technologies",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "CACI",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Canon",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
+    },
+    {
+      "term": "Capgemini",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "wiki",
+      "source_title": "Công nghệ thông tin",
+      "source_page": "https://vi.wikipedia.org/wiki/C%C3%B4ng_ngh%E1%BB%87_th%C3%B4ng_tin (CC BY-SA 4.0)",
+      "retrieved_at": "2026-12-22T03:23:08Z",
+      "score": 0.5
     }
   ]
 }
