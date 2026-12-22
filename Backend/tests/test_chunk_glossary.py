@@ -576,6 +576,7 @@ def test_analyze_chunks_short_chunk_skip_batching_and_cache_privacy(tmp_path: Pa
     # 1) experiment mode: writes cache without evidence/raw_text; first run without WMS in corroborated_terms
     cfg_exp = load_config(BACKEND_DIR / "config.yaml")
     cfg_exp.mode = "experiment"
+    cfg_exp.glossary.chunk_chars_target = 2000
     cache_dir = tmp_path / "cache"
     llm_exp_1 = _FakeLLM([batch_response])
 
@@ -634,6 +635,7 @@ def test_analyze_chunks_short_chunk_skip_batching_and_cache_privacy(tmp_path: Pa
     # 2) web mode: NEVER writes cache files (NFR-07/NFR-08)
     cfg_web = load_config(BACKEND_DIR / "config.yaml")
     cfg_web.mode = "web"
+    cfg_web.glossary.chunk_chars_target = 2000
     web_cache_dir = tmp_path / "web_cache"
     llm_web = _FakeLLM([batch_response])
     res_web = analyze_chunks(
@@ -711,6 +713,7 @@ def test_analyze_chunks_partial_batch_omission_and_canonical_term_fallback(tmp_p
     ]
     cfg = load_config(BACKEND_DIR / "config.yaml")
     cfg.mode = "experiment"
+    cfg.glossary.chunk_chars_target = 2000
     cfg.glossary.chunk_batch_size = 4
     cache_dir = tmp_path / "partial_cache"
 
@@ -827,4 +830,66 @@ def test_analyze_chunks_concurrent_multi_batch_preserves_order() -> None:
     assert [a.chunk_topic for a in res.analyses] == ["Topic 0", "Topic 1", "Topic 2"]
     assert {t.term for t in res.resolved_terms} == {"Tech0", "Tech1", "Tech2"}
     assert res.unresolved_signals == []
+
+
+def test_analyze_chunks_retries_single_chunk_when_batch_fails() -> None:
+    segs = [
+        Segment(id=i, start=float(i * 30), end=float((i + 1) * 30), text=(f"Đoạn {i} nói về S{i}X trong hệ thống. " * 40).strip())
+        for i in range(2)
+    ]
+    signals = [
+        RawSignal(text=f"S{i}X", count=3, reasons=["weird_latin"], min_prob=0.35, segment_ids=[i])
+        for i in range(2)
+    ]
+    cfg = load_config(BACKEND_DIR / "config.yaml")
+    cfg.mode = "web"
+    cfg.glossary.chunk_chars_target = 2000
+    cfg.glossary.chunk_batch_size = 2
+    cfg.llm.max_concurrency = 1
+
+    class _BatchFailSingleOkLLM:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def complete(self, system: str, prompt: str) -> str:
+            self.calls += 1
+            if "--- Chunk 0 (" in prompt and "--- Chunk 1 (" in prompt:
+                return "{invalid json"
+            cid = 0 if "--- Chunk 0 (" in prompt else 1
+            return json.dumps(
+                {
+                    "chunks": [
+                        {
+                            "chunk_id": cid,
+                            "chunk_topic": f"Topic {cid}",
+                            "continues_previous": cid > 0,
+                            "subtopics": [],
+                            "slide_refs": [],
+                            "resolved_terms": [
+                                {
+                                    "raw_form": f"S{cid}X",
+                                    "canonical": f"Skill{cid}",
+                                    "keep_english": True,
+                                    "confidence": "high",
+                                }
+                            ],
+                            "related_terms": [],
+                        }
+                    ]
+                }
+            )
+
+    llm = _BatchFailSingleOkLLM()
+    res = analyze_chunks(
+        segs,
+        signals,
+        DetectedTopic(domain_slug="cntt", domain_label="CNTT", topic_summary="Demo"),
+        LectureMetadata(),
+        [],
+        llm,
+        cfg,
+    )
+    assert llm.calls == 3  # 1 lần batch hỏng + 2 lần thử lại riêng từng chunk
+    assert res.stats["chunks_failed"] == 0
+    assert {t.term for t in res.resolved_terms} == {"Skill0", "Skill1"}
 

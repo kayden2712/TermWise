@@ -26,6 +26,9 @@ _LOGGER = logging.getLogger(__name__)
 _MAX_ATTEMPTS = 4
 _BACKOFF_BASE_S = 2.0
 _BACKOFF_MAX_S = 30.0
+_COOLDOWN_MAX_WAIT_S = 60.0
+_COOLDOWN_429_FIRST_S = 60.0
+_COOLDOWN_429_REPEAT_S = 120.0
 
 
 def _sleep(seconds: float) -> None:
@@ -164,11 +167,27 @@ def _extract_error_code_and_type(resp: requests.Response) -> tuple[str, str]:
 
 
 class ModelCooldowns:
-    """Bộ theo dõi thời gian chờ (cooldown) dùng chung an toàn đa luồng theo từng model."""
+    """Bộ theo dõi thời gian chờ (cooldown) và pacing dùng chung an toàn đa luồng theo từng model."""
 
-    def __init__(self) -> None:
+    def __init__(self, min_interval_s: float = 0.0) -> None:
         self._lock = threading.Lock()
         self._until: dict[str, float] = {}
+        self._auth_dead_until: dict[str, float] = {}
+        self._rate_limit_strikes: dict[str, int] = {}
+        self._next_allowed: dict[str, float] = {}
+        self.min_interval_s = max(0.0, float(min_interval_s))
+
+    def wait_pacing(self, bucket: str) -> None:
+        """Giữ khoảng nghỉ tối thiểu giữa 2 request cùng provider để tránh burst RPM."""
+        if self.min_interval_s <= 0.0:
+            return
+        with self._lock:
+            now = time.monotonic()
+            next_at = self._next_allowed.get(bucket, 0.0)
+            wait = next_at - now
+            self._next_allowed[bucket] = max(now, next_at) + self.min_interval_s
+        if wait > 0.0:
+            _sleep(wait)
 
     def mark(self, model: str, seconds: float) -> None:
         """Đánh dấu model đang trong thời gian chờ ít nhất `seconds` giây kể từ hiện tại."""
@@ -178,6 +197,23 @@ class ModelCooldowns:
             until = time.monotonic() + seconds
             if until > self._until.get(model, 0.0):
                 self._until[model] = until
+
+    def mark_rate_limited(self, model: str, retry_after: float | None) -> float:
+        """Ưu tiên Retry-After nếu có; không có thì backoff 60s -> 120s theo số lần 429 liên tiếp."""
+        with self._lock:
+            strikes = self._rate_limit_strikes.get(model, 0) + 1
+            self._rate_limit_strikes[model] = strikes
+        if retry_after is not None and retry_after > 0.0:
+            cooldown_s = retry_after
+        else:
+            cooldown_s = _COOLDOWN_429_FIRST_S if strikes == 1 else _COOLDOWN_429_REPEAT_S
+        self.mark(model, cooldown_s)
+        return cooldown_s
+
+    def record_success(self, model: str) -> None:
+        """Đặt lại đếm lỗi 429 liên tiếp khi model phản hồi thành công."""
+        with self._lock:
+            self._rate_limit_strikes.pop(model, None)
 
     def remaining(self, model: str) -> float:
         """Trả về số giây cooldown còn lại của model (0.0 nếu đã sẵn sàng)."""
@@ -190,6 +226,26 @@ class ModelCooldowns:
                 self._until.pop(model, None)
                 return 0.0
             return rem
+
+    def mark_auth_failed(self, model: str, seconds: float = 300.0) -> None:
+        """Đánh dấu model bị lỗi xác thực (401/403) để bỏ qua ở các lần gọi sau."""
+        if seconds <= 0:
+            return
+        with self._lock:
+            until = time.monotonic() + seconds
+            if until > self._auth_dead_until.get(model, 0.0):
+                self._auth_dead_until[model] = until
+
+    def is_auth_failed(self, model: str) -> bool:
+        """Kiểm tra model có đang bị đánh dấu lỗi xác thực hay không."""
+        with self._lock:
+            until = self._auth_dead_until.get(model)
+            if until is None:
+                return False
+            if until <= time.monotonic():
+                self._auth_dead_until.pop(model, None)
+                return False
+            return True
 
 
 class OpenAICompatibleLLM:
@@ -300,6 +356,8 @@ class OpenAICompatibleLLM:
         *,
         retry_429: bool,
     ) -> requests.Response:
+        bucket = "gemini" if candidate.lower().startswith("gemini") else "default"
+        self.cooldowns.wait_pacing(bucket)
         if candidate.lower().startswith("gemini"):
             gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
             if not gemini_key:
@@ -373,8 +431,7 @@ class OpenAICompatibleLLM:
     def _mark_if_cooldown_error(self, resp: requests.Response, candidate: str) -> bool:
         if resp.status_code == 429:
             retry_after = _parse_retry_after(resp)
-            cooldown_s = max(retry_after if retry_after is not None else 0.0, 30.0)
-            self.cooldowns.mark(candidate, cooldown_s)
+            cooldown_s = self.cooldowns.mark_rate_limited(candidate, retry_after)
             _LOGGER.warning(
                 "LLM rate limited; cooling down (model=%s, status=429, cooldown_s=%.1f)",
                 candidate,
@@ -397,8 +454,9 @@ class OpenAICompatibleLLM:
         system_nfc: str,
         prompt_nfc: str,
     ) -> tuple[requests.Response, str]:
+        last_auth_resp: requests.Response | None = None
         for candidate in self._candidates:
-            if self.cooldowns.remaining(candidate) > 0:
+            if self.cooldowns.is_auth_failed(candidate) or self.cooldowns.remaining(candidate) > 0:
                 continue
             resp = self._request_candidate(
                 endpoint,
@@ -408,15 +466,29 @@ class OpenAICompatibleLLM:
                 prompt_nfc,
                 retry_429=False,
             )
+            if resp.status_code in (401, 403):
+                _LOGGER.warning("LLM authentication failed (status=%s, model=%s); trying next model", resp.status_code, candidate)
+                self.cooldowns.mark_auth_failed(candidate)
+                last_auth_resp = resp
+                continue
             if self._mark_if_cooldown_error(resp, candidate):
                 continue
             if not (200 <= resp.status_code < 300):
                 self._raise_for_error(resp, candidate)
+            self.cooldowns.record_success(candidate)
             return resp, candidate
 
-        waits = [(self.cooldowns.remaining(m), m) for m in self._candidates]
+        live = [m for m in self._candidates if not self.cooldowns.is_auth_failed(m)]
+        if not live:
+            if last_auth_resp is not None:
+                self._raise_for_error(last_auth_resp, self._candidates[-1])
+            raise UserError(
+                message_vi="Khóa API LLM không hợp lệ hoặc không có quyền truy cập.",
+                hint_vi="Kiểm tra lại giá trị biến môi trường LLM_API_KEY.",
+            )
+        waits = [(self.cooldowns.remaining(m), m) for m in live]
         min_wait, best_model = min(waits, key=lambda item: item[0])
-        if min_wait > _BACKOFF_MAX_S:
+        if min_wait > _COOLDOWN_MAX_WAIT_S:
             _LOGGER.warning(
                 "All LLM models in cooldown; aborting (model=%s, status=429, wait_s=%.1f)",
                 best_model,
@@ -444,6 +516,7 @@ class OpenAICompatibleLLM:
             raise _rate_limit_error()
         if not (200 <= resp.status_code < 300):
             self._raise_for_error(resp, best_model)
+        self.cooldowns.record_success(best_model)
         return resp, best_model
 
     def complete(self, system: str, prompt: str) -> str:
@@ -466,6 +539,11 @@ class OpenAICompatibleLLM:
 
         if not self.fallback_models:
             active_model = self.model
+            if self.cooldowns.is_auth_failed(active_model):
+                raise UserError(
+                    message_vi="Khóa API LLM không hợp lệ hoặc không có quyền truy cập.",
+                    hint_vi="Kiểm tra lại giá trị biến môi trường LLM_API_KEY.",
+                )
             resp = self._request_candidate(
                 endpoint,
                 headers,
@@ -474,6 +552,8 @@ class OpenAICompatibleLLM:
                 prompt_nfc,
                 retry_429=True,
             )
+            if resp.status_code in (401, 403):
+                self.cooldowns.mark_auth_failed(active_model)
             if not (200 <= resp.status_code < 300):
                 self._raise_for_error(resp, active_model)
         else:
@@ -500,6 +580,14 @@ class OpenAICompatibleLLM:
             ) from None
 
         return unicodedata.normalize("NFC", content)
+
+    def preflight_auth(self) -> None:
+        """Gọi thử nhẹ đầu pipeline: dừng sớm nếu mọi model đều lỗi xác thực (401/403)."""
+        try:
+            self.complete("Reply OK.", "OK")
+        except UserError:
+            if all(self.cooldowns.is_auth_failed(m) for m in self._candidates):
+                raise
 
 
 class CachedLLM:

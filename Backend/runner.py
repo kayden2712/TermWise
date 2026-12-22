@@ -278,7 +278,7 @@ def _run_postprocess_llm(
                 summary = empty_summary
         elif effective_use_summary and llm_summary is not None:
             verbatim_paragraphs = build_verbatim_paragraphs(processed)
-            if llm_flow2 is not llm_summary:
+            if cfg.llm.max_concurrency > 1 and llm_flow2 is not llm_summary:
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     f2_future = pool.submit(
                         run_flow2,
@@ -1011,13 +1011,21 @@ def _build_parser() -> argparse.ArgumentParser:
 def _build_cli_llms(
     cfg: Config,
 ) -> tuple[LLMClient | None, LLMClient | None, LLMClient | None, LLMClient | None]:
+    # run.sh nạp .env cho server; CLI chạy trực tiếp cũng cần nạp (không ghi đè biến đã có).
+    env_file = Path(__file__).resolve().parent.parent / ".env"
+    if env_file.is_file():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            key, sep, val = line.partition("=")
+            key = key.strip()
+            if sep and key and not key.startswith("#"):
+                os.environ.setdefault(key, val.strip().strip("\"'"))
     api_key = os.environ.get("LLM_API_KEY", "").strip()
     if not api_key:
         return None, None, None, None
 
-    cooldowns = ModelCooldowns()
+    cooldowns = ModelCooldowns(min_interval_s=1.5)
 
-    def _make(task: Literal["flow1", "flow2", "summary"] | None) -> LLMClient:
+    def _make(task: Literal["flow1", "flow2", "summary"] | None) -> tuple[OpenAICompatibleLLM, LLMClient]:
         model = cfg.llm.model_for(task) if task is not None else cfg.llm.model
         inner = OpenAICompatibleLLM(
             model=model,
@@ -1025,9 +1033,18 @@ def _build_cli_llms(
             fallback_models=list(cfg.llm.fallback_models),
             cooldowns=cooldowns,
         )
-        return CachedLLM(inner, model=model, mode=cfg.mode)
+        return inner, CachedLLM(inner, model=model, mode=cfg.mode)
 
-    return _make("flow1"), _make("flow2"), _make("summary"), _make(None)
+    _, f1 = _make("flow1")
+    _, f2 = _make("flow2")
+    _, summ = _make("summary")
+    glossary_inner, gloss = _make(None)
+    try:
+        glossary_inner.preflight_auth()
+    except UserError as exc:
+        print(f"Cảnh báo: {exc.message_vi} {exc.hint_vi} Đã bỏ qua các bước LLM.", file=sys.stderr)
+        return None, None, None, None
+    return f1, f2, summ, gloss
 
 
 def main(argv: list[str] | None = None) -> int:

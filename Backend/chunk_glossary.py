@@ -656,7 +656,7 @@ def _build_chunk_batch_prompt(
     return "\n".join(lines)
 
 
-def _call_and_parse_batch(
+def _call_and_parse_batch_once(
     batch: list[TranscriptChunk],
     topic: DetectedTopic,
     metadata: LectureMetadata,
@@ -702,6 +702,27 @@ def _call_and_parse_batch(
         parsed_by_id[cid] = _sanitize_chunk_analysis_dict(entry, cid, outline_res, max_related)
 
     return parsed_by_id, len(parsed_by_id) < len(batch)
+
+
+def _call_and_parse_batch(
+    batch: list[TranscriptChunk],
+    topic: DetectedTopic,
+    metadata: LectureMetadata,
+    outline_res: SlideOutlineResult,
+    llm: LLMClient,
+    max_related: int,
+) -> tuple[dict[int, ChunkAnalysis], bool]:
+    parsed, had_error = _call_and_parse_batch_once(batch, topic, metadata, outline_res, llm, max_related)
+    if not had_error or len(batch) == 1:
+        return parsed, had_error
+    # Một batch lỗi/thiếu chunk: thử lại riêng từng chunk còn thiếu thay vì mất cả batch.
+    # Nếu LLM hỏng hẳn (vd. 403) thì các lần thử lại thất bại ngay nhờ circuit breaker trong llm_client.
+    for chunk in batch:
+        if chunk.chunk_id in parsed:
+            continue
+        single, _ = _call_and_parse_batch_once([chunk], topic, metadata, outline_res, llm, max_related)
+        parsed.update(single)
+    return parsed, len(parsed) < len(batch)
 
 
 def _empty_analysis(chunk_id: int, *, continues_previous: bool | None) -> ChunkAnalysis:

@@ -1,0 +1,19 @@
+{
+  "domain": "y_khoa_copd",
+  "terms": [
+    {
+      "term": "COPD",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "metadata"
+    },
+    {
+      "term": "GOLD",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "metadata"
+    }
+  ]
+}

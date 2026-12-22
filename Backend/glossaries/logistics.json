@@ -1,0 +1,1616 @@
+{
+  "domain": "logistics",
+  "terms": [
+    {
+      "term": "Logistics",
+      "variants": [
+        "logistic"
+      ],
+      "keep_english": true,
+      "vi_equivalent": "vận tải, hậu cần",
+      "source": "metadata"
+    },
+    {
+      "term": "QT",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "metadata"
+    },
+    {
+      "term": "QT Logistics",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "metadata"
+    },
+    {
+      "term": "Supply Chain",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "chuỗi cung ứng",
+      "source": "metadata"
+    },
+    {
+      "term": "Warehouse Management System",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "hệ thống quản lý kho",
+      "source": "metadata"
+    },
+    {
+      "term": "Transportation Management System",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "hệ thống quản lý vận tải",
+      "source": "metadata"
+    },
+    {
+      "term": "3PL",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "dịch vụ logistics bên thứ ba",
+      "source": "metadata"
+    },
+    {
+      "term": "4PL",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "dịch vụ logistics tích hợp",
+      "source": "metadata"
+    },
+    {
+      "term": "Freight Forwarder",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "đại lý vận chuyển",
+      "source": "metadata"
+    },
+    {
+      "term": "Cross‑Docking",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "điểm giao hàng qua lại",
+      "source": "metadata"
+    },
+    {
+      "term": "Last‑Mile Delivery",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "giao hàng cuối chặng",
+      "source": "metadata"
+    },
+    {
+      "term": "Inventory Turnover",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "vòng quay tồn kho",
+      "source": "metadata"
+    },
+    {
+      "term": "Just‑In‑Time (JIT",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "kế hoạch thời gian chính xác",
+      "source": "metadata"
+    },
+    {
+      "term": "Lean Manufacturing",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "sản xuất tinh gọn",
+      "source": "metadata"
+    },
+    {
+      "term": "Reverse Logistics",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "logistics ngược",
+      "source": "metadata"
+    },
+    {
+      "term": "Cold Chain",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "chuỗi lạnh",
+      "source": "metadata"
+    },
+    {
+      "term": "EDI",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "giao tiếp dữ liệu điện tử",
+      "source": "metadata"
+    },
+    {
+      "term": "RFID",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "nhận dạng bằng sóng radio",
+      "source": "metadata"
+    },
+    {
+      "term": "Bill of Lading (B/L",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "vận đơn",
+      "source": "metadata"
+    },
+    {
+      "term": "Incoterms",
+      "variants": [
+        "IngoTerm",
+        "IncoTerm",
+        "Yenco Tom",
+        "Ingotem",
+        "Inquoterm",
+        "Inco-Term",
+        "Inquator",
+        "gian Inglotome",
+        "Inglotome",
+        "Inglotown"
+      ],
+      "keep_english": true,
+      "vi_equivalent": "điều kiện thương mại quốc tế",
+      "source": "metadata"
+    },
+    {
+      "term": "FOB",
+      "variants": [
+        "FOP",
+        "FBOB"
+      ],
+      "keep_english": true,
+      "vi_equivalent": "giao hàng tại cảng xuất khẩu",
+      "source": "metadata"
+    },
+    {
+      "term": "CIF",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "giá trị, bảo hiểm, vận chuyển",
+      "source": "metadata"
+    },
+    {
+      "term": "Customs Clearance",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "thủ tục hải quan",
+      "source": "metadata"
+    },
+    {
+      "term": "Freight Cost",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "chi phí vận chuyển",
+      "source": "metadata"
+    },
+    {
+      "term": "Lead Time",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "thời gian giao hàng",
+      "source": "metadata"
+    },
+    {
+      "term": "Demand Forecasting",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "dự báo nhu cầu",
+      "source": "metadata"
+    },
+    {
+      "term": "Supply Chain Visibility",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "tầm nhìn chuỗi cung ứng",
+      "source": "metadata"
+    },
+    {
+      "term": "Order Fulfillment",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "hoàn thành đơn hàng",
+      "source": "metadata"
+    },
+    {
+      "term": "Drop Shipping",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "giao hàng trực tiếp từ nhà cung cấp",
+      "source": "metadata"
+    },
+    {
+      "term": "Hub‑and‑Spoke",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "mô hình trung tâm‑cành",
+      "source": "metadata"
+    },
+    {
+      "term": "Intermodal Transport",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "vận tải đa phương tiện",
+      "source": "metadata"
+    },
+    {
+      "term": "Carbon Footprint",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "dấu chân carbon",
+      "source": "metadata"
+    },
+    {
+      "term": "Sustainability",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "bền vững",
+      "source": "metadata"
+    },
+    {
+      "term": "KPIs",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "chỉ số hiệu suất chính",
+      "source": "metadata"
+    },
+    {
+      "term": "TMS",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "hệ thống quản lý vận tải",
+      "source": "metadata"
+    },
+    {
+      "term": "WMS",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "hệ thống quản lý kho",
+      "source": "metadata"
+    },
+    {
+      "term": "ERP",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "phần mềm quản trị nguồn lực doanh nghiệp",
+      "source": "metadata"
+    },
+    {
+      "term": "SCM",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "quản lý chuỗi cung ứng",
+      "source": "metadata"
+    },
+    {
+      "term": "B2B",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "doanh nghiệp‑doanh nghiệp",
+      "source": "metadata"
+    },
+    {
+      "term": "B2C",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "doanh nghiệp‑khách hàng",
+      "source": "metadata"
+    },
+    {
+      "term": "E‑commerce Logistics",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "logistics thương mại điện tử",
+      "source": "metadata"
+    },
+    {
+      "term": "Freight Consolidation",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "hợp nhất hàng hóa",
+      "source": "metadata"
+    },
+    {
+      "term": "Load Planning",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "lập kế hoạch tải trọng",
+      "source": "metadata"
+    },
+    {
+      "term": "Route Optimization",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "tối ưu lộ trình",
+      "source": "metadata"
+    },
+    {
+      "term": "Dock Scheduling",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "lịch trình bến cảng",
+      "source": "metadata"
+    },
+    {
+      "term": "Palletization",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "đóng gói pallet",
+      "source": "metadata"
+    },
+    {
+      "term": "Safety Stock",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "tồn kho an toàn",
+      "source": "metadata"
+    },
+    {
+      "term": "Vendor Managed Inventory (VMI",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "hàng tồn kho do nhà cung cấp quản lý",
+      "source": "metadata"
+    },
+    {
+      "term": "Third‑Party Logistics (3PL",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "dịch vụ logistics bên thứ ba",
+      "source": "metadata"
+    },
+    {
+      "term": "Fourth‑Party Logistics (4PL",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "dịch vụ logistics tích hợp",
+      "source": "metadata"
+    },
+    {
+      "term": "Freight Brokerage",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "môi giới vận tải",
+      "source": "metadata"
+    },
+    {
+      "term": "Customs Broker",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "đại lý hải quan",
+      "source": "metadata"
+    },
+    {
+      "term": "Freight Audit",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "kiểm toán vận tải",
+      "source": "metadata"
+    },
+    {
+      "term": "Supply Chain Resilience",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "độ bền chuỗi cung ứng",
+      "source": "metadata"
+    },
+    {
+      "term": "Digital Twin",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "bản sao số",
+      "source": "metadata"
+    },
+    {
+      "term": "IoT",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "điện vật",
+      "source": "metadata"
+    },
+    {
+      "term": "Blockchain",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "chuỗi khối",
+      "source": "metadata"
+    },
+    {
+      "term": "AI‑Driven Forecasting",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "dự báo dựa trên AI",
+      "source": "metadata"
+    },
+    {
+      "term": "Smart Warehouse",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "kho thông minh",
+      "source": "metadata"
+    },
+    {
+      "term": "Omnichannel Fulfillment",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "hoàn thành đa kênh",
+      "source": "metadata"
+    },
+    {
+      "term": "Freight Rate",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "giá cước vận tải",
+      "source": "metadata"
+    },
+    {
+      "term": "Lần",
+      "variants": [
+        "lan"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "logistics cost",
+      "variants": [
+        "chi phí logistic"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Thailand",
+      "variants": [
+        "Thái Lan"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Vietnam",
+      "variants": [
+        "Việt Nam"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "flat‑pack",
+      "variants": [
+        "Flatpacks"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "cost",
+      "variants": [
+        "chi phí"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "goods",
+      "variants": [
+        "hàng"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Milk‑Run",
+      "variants": [
+        "Milk"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Run (part of Milk‑Run",
+      "variants": [
+        "Run"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "7‑Eleven",
+      "variants": [
+        "7Eleven"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "terms",
+      "variants": [
+        "Tomes"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "term",
+      "variants": [
+        "Tom"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Free Carrier",
+      "variants": [
+        "free"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Free Alongside Ship",
+      "variants": [
+        "Free",
+        "free along"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Free On Board",
+      "variants": [
+        "Free"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "CFR",
+      "variants": [
+        "CFA",
+        "CIFR"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "DAP",
+      "variants": [
+        "DIP"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "package delivery",
+      "variants": [
+        "package"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "FTL",
+      "variants": [
+        "tl"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "LTL (Less than Truckload",
+      "variants": [
+        "less than"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "less-than-truckload (LTL",
+      "variants": [
+        "less than"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "water-air",
+      "variants": [
+        "Water air"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Rail-Truck",
+      "variants": [
+        "Rail"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Piggyback",
+      "variants": [
+        "Back"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "truck-air",
+      "variants": [
+        "truck air"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "rail-water",
+      "variants": [
+        "rail",
+        "water"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "air-water",
+      "variants": [
+        "air",
+        "air water"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "nhà vận tải",
+      "variants": [
+        "nhà bàn tải",
+        "nhà văn tải",
+        "nhà bệnh tải",
+        "nhà bệnh tại",
+        "nhà vệnh tại"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "FCA",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Giao cho người chuyên chở",
+      "source": "llm_domain"
+    },
+    {
+      "term": "FAS",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Giao dọc mạn tàu",
+      "source": "llm_domain"
+    },
+    {
+      "term": "CPT",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Cước phí trả tới",
+      "source": "llm_domain"
+    },
+    {
+      "term": "CIP",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Cước phí và bảo hiểm trả tới",
+      "source": "llm_domain"
+    },
+    {
+      "term": "DAT",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Giao hàng tại bến đi",
+      "source": "llm_domain"
+    },
+    {
+      "term": "DDP",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Giao hàng đã nộp thuế",
+      "source": "llm_domain"
+    },
+    {
+      "term": "Multi-modal Transportation",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Vận tải đa phương thức",
+      "source": "llm_domain"
+    },
+    {
+      "term": "Flat-pack",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Thiết kế tháo rời",
+      "source": "llm_domain"
+    },
+    {
+      "term": "Milk-Run",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Tuyến giao hàng gom hàng",
+      "source": "llm_domain"
+    },
+    {
+      "term": "EXW",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": "Giao hàng tại xưởng",
+      "source": "llm_domain"
+    },
+    {
+      "term": "LTL",
+      "variants": [
+        "less than"
+      ],
+      "keep_english": true,
+      "vi_equivalent": "Vận chuyển hàng lẻ, chưa đầy xe",
+      "source": "llm_domain"
+    },
+    {
+      "term": "Vận tải",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Quản trị vận tải",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Sản xuất",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Vận tải quốc tế",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Chuỗi cung ứng",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Vận tải nội địa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Phân phối",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Hệ thống logistics",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "competitiveness",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "international trade",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "cost structure",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "domestic market",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "packaging",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "transport efficiency",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "distribution network",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Incoterms 2010",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Incoterms 2020",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "tập quán thương mại",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "nhóm E",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "nhóm F",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "nhóm C",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "nhóm D",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "phương thức vận tải",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chặng vận tải chính",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chặng phụ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "rủi ro",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chi phí vận tải",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "bảo hiểm",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Ex Works",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "giao hàng tại xưởng",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "thông quan xuất khẩu",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "vận tải đa phương thức",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "lan can tàu",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "cảng xuất khẩu",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "vận tải đường biển",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chi phí cước tàu",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "thủ tục hải quan",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Carriage Paid To",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Carriage and Insurance Paid To",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Thông quan",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Incoterms 2000",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Rủi ro và chi phí",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Thuế nhập khẩu",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Chứng từ kho",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Tiến hóa thương mại quốc tế",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "điểm chuyển giao rủi ro",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "vận tải hàng không",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chi phí vận chuyển",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "vận tải đường sắt",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "vận tải đường thủy",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "capacity",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "vận chuyển nội địa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "tồn kho",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "thời gian vận chuyển",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "tồn kho an toàn",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "tồn kho chu kỳ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "hàng hóa giá trị thấp",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "container",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "đường sắt",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "đường bộ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "đường thủy",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "đường hàng không",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "cước hàng không",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "cập cảng",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "lịch trình tàu chạy",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chi phí liên quan",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chi phí trực tiếp",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "dịch vụ cộng thêm",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "đóng gói bốc dỡ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chi phí logistics",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chuyển đổi nhà cung cấp",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "bài tập nhóm",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "điểm danh",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "logistic cost",
+      "variants": [
+        "chi phí logistic"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "transportation cost",
+      "variants": [
+        "chi phí vận tải"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Less than truckload (LTL",
+      "variants": [
+        "less than"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "In-transit",
+      "variants": [
+        "Intrancys"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Multimodal transportation",
+      "variants": [
+        "multi-modal transportation"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "FOP",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "llm_domain"
+    },
+    {
+      "term": "Hub trung chuyển",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": "Transshipment hub",
+      "source": "llm_domain"
+    },
+    {
+      "term": "Quy trình giao nhận",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": "Forwarding process",
+      "source": "llm_domain"
+    },
+    {
+      "term": "Bảo hiểm vận tải",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": "Transport insurance",
+      "source": "llm_domain"
+    },
+    {
+      "term": "Fishyback",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "llm_domain"
+    },
+    {
+      "term": "Chi phí tồn kho chu kỳ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": "Cycle inventory cost",
+      "source": "llm_domain"
+    },
+    {
+      "term": "Container hóa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": "Containerization",
+      "source": "llm_domain"
+    },
+    {
+      "term": "Tổng chi phí vận chuyển",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": "Total transportation cost",
+      "source": "llm_domain"
+    },
+    {
+      "term": "định nghĩa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "hàng hóa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "tiêu thụ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "đơn vị cung cấp",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "đơn vị phân phối",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "cạnh tranh quốc tế",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "mạng lưới logistic",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "cạnh tranh nội địa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "packing efficiency",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "transportation optimization",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chặng chính",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "thông quan nhập khẩu",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chuyên chở chính",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "bảo hiểm hàng hóa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chứng từ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "đề mở",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "giáo trình",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "tiến hóa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "so sánh",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "người bán",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "người mua",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "thương mại điện tử",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "hàng hóa giá trị cao",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chi phí chuyển đổi",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Singapore",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "cảng hàng hóa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "tổng chi phí",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "mối quan hệ đối tác",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "E-learning",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "ACME",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "metadata"
+    },
+    {
+      "term": "Nguyễn Lan",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "metadata"
+    }
+  ]
+}

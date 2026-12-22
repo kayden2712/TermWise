@@ -230,13 +230,29 @@ def test_long_exhaustion_raises_without_hanging(fake_post: _FakePostRecorder, sl
     assert sum(slept) <= 30
 
 
-@pytest.mark.parametrize("code", [401, 403, 413])
+@pytest.mark.parametrize("code", [413])
 def test_no_fallback(fake_post: _FakePostRecorder, code: int) -> None:
     cd = ModelCooldowns()
     fake_post.queue(code)
     with pytest.raises(UserError):
         fb(cooldowns=cd).complete("s", "p")
     assert len(fake_post.payloads) == 1 and cd.remaining("a") == 0
+
+
+@pytest.mark.parametrize("code", [401, 403])
+def test_auth_error_tries_next_model_then_raises_and_trips_breaker(fake_post: _FakePostRecorder, code: int) -> None:
+    cd = ModelCooldowns()
+    client = fb(cooldowns=cd)
+    sibling = fb(cooldowns=cd)
+    fake_post.queue(code)
+    fake_post.queue(code)
+    with pytest.raises(UserError):
+        client.preflight_auth()
+    n = len(fake_post.payloads)
+    assert n >= 2
+    with pytest.raises(UserError):
+        sibling.complete("s", "p")
+    assert len(fake_post.payloads) == n  # circuit breaker dùng chung: không gọi mạng nữa
 
 
 def test_short_cooldown_sleeps_once_and_succeeds(fake_post: _FakePostRecorder, slept: list[float]) -> None:
@@ -253,13 +269,49 @@ def test_short_cooldown_sleeps_once_and_succeeds(fake_post: _FakePostRecorder, s
 def test_short_exhaustion_429_sleeps_once_then_retries_once(
     fake_post: _FakePostRecorder, slept: list[float]
 ) -> None:
-    fake_post.queue(429)
+    fake_post.queue(429, headers={"Retry-After": "15"})
     fake_post.queue(429, headers={"Retry-After": "45"})
     fake_post.queue(200)
     assert fb().complete("s", "p") == "ok"
     assert len(slept) == 1
-    assert 0.0 < slept[0] <= 30.0
+    assert 0.0 < slept[0] <= 15.0
     assert [p["model"] for p in fake_post.payloads] == ["a", "b", "a"]
+
+
+def test_429_prefers_retry_after_and_escalates_60_to_120_when_absent(
+    fake_post: _FakePostRecorder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    cd = ModelCooldowns()
+
+    # Có Retry-After: dùng đúng giá trị header (không ép lên 60s)
+    fake_post.queue(429, headers={"Retry-After": "12"})
+    fake_post.queue(200)
+    fb(cooldowns=cd).complete("s", "p")
+    assert cd.remaining("a") == pytest.approx(12.0)
+
+    # Hết cooldown; 429 lần 1 không có Retry-After -> 60s (đã reset sau lần trước chưa thành công? strikes=2 -> 120s)
+    # Kiểm tra riêng model "c" mới hoàn toàn: 60s -> 120s -> reset sau 200 -> 60s
+    cd2 = ModelCooldowns()
+    assert cd2.mark_rate_limited("c", None) == 60.0
+    assert cd2.mark_rate_limited("c", None) == 120.0
+    cd2.record_success("c")
+    assert cd2.mark_rate_limited("c", None) == 60.0
+
+
+def test_pacing_sleeps_between_consecutive_requests_per_bucket(
+    fake_post: _FakePostRecorder, slept: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [500.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    cd = ModelCooldowns(min_interval_s=1.5)
+    client = make_llm("a", cooldowns=cd)
+    fake_post.queue(200)
+    fake_post.queue(200)
+    client.complete("s", "p1")
+    client.complete("s", "p2")
+    assert slept == [pytest.approx(1.5)]
 
 
 def test_reasoning_effort_adapts_per_fallback_model(fake_post: _FakePostRecorder) -> None:
@@ -319,7 +371,7 @@ def test_warning_logs_omit_prompt_and_response_body(
     with caplog.at_level("WARNING", logger="llm_client"):
         fb().complete("SECRET_SYSTEM_TEXT", "SECRET_PROMPT_TEXT")
     joined = "\n".join(r.getMessage() for r in caplog.records)
-    assert "a" in joined and "429" in joined and "30.0" in joined
+    assert "a" in joined and "429" in joined and "60.0" in joined
     assert "SECRET_SYSTEM_TEXT" not in joined
     assert "SECRET_PROMPT_TEXT" not in joined
     assert "SECRET_BODY_TOKEN" not in joined

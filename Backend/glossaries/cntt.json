@@ -1793,7 +1793,19 @@
     },
     {
       "term": "Claude",
-      "variants": [],
+      "variants": [
+        "cloth",
+        "cloth cloth",
+        "Cloud",
+        "sử dụng cloth",
+        "Clot",
+        "Clothcode",
+        "Cloth code",
+        "clot code",
+        "Cloud Code",
+        "clod",
+        "khót"
+      ],
       "keep_english": true,
       "vi_equivalent": null,
       "source": "metadata"
@@ -1808,7 +1820,15 @@
     {
       "term": "Claude Code",
       "variants": [
-        "Cloth"
+        "Cloth",
+        "Cloudcode",
+        "cloth code",
+        "ClotCode",
+        "ClothCodeWord",
+        "Cloud Code",
+        "Clot Code",
+        "Clot.code",
+        "clot-code"
       ],
       "keep_english": true,
       "vi_equivalent": null,
@@ -2349,6 +2369,1142 @@
       "term": "đồng hỏi",
       "variants": [],
       "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "macOS",
+      "variants": [
+        "Mac"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "AI Agent",
+      "variants": [
+        "agent"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Claude Chat",
+      "variants": [
+        "cloth chat"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Cloud Code",
+      "variants": [
+        "ClotCode",
+        "ClothCode",
+        "dụng Clotcode",
+        "sử dụng clotcode",
+        "cloth code",
+        "Cloud",
+        "clod",
+        "clot",
+        "cloth",
+        "CloudCode"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Markdown",
+      "variants": [
+        "MD"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "AI agent chat",
+      "variants": [
+        "agent chat"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "API key",
+      "variants": [
+        "API keys"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Anthropic",
+      "variants": [
+        "Anthropics"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "plan mode",
+      "variants": [
+        "plan"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "skill file",
+      "variants": [
+        "file skill"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Excel file",
+      "variants": [
+        "file excel"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "automation",
+      "variants": [
+        "auto"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Cloth",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "live chat",
+      "variants": [
+        "live"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "UI/UX",
+      "variants": [
+        "UI UX"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Markdown file",
+      "variants": [
+        "file markdown"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "CLAUDE.md",
+      "variants": [
+        "Clot.md",
+        "clod.md",
+        "Cloth.md"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "file",
+      "variants": [
+        "phi",
+        "phai"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "AGENTS.md",
+      "variants": [
+        "Agents.md.md"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "@AGENTS.md",
+      "variants": [
+        "add Agents.md"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "khoa học máy tính",
+      "variants": [
+        "không hoặc mấy tính"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "bộ nhớ đệm",
+      "variants": [
+        "bộ nhớ định"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "AI model",
+      "variants": [
+        "model"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Sonet model",
+      "variants": [
+        "Sonet"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Opus 5.5 model",
+      "variants": [
+        "Opus 5.5"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Cloth (service/provider",
+      "variants": [
+        "Cloth",
+        "clot"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "usage quota",
+      "variants": [
+        "usage"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Pro plan",
+      "variants": [
+        "Pro"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Max plan",
+      "variants": [
+        "Max"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "application",
+      "variants": [
+        "app"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Opus model",
+      "variants": [
+        "Opus"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Fable 5.1 model",
+      "variants": [
+        "Fable 5.1"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "medium setting",
+      "variants": [
+        "medium"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "max setting",
+      "variants": [
+        "max"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "GitHub Pages",
+      "variants": [
+        "Pages"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "cloud",
+      "variants": [
+        "cloth",
+        "clot"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "skill",
+      "variants": [
+        "skills"
+      ],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "ClothZero",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Agento",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Klot",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "MCP",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "hình ảnh",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "subagents",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "machine learning",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "data science",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "digital transformation",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "iteration",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "training data",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "AI Chatbot",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "tự động hóa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "workspace",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "folder",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "biên bản họp",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "workflow tự động hóa",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "marketing",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "AI video",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "leads",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "demo sản phẩm",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "ads",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "lít",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "proposal",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "script",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "transcription",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "dashboard",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "error handling",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "permissions",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "folder scope",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "terminal",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "bypass permissions",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "settings",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "privacy",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "env",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "MCP server",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "CRM",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "bối cảnh",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "mục tiêu",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "ràng buộc",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "ví dụ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "định nghĩa hoàn thành",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "feedback",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "số liệu chính xác",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "tác vụ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "quy trình chuẩn",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "nhãn (label",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Word",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "PowerPoint",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "PDF",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Cộng đồng",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Canva",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Ad Manager",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "check suất",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "ClotChart",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "output",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "báo cáo bán hàng",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "biểu đồ tròn",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "slides",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "document",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Memory management",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "cửa sổ ngữ cảnh",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "compact",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "prompt caching",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "tin tức",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "thời tiết",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "bất động sản",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Microsoft",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "AI Voice",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "11 Labs",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "routine",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "schedule",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "target audience",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "multi-agent system",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "parallel processing",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "planning",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "workflow automation",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "sub-agent",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "running tasks",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "UI/UX design",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "phiên bản",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "máy chủ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "repository",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "push",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "deploy",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "AI OS",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Second Brain",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Daily Briefing",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "feedback loop",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "resource",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "community",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "pipeline",
+      "variants": [
+        "quy trình"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "đồng bộ",
+      "variants": [
+        "bộ"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "chatbot",
+      "variants": [
+        "chán bốt",
+        "chắc bốt"
+      ],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "asr_raw_high"
+    },
+    {
+      "term": "Facebook",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "YouTube",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Google",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Chachimiti",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "Soda",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "ảnh",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "lời thoại",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "bò rong",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "mẹ và bé",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "gaming",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "xác",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "ok",
+      "variants": [],
+      "keep_english": true,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "phòng ngủ",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "nhà bếp",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "chắc",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "bài tập",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "điều kiện bối cảnh",
+      "variants": [],
+      "keep_english": false,
+      "vi_equivalent": null,
+      "source": "related_terms"
+    },
+    {
+      "term": "AI bot",
+      "variants": [],
+      "keep_english": true,
       "vi_equivalent": null,
       "source": "related_terms"
     }

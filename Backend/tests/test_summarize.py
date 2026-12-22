@@ -214,3 +214,80 @@ def test_summarize_non_dict_json_and_invalid_field_types(caplog) -> None:
     )
     assert res_mixed.keywords == ["Python"]
     assert res_mixed.questions == ["Câu 1?", "Câu 2?"]
+
+
+def test_summarize_map_reduce_covers_long_lecture_and_recovers_window_error() -> None:
+    # Tạo transcript đủ dài để chia thành 3 cửa sổ với _WINDOW_CHARS = 26000
+    paragraphs = [
+        Paragraph(start=float(i * 80), end=float((i + 1) * 80), text=f"Đoạn {i} " + ("nội dung bài giảng chi tiết " * 35))
+        for i in range(60)
+    ]
+
+    class _SeqLLM:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def complete(self, system: str, prompt: str) -> str:
+            self.calls += 1
+            if "Tóm tắt theo đoạn:" in prompt:
+                return json.dumps(
+                    {
+                        "overall": "Tổng quan toàn bài từ đầu đến cuối.",
+                        "keywords": ["Claude", "Automation"],
+                        "questions": [f"Câu {i}?" for i in range(1, 6)],
+                    },
+                    ensure_ascii=False,
+                )
+            if self.calls == 2:
+                raise RuntimeError("transient error")
+            return (
+                "Kết quả JSON:\n"
+                + json.dumps(
+                    {
+                        "digest": f"Tóm tắt cửa sổ {self.calls}.",
+                        "sections": [
+                            {
+                                "start": float((self.calls - 1) * 1000),
+                                "title": f"Mục {self.calls}",
+                                "note": "Ghi chú",
+                                "detail": "Chi tiết",
+                            }
+                        ],
+                        "keywords": [f"kw{self.calls}"],
+                    },
+                    ensure_ascii=False,
+                )
+            )
+
+    llm = _SeqLLM()
+    res = summarize(paragraphs, duration=4800.0, terms=[], llm=llm)
+    assert res.overall == "Tổng quan toàn bài từ đầu đến cuối."
+    assert len(res.sections) >= 2
+    assert len(res.questions) == 5
+    assert any("Không tóm tắt được đoạn 2/" in w for w in res.warnings)
+
+
+def test_summarize_retries_once_on_invalid_json() -> None:
+    class _RetryLLM:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def complete(self, system: str, prompt: str) -> str:
+            self.calls += 1
+            if self.calls == 1:
+                return "not valid json"
+            return json.dumps(
+                {
+                    "overall": "OK",
+                    "sections": [{"start": 0.0, "title": "Mở đầu", "note": "", "detail": "Chi tiết"}],
+                    "keywords": ["AI"],
+                    "questions": ["Q1?", "Q2?", "Q3?"],
+                },
+                ensure_ascii=False,
+            )
+
+    llm = _RetryLLM()
+    res = summarize([Paragraph(start=0.0, end=10.0, text="Nội dung ngắn.")], duration=10.0, terms=[], llm=llm)
+    assert llm.calls == 2
+    assert res.overall == "OK"
+    assert res.warnings == []

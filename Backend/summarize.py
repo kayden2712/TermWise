@@ -125,7 +125,13 @@ def _parse_json_object(raw_reply: str) -> dict[str, Any]:
     fence_match = _FENCE_RE.search(cleaned)
     if fence_match:
         cleaned = fence_match.group(1).strip()
-    parsed = json.loads(cleaned)
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start == -1 or end <= start:
+            raise
+        parsed = json.loads(cleaned[start : end + 1])
     if not isinstance(parsed, dict):
         raise ValueError("Summary JSON root must be an object")
     return parsed
@@ -180,6 +186,116 @@ def _parse_sections(raw_sections: Any, duration: float) -> list[Section]:
     return sections
 
 
+# Dùng 26000 ký tự (~9-11K token tiếng Việt) vì summary_model mặc định là gemini-3.1-flash-lite (TPM cao).
+_WINDOW_CHARS = 26000
+
+
+def _complete_json(llm: LLMClient, system_prompt: str, user_prompt: str) -> dict[str, Any]:
+    """Gọi LLM và parse JSON; nếu JSON hỏng thì thử lại một lần kèm nhắc định dạng."""
+    raw = llm.complete(system_prompt, user_prompt)
+    try:
+        return _parse_json_object(raw)
+    except (ValueError, TypeError, json.JSONDecodeError):
+        raw = llm.complete(system_prompt, user_prompt + "\n\nLưu ý: chỉ trả về MỘT đối tượng JSON hợp lệ, không kèm văn bản khác.")
+        return _parse_json_object(raw)
+
+
+def _split_windows(paragraphs: list[Paragraph], max_chars: int = _WINDOW_CHARS) -> list[list[Paragraph]]:
+    windows: list[list[Paragraph]] = []
+    cur: list[Paragraph] = []
+    size = 0
+    for p in paragraphs:
+        text = _nfc(p.text).strip()
+        if not text:
+            continue
+        if cur and size + len(text) > max_chars:
+            windows.append(cur)
+            cur, size = [], 0
+        cur.append(p)
+        size += len(text) + 20
+    if cur:
+        windows.append(cur)
+    return windows
+
+
+_MAP_SYSTEM = (
+    "Bạn là trợ lý học thuật tóm tắt một ĐOẠN của bài giảng tiếng Việt. Trả về DUY NHẤT một JSON:\n"
+    '{"digest": "Tóm tắt 3-5 câu đoạn này",\n'
+    ' "sections": [{"start": 0.0, "title": "Tiêu đề mục", "note": "Ghi chú ngắn", "detail": "Tóm tắt chi tiết mục"}],\n'
+    ' "keywords": ["từ khóa"]}\n'
+    "Quy tắc: không bịa kiến thức ngoài đoạn được cung cấp; giữ nguyên thuật ngữ tiếng Anh; "
+    "'start' là giây (số thực) lấy từ mốc thời gian trong đoạn, tăng dần; tạo 2-5 mục."
+)
+
+_REDUCE_SYSTEM = (
+    "Bạn là trợ lý học thuật. Từ các bản tóm tắt theo đoạn của một bài giảng tiếng Việt, hãy trả về DUY NHẤT một JSON:\n"
+    '{"overall": "Tóm tắt tổng quan toàn bài", "keywords": ["..."], "questions": ["Câu hỏi ôn tập?"]}\n'
+    "Quy tắc: không bịa kiến thức ngoài nội dung được cung cấp; giữ nguyên thuật ngữ tiếng Anh; "
+    "câu hỏi phải bao phủ toàn bộ bài giảng, không chỉ phần đầu."
+)
+
+
+def _summarize_map_reduce(
+    paragraphs: list[Paragraph], duration: float, terms: list[Term], llm: LLMClient, min_questions: int
+) -> Summary:
+    warnings: list[str] = []
+    sections: list[Section] = []
+    keywords: list[str] = []
+    digests: list[str] = []
+    windows = _split_windows(paragraphs)
+    for idx, win in enumerate(windows, start=1):
+        block = "\n".join(
+            f"[{round(p.start, 2)}s ({_format_mmss(p.start)})] {_nfc(p.text).strip()}" for p in win
+        )
+        picked = select_terms(block, terms, limit=_MAX_TERMS_IN_PROMPT) if terms else []
+        term_txt = ""
+        if picked:
+            term_txt = "Thuật ngữ cần bảo toàn:\n" + "\n".join(f"- {_nfc(t.term).strip()}" for t in picked) + "\n\n"
+        user = (
+            f"Đoạn {idx}/{len(windows)} (từ {_format_mmss(win[0].start)} đến {_format_mmss(win[-1].start)}, "
+            f"tổng thời lượng {round(duration, 2)} giây).\n\n{term_txt}Nội dung:\n{block}"
+        )
+        try:
+            data = _complete_json(llm, _MAP_SYSTEM, user)
+        except Exception as exc:
+            _LOGGER.warning("Summarize window %d/%d failed (%s)", idx, len(windows), type(exc).__name__)
+            warnings.append(f"Không tóm tắt được đoạn {idx}/{len(windows)} ({_format_mmss(win[0].start)}–{_format_mmss(win[-1].start)}).")
+            continue
+        sections.extend(_parse_sections(data.get("sections"), duration))
+        keywords.extend(_parse_string_list(data.get("keywords")))
+        digest = data.get("digest")
+        if isinstance(digest, str) and digest.strip():
+            digests.append(f"[{_format_mmss(win[0].start)}–{_format_mmss(win[-1].start)}] {_nfc(digest).strip()}")
+
+    sections.sort(key=lambda sec: sec.start)
+    seen: set[str] = set()
+    keywords = [k for k in keywords if not (k.lower() in seen or seen.add(k.lower()))][:30]
+    if not digests:
+        warnings.append("Không thể tạo tóm tắt qua dịch vụ LLM; bạn vẫn có thể xem bản chép lời.")
+        return Summary(overall="", sections=sections, keywords=keywords, questions=[], warnings=warnings)
+
+    reduce_user = (
+        f"Thời lượng bài giảng: {_format_mmss(duration)}. Yêu cầu ít nhất {min_questions} câu hỏi ôn tập.\n\n"
+        "Tóm tắt theo đoạn:\n" + "\n".join(digests)
+    )
+    overall, questions = "", []
+    try:
+        data = _complete_json(llm, _REDUCE_SYSTEM, reduce_user)
+        raw_overall = data.get("overall")
+        overall = _nfc(raw_overall).strip() if isinstance(raw_overall, str) else ""
+        questions = _parse_string_list(data.get("questions"), dedupe=True)
+        keywords = _parse_string_list(data.get("keywords"), dedupe=True) or keywords
+    except Exception as exc:
+        _LOGGER.warning("Summarize reduce step failed (%s)", type(exc).__name__)
+        warnings.append("Không tạo được tóm tắt tổng quan và câu hỏi ôn tập; chỉ có mục lục theo đoạn.")
+        overall = " ".join(d.split("] ", 1)[-1] for d in digests)[:1500]
+    if duration >= _LONG_LECTURE_DURATION_S and len(questions) < min_questions and questions is not None and overall:
+        warnings.append(
+            f"Bài giảng từ 30 phút trở lên yêu cầu ít nhất {min_questions} câu hỏi ôn tập (LLM chỉ trả về {len(questions)} câu)."
+        )
+    return Summary(overall=overall, sections=sections, keywords=keywords, questions=questions, warnings=warnings)
+
+
 def summarize(
     paragraphs: list[Paragraph],
     duration: float,
@@ -193,23 +309,15 @@ def summarize(
     safe_duration = max(0.0, float(duration))
     min_questions = _MIN_LONG_LECTURE_QUESTIONS if safe_duration >= _LONG_LECTURE_DURATION_S else 3
 
+    total_chars = sum(len(_nfc(p.text).strip()) + 20 for p in paragraphs)
+    if total_chars > _MAX_PROMPT_CHARS:
+        return _summarize_map_reduce(paragraphs, safe_duration, terms, llm, min_questions)
+
     system_prompt = _build_system_prompt(min_questions)
     user_prompt = _build_user_prompt(paragraphs, safe_duration, terms, min_questions)
 
     try:
-        raw_reply = llm.complete(system_prompt, user_prompt)
-    except Exception as exc:
-        _LOGGER.warning("Summarize LLM call failed (%s)", type(exc).__name__)
-        return Summary(
-            overall="",
-            sections=[],
-            keywords=[],
-            questions=[],
-            warnings=["Không thể tạo tóm tắt và mục lục qua dịch vụ LLM; bạn vẫn có thể xem bản chép lời."],
-        )
-
-    try:
-        data = _parse_json_object(raw_reply)
+        data = _complete_json(llm, system_prompt, user_prompt)
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         _LOGGER.warning("Summarize JSON parse failed (%s)", type(exc).__name__)
         return Summary(
@@ -218,6 +326,15 @@ def summarize(
             keywords=[],
             questions=[],
             warnings=["Phản hồi tóm tắt từ LLM không đúng định dạng JSON; đã bỏ qua phần tóm tắt."],
+        )
+    except Exception as exc:
+        _LOGGER.warning("Summarize LLM call failed (%s)", type(exc).__name__)
+        return Summary(
+            overall="",
+            sections=[],
+            keywords=[],
+            questions=[],
+            warnings=["Không thể tạo tóm tắt và mục lục qua dịch vụ LLM; bạn vẫn có thể xem bản chép lời."],
         )
 
     raw_overall = data.get("overall")

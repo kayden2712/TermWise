@@ -235,11 +235,11 @@ def test_llm_routing_config_yaml_and_override(tmp_path: Path) -> None:
     assert cfg.llm.model == "openai/gpt-oss-120b"
     assert cfg.llm.flow1_model == "openai/gpt-oss-120b"
     assert cfg.llm.flow2_model == "openai/gpt-oss-20b"
-    assert cfg.llm.summary_model == "openai/gpt-oss-120b"
+    assert cfg.llm.summary_model == "gemini-3.1-flash-lite"
     assert cfg.llm.fallback_models == ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]
     assert cfg.llm.reasoning_effort == "low"
     assert cfg.llm.use_summary is False
-    assert cfg.llm.max_concurrency == 2
+    assert cfg.llm.max_concurrency == 1
 
     override = tmp_path / "llm_override.yaml"
     override.write_text("llm:\n  reasoning_effort: null\n  max_concurrency: 4\n", encoding="utf-8")
@@ -341,8 +341,8 @@ def test_two_pass_and_both_bias_defaults_and_c_configs_pinned(tmp_path: Path) ->
 def test_chunk_and_chapter_config_defaults_and_validation(tmp_path: Path) -> None:
     cfg = load_config(BACKEND_DIR / "config.yaml")
     assert cfg.glossary.enable_chunk_analysis is True
-    assert cfg.glossary.chunk_chars_target == 2000
-    assert cfg.glossary.chunk_batch_size == 4
+    assert cfg.glossary.chunk_chars_target == 3000
+    assert cfg.glossary.chunk_batch_size == 3
     assert cfg.glossary.chunk_max_markers == 10
     assert cfg.glossary.chunk_max_related_terms == 5
     assert cfg.glossary.slide_outline_max_chars == 3500

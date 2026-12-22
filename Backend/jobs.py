@@ -80,7 +80,7 @@ class JobWorker:
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._running = False
-        self._model_cooldowns = ModelCooldowns()
+        self._model_cooldowns = ModelCooldowns(min_interval_s=1.5)
 
     def start(self) -> None:
         with self._lock:

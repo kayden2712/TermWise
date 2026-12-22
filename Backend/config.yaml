@@ -41,8 +41,8 @@ glossary:
   use_two_pass: true
   llm_domain_max_terms: 100
   enable_chunk_analysis: true
-  chunk_chars_target: 2000
-  chunk_batch_size: 4
+  chunk_chars_target: 3000
+  chunk_batch_size: 3
   chunk_max_markers: 10
   chunk_max_related_terms: 5
   slide_outline_max_chars: 3500
@@ -51,11 +51,11 @@ llm:
   model: openai/gpt-oss-120b
   flow1_model: openai/gpt-oss-120b
   flow2_model: openai/gpt-oss-20b
-  summary_model: openai/gpt-oss-120b
-  fallback_models: [openai/gpt-oss-20b, qwen/qwen3.8-27b, gemini-3.5-flash-lite]
+  summary_model: gemini-3.1-flash-lite
+  fallback_models: [openai/gpt-oss-20b, qwen/qwen3.8-27b, gemini-3.5-flash-lite, gemini-helium, gemini-3.1-flash-lite]
   reasoning_effort: "low"
   use_summary: true
-  max_concurrency: 2
+  max_concurrency: 1
   max_terms: 60
   max_retries: 2
 
